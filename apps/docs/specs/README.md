@@ -120,4 +120,4 @@
 | 版本规划 | [roadmap.md](./roadmap.md) | 唯一的进度与验收状态来源 |
 | 上游协议参考 | [../upstream/](../upstream/)（索引见 [../upstream/README.md](../upstream/README.md)） | 三家上游 API 的逐字快照；协议转换器字段映射的唯一外部依据 |
 
-管理 API 清单以代码为准（`packages/core/source/management/router.ts` 与 `packages/core/source/management/routes/`）；控制台页面清单以 `packages/console/source/pages/` 为准；数据库表与字段以 `packages/core/source/database/config-schema.ts`（用户配置）与 `data-schema.ts`（观测数据）为准——两个库各自是一份独立 schema。
+管理 API 清单以代码为准（`packages/core/source/server/routes/`，每条路由都是一个 `defineRouter`）；控制台页面清单以 `packages/console/source/web/routes.tsx` 与 `packages/console/source/pages/` 为准；数据库表与字段以 `packages/core/source/database/config-schema.ts`（用户配置）与 `data-schema.ts`（观测数据）为准——两个库各自是一份独立 schema。

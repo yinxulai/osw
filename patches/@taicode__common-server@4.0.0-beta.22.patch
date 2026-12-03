@@ -1,0 +1,85 @@
+diff --git a/output/core/design/server/entries.d.ts b/output/core/design/server/entries.d.ts
+index 17b3eae44ca7feed2e853a64a432a6b7bc672fed..73a9ff58e0f51dccdc8789c6cb7e82e0a2df7c5d 100644
+--- a/output/core/design/server/entries.d.ts
++++ b/output/core/design/server/entries.d.ts
+@@ -19,7 +19,13 @@ import type { FastifyInstance } from 'fastify';
+  * 返回**原生 `FastifyInstance`**：不包 `fastify-plugin`、不返回包装对象。
+  * 失败时已构造的单元按关闭序释放，不会漏掉连接池；错误原样抛给调用方。
+  */
+-export declare function startServer<Env, Stores extends readonly StoreUnit[], Configs extends readonly ConfigUnit[], Clients extends readonly ClientUnit[], Services extends readonly ServiceUnit[]>(server: Server<Env, Stores, Configs, Clients, Services>): Promise<AppInstance>;
++export interface StartServerOptions {
++    /** 监听地址；省略时沿用默认 `0.0.0.0` */
++    readonly host?: string;
++    /** 监听端口；省略时读取 `API_PORT`。`0` 交给内核分配空闲端口 */
++    readonly port?: number;
++}
++export declare function startServer<Env, Stores extends readonly StoreUnit[], Configs extends readonly ConfigUnit[], Clients extends readonly ClientUnit[], Services extends readonly ServiceUnit[]>(server: Server<Env, Stores, Configs, Clients, Services>, options?: StartServerOptions): Promise<AppInstance>;
+ /**
+  * `refreshConfig()`——**立即**重跑 config 单元并原子替换（自动更新之外的显式入口）。
+  *
+diff --git a/output/core/design/server/entries.js b/output/core/design/server/entries.js
+index 21cb4c6afea7bd54da9bcccb81c1584c79d6132f..5cc56c5980815fe5c673108fa0c0213405812c8c 100644
+--- a/output/core/design/server/entries.js
++++ b/output/core/design/server/entries.js
+@@ -17,6 +17,20 @@ function resolvePort(env) {
+     }
+     return parsed;
+ }
++/**
++ * 解析监听地址：显式传入的 host / port 优先，省略时保持原有默认行为
++ * （host = `0.0.0.0`、port = `env.API_PORT`）。
++ *
++ * 本地应用（桌面 / CLI）需要把管理端口绑在回环地址上，且端口由宿主算好，
++ * 因此不能只靠 `API_PORT` 环境变量。
++ */
++function resolveListen(env, options) {
++    const port = options.port ?? resolvePort(env);
++    if (!Number.isInteger(port) || port < 0) {
++        throw new Error(`[server] port must be a non-negative integer (got "${port}")`);
++    }
++    return { host: options.host ?? DEFAULT_HOST, port };
++}
+ /** `[boot] listen` 行里的实际地址（`API_PORT=0` 时是内核分配的端口） */
+ function formatAddress(app) {
+     const address = app.server.address();
+@@ -39,14 +53,15 @@ function formatAddress(app) {
+  * 返回**原生 `FastifyInstance`**：不包 `fastify-plugin`、不返回包装对象。
+  * 失败时已构造的单元按关闭序释放，不会漏掉连接池；错误原样抛给调用方。
+  */
+-export async function startServer(server) {
++export async function startServer(server, options = {}) {
+     const envStartedAt = performance.now();
+     const env = resolveAppEnv(loadEnvironment());
+     const envElapsedMs = Math.round(performance.now() - envStartedAt);
++    const listen = resolveListen(env, options);
+     const app = createFastify(env, server.definition.app.service);
+     const log = app.log;
+     // env 阶段还没有 logger：这一行在实例建成之后补报；加载失败只能直接抛给调用方
+-    log.info({ stage: 'env', apiPort: Number(env.API_PORT), elapsedMs: envElapsedMs }, '[boot] env');
++    log.info({ stage: 'env', apiPort: listen.port, elapsedMs: envElapsedMs }, '[boot] env');
+     const registry = createUnitRegistry(server, env, log);
+     attachRegistry(app, registry);
+     // 关闭序挂在 `onClose` 上：`app.close()` 与信号处理器走的都是这一条
+@@ -96,7 +111,7 @@ export async function startServer(server) {
+         await runBootStage(log, 'tasks', () => runReadyTasks(registry), () => ({ tasks: registry.readyTasks.length }));
+         // 业务阶段放在最后：单元、路由、seed 与 onReady 任务都已就绪
+         await runBootStage(log, 'lifecycle', () => runSetupLifecycles(registry), () => ({ phases: registry.lifecycles.filter((phase) => phase.direction === 'setup').length }));
+-        await runBootStage(log, 'listen', () => app.listen({ port: resolvePort(env), host: DEFAULT_HOST }), () => ({ address: formatAddress(app) }));
++        await runBootStage(log, 'listen', () => app.listen({ port: listen.port, host: listen.host }), () => ({ address: formatAddress(app) }));
+     }
+     catch (error) {
+         // `[boot] failed` 已由 `runBootStage` 打过一次：这里只负责释放已构造的单元并原样抛出
+diff --git a/output/core/builtin/response/index.js b/output/core/builtin/response/index.js
+--- a/output/core/builtin/response/index.js
++++ b/output/core/builtin/response/index.js
+@@ -79,5 +79,9 @@ export function registerResponse(app) {
+             request.log.error({ err: error }, '[response] system error');
+             return reply.code(500).send(createErrorResponse(error.type, resolveMessage(error)));
+         }
++        if (error instanceof z.ZodError) {
++            request.log.warn({ err: error }, '[response] zod error');
++            return reply.code(400).send(createErrorResponse(INVALID_INPUT_STATUS, error.message));
++        }
+         if (hasZodFastifySchemaValidationErrors(error)) {
+             request.log.warn({ err: error }, '[response] zod validation error');
+             return reply.code(400).send(createErrorResponse(INVALID_INPUT_STATUS, error.message));

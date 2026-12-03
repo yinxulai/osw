@@ -14,7 +14,7 @@ import {
 import type { LogicalModelProviderModel, Provider, ProviderHealth, ProviderModelHealth } from '@common/schemas'
 import { formatMilliseconds, formatOutputSpeed } from '@common/metrics'
 import { resolveProviderModelBadge } from '@common/provider-model-status'
-import { Link } from '@tanstack/react-router'
+import { Link } from '@taicode/common-web/core'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ProtocolIcons } from '@/components/protocol-icons'
@@ -23,6 +23,7 @@ import { useTranslation, type AppTranslator } from '@/i18n/provider'
 import { routePaths } from '@/routing/routes'
 import { cn } from '@/lib/utils'
 import type { ProviderModelMetrics } from '../lib/model-metrics'
+import { useAppearanceSearch } from '@/web/search'
 
 interface ProviderModelRowProps {
   model: LogicalModelProviderModel
@@ -127,6 +128,7 @@ function ModelHealth(props: Pick<ProviderModelRowProps, 'providerHealth' | 'prov
 export function ProviderModelRow(props: ProviderModelRowProps) {
   const { model } = props
   const t = useTranslation()
+  const appearance = useAppearanceSearch()
   const badge = resolveProviderModelBadge({
     processingCount: props.processingCount,
     modelEnabled: model.modelEnabled,
@@ -171,7 +173,7 @@ export function ProviderModelRow(props: ProviderModelRowProps) {
             <Link
               to={routePaths.overviewProvider}
               params={{ providerId: model.providerId }}
-              search={{ range: '7d' }}
+              search={{ range: '7d', ...appearance }}
               className="group/provider inline-flex min-w-0 items-center gap-0.5 rounded-sm text-left text-text-primary outline-none transition-colors hover:text-primary focus-visible:bg-accent focus-visible:text-primary"
               title={t('logicalModels.row.viewAnalytics', { provider: props.provider.name })}
               aria-label={t('logicalModels.row.viewAnalytics', { provider: props.provider.name })}

@@ -7,7 +7,7 @@ import { closeDatabases, initDatabases } from '../database'
 import { listProviders } from '../database/provider-store'
 import { getRequestLog, getRequestUsage, listRequestLogs } from '../database/request-log-store'
 import { configureSecretStore } from '../infrastructure/secrets/secret-store'
-import { developmentRoutes } from './routes/operations/development'
+import { developmentRoutes } from '@server/server/test-routes'
 
 /**
  * 开发环境种子接口。
@@ -17,7 +17,7 @@ import { developmentRoutes } from './routes/operations/development'
  *   1. 它**允许已有配置**（`{ allowExisting: true }`）。`seedDevelopmentData` 的默认行为是
  *      「有配置就什么都不做」，那对启动时的自动填充是对的，对这个显式点击的接口就变成了
  *      「点了没反应」。
- *   2. 它被 `gateway/development.ts` 限制在 development 环境，所以路由里不重复判断环境。
+ *   2. 它被 `server/plugins/management-auth.ts` 限制在 development 环境，所以路由里不重复判断环境。
  *
  * 生产形态回 404 这件事由网关负责（见 `gateway.test.ts`）；这里验的是路由把「插了多少行」
  * 如实回报，以及它在有既有配置时仍然真的写入了。
@@ -47,19 +47,19 @@ describe('development seed route', () => {
     const response = await developmentRoutes.request('/api/development/seed', {})
 
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ success: true, data: { inserted: true } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { inserted: true } })
     expect((await listProviders()).length).toBeGreaterThan(0)
   })
 
   it('still seeds when configuration already exists, because this endpoint is an explicit click', async () => {
     const first = await developmentRoutes.request('/api/development/seed', {})
-    expect(first.json()).toEqual({ success: true, data: { inserted: true } })
+    expect(first.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { inserted: true } })
 
     // 第二次点击仍然写：`allowExisting: true` 的意义就在这里。
     // 种子内部有幂等保护（不会把同一批数据插两遍），所以断言的是「不报错且确实有数据」。
     const second = await developmentRoutes.request('/api/development/seed', {})
     expect(second.statusCode).toBe(200)
-    expect(second.json()).toEqual({ success: true, data: { inserted: true, } })
+    expect(second.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { inserted: true, } })
     expect((await listProviders()).length).toBeGreaterThan(0)
   })
 

@@ -14,8 +14,8 @@ export function useProxyToggle() {
     const result = proxyStatus?.running
       ? await proxyActions.stop()
       : await proxyActions.start()
-    if (!result.success) {
-      toast.error(result.errorMessage)
+    if (result.status !== 'SUCCESS') {
+      toast.error(result.message)
       return
     }
     toast.success(result.data.running ? t('logicalModels.proxy.started') : t('logicalModels.proxy.stopped'))

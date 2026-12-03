@@ -7,7 +7,7 @@ import { UNSAVED_ROUTE_RULE_VERSION } from '@common/router/route-rules'
 import type { RouteRuleSet } from '@common/router/route-rules'
 import { readRouteRuleSnapshot } from '@server/database/route-rule-store'
 import { closeDatabases, initDatabases } from '../database'
-import { routerRuleRoutes } from './routes/router/rules'
+import { routerRuleRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 /**
@@ -66,30 +66,30 @@ describe('router rule routes', () => {
   it('一版都没保存过时读到的就是内建默认表', async () => {
     const res = mockResponse()
     await routerRuleRoutes.invoke('/api/router/rules', res, {})
-    expect(responseData(res)).toMatchObject({ success: true, data: { version: UNSAVED_ROUTE_RULE_VERSION } })
+    expect(responseData(res)).toMatchObject({ status: 'SUCCESS', data: { version: UNSAVED_ROUTE_RULE_VERSION } })
   })
 
   it('saves a new version on every save, and the proxy reads the latest one', async () => {
     const firstRes = mockResponse()
     await routerRuleRoutes.invoke('/api/router/rules/save', firstRes, { ruleSet: ruleSetWith(['model-fallback']) })
     expect(responseData(firstRes)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { version: 1, created: true, ruleCount: 1, name: '', description: '' },
     })
 
     // 内容一模一样时不再堆一个重复版本，把最新版本号原样回给调用方。
     const identicalRes = mockResponse()
     await routerRuleRoutes.invoke('/api/router/rules/save', identicalRes, { ruleSet: ruleSetWith(['model-fallback']), name: '重复存一次' })
-    expect(responseData(identicalRes)).toMatchObject({ success: true, data: { version: 1, created: false } })
+    expect(responseData(identicalRes)).toMatchObject({ status: 'SUCCESS', data: { version: 1, created: false } })
 
     const editedRes = mockResponse()
     await routerRuleRoutes.invoke('/api/router/rules/save', editedRes, { ruleSet: ruleSetWith(['model-edited']), name: ' 改落点 ', description: '第二版' })
-    expect(responseData(editedRes)).toMatchObject({ success: true, data: { version: 2, created: true, name: '改落点', description: '第二版' } })
+    expect(responseData(editedRes)).toMatchObject({ status: 'SUCCESS', data: { version: 2, created: true, name: '改落点', description: '第二版' } })
 
     const readRes = mockResponse()
     await routerRuleRoutes.invoke('/api/router/rules', readRes, {})
     expect(responseData(readRes)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { version: 2, ruleSet: { fallbackModelIds: ['model-edited'] } },
     })
 
@@ -116,14 +116,14 @@ describe('router rule routes', () => {
     const versionRes = mockResponse()
     await routerRuleRoutes.invoke('/api/router/rules/version', versionRes, { id: firstId })
     expect(responseData(versionRes)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { version: 1, ruleSet: { fallbackModelIds: ['model-first'] } },
     })
 
     // 记录 id 不存在时给 `null` 而不是报错：界面得能区分「取不到了」与「请求失败了」。
     const missingRes = mockResponse()
     await routerRuleRoutes.invoke('/api/router/rules/version', missingRes, { id: 'route_does_not_exist' })
-    expect(responseData(missingRes)).toMatchObject({ success: true, data: null })
+    expect(responseData(missingRes)).toMatchObject({ status: 'SUCCESS', data: null })
   })
 
   it('has no apply endpoint — every edit has to be saved', async () => {
@@ -137,7 +137,7 @@ describe('router rule routes', () => {
       inputPayload: { request: { method: 'POST', path: '/v1/chat/completions', headers: { 'x-route-model': 'fast' }, body: {} } },
     })
     expect(responseData(matchedRes)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { matchedRuleId: 'rule_requested_model', logicalModelIds: ['model-fast'], fallback: false, stopReason: 'rule' },
     })
 
@@ -147,7 +147,7 @@ describe('router rule routes', () => {
       inputPayload: { request: { method: 'POST', path: '/v1/chat/completions', headers: { 'x-route-model': 'slow' }, body: {} } },
     })
     expect(responseData(fallbackRes)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { matchedRuleId: null, logicalModelIds: ['model-fallback'], fallback: true, stopReason: 'fallback' },
     })
   })

@@ -7,7 +7,7 @@ import { createDatabaseFileName } from '@common/database-file'
 import { closeDatabases, initDatabases, readDataStorageBytes } from '../database'
 import { createProvider } from '@server/database/provider-store'
 import { createRequestLog } from '@server/database/request-log-store'
-import { storageRoutes } from './routes/operations/storage'
+import { storageRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 function responseData(res: ServerResponse): { data: { dataBytes: number } } {

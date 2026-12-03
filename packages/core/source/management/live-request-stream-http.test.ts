@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { liveRequestStore } from '@server/proxy/observability/live-request-store'
-import { requestLogRoutes } from './routes/observability/request-logs'
+import { requestLogRoutes } from '@server/server/test-routes'
 
 const STREAM_PATH = '/api/request-log/live/stream'
 const decoders = new Map<string, TextDecoder>()

@@ -23,7 +23,7 @@ import {
 import { configureSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { exportProviderBundle } from './provider-transfer/export-provider-bundle'
 import { importProviderBundle } from './provider-transfer/import-provider-bundle'
-import { providerRoutes } from './routes/catalog/providers'
+import { providerRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 const API_KEY_REFERENCE = 'key_source_environment'

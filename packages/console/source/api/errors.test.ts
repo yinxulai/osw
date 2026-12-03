@@ -8,7 +8,7 @@ import { ApiRequestError, localizeError, localizeErrorCode } from './errors'
 const t = getTranslator('zh-CN')
 
 function apiError(overrides: Partial<ApiError> = {}): ApiError {
-  return { success: false, errorCode: 'NOT_FOUND', errorMessage: 'provider not found: prov_x', ...overrides }
+  return { status: 'NOT_FOUND', message: 'provider not found: prov_x', data: null, ...overrides }
 }
 
 describe('localizeErrorCode', () => {
@@ -25,14 +25,11 @@ describe('localizeErrorCode', () => {
       .toBe('something specific happened')
   })
 
-  it('带插值的错误码用 errorParams 填模板', () => {
-    expect(localizeErrorCode('PROVIDER_MODEL_DISABLED', 'disabled', { modelName: 'gpt-4o' }))
-      .toBe('模型「gpt-4o」已在模型管理中被停用：请先在模型管理里启用它，再打开这个绑定')
-  })
-
-  // 漏传插值参数时占位符保留原样，而不是变成 `undefined`：这样漏传在界面上看得见。
-  it('插值参数缺失时保留占位符', () => {
-    expect(localizeErrorCode('PROVIDER_MODEL_DISABLED', 'disabled')).toContain('{modelName}')
+  // 新信封不再下发插值参数：模板需要参数时不要原样吐出 `{modelName}`，
+  // 退回服务端那句可读的英文诊断。
+  it('模板需要插值参数时退回英文诊断', () => {
+    expect(localizeErrorCode('PROVIDER_MODEL_DISABLED', 'model gpt-4o is disabled'))
+      .toBe('model gpt-4o is disabled')
   })
 })
 
@@ -43,12 +40,6 @@ describe('ApiRequestError', () => {
     expect(error.errorCode).toBe('NOT_FOUND')
     expect(error.diagnosticMessage).toBe('provider not found: prov_x')
     expect(error.name).toBe('ApiRequestError')
-  })
-
-  it('保留 errorParams，调用方还能自己再拼一次', () => {
-    const params = { modelName: 'gpt-4o' }
-    const error = new ApiRequestError(apiError({ errorCode: 'PROVIDER_MODEL_DISABLED', errorParams: params }))
-    expect(error.errorParams).toEqual(params)
   })
 
   // 必须是 Error 子类：现状里大量 `catch (error) { toast.error(error.message) }`

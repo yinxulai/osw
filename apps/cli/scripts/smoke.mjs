@@ -134,7 +134,8 @@ function isPortOpen(port) {
 }
 
 /**
- * 管理 API 全部是 POST，`GET` 一律 405（见 core 的 `management/gateway/access.ts`）。
+ * 管理 API 以 POST 为主，唯一 GET 业务路由是 `/api/telemetry/preview`；其余 GET 为 405
+ * （见 core 的 `server/plugins/management-auth.ts`）。
  *
  * 凭证**没有例外**：任何 `/api/*` 都得带上它，带上没带都一样。它由服务写在数据目录里的
  * `management.token`（`0600`），所以这里用 `readManagementToken()` 去拿。

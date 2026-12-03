@@ -127,7 +127,7 @@ describe('serving files', () => {
     const response = await fetch(`${baseUrl}/assets/missing-deadbeef.js`)
 
     expect(response.status).toBe(404)
-    expect(await response.json()).toMatchObject({ success: false, errorCode: 'RESOURCE_NOT_FOUND' })
+    expect(await response.json()).toMatchObject({ status: 'RESOURCE_NOT_FOUND' })
   })
 
   it('serves a directory index when one exists', async () => {
@@ -182,7 +182,7 @@ describe('serving files', () => {
     const response = await fetch(`${baseUrl}/runtime-settings`)
 
     expect(response.status).toBe(404)
-    expect(await response.json()).toMatchObject({ success: false, errorCode: 'RESOURCE_NOT_FOUND' })
+    expect(await response.json()).toMatchObject({ status: 'RESOURCE_NOT_FOUND' })
   })
 
   it('turns down a path it cannot even decode instead of guessing', async () => {
@@ -195,7 +195,7 @@ describe('serving files', () => {
     const response = await fetch(`${baseUrl}/assets/%E0%A4%A`)
 
     expect(response.status).toBe(400)
-    expect(await response.json()).toMatchObject({ success: false, errorCode: 'VALIDATION_ERROR' })
+    expect(await response.json()).toMatchObject({ status: 'VALIDATION_ERROR' })
   })
 
   it('ignores the query string when locating a file', async () => {

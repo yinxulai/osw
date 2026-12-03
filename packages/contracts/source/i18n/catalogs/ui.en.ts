@@ -12,6 +12,9 @@ export const uiEn = {
   // ========== 应用 ==========
   'app.tagline': 'ai routing + failover',
   'app.windowTitle': 'OSW',
+  'route.onboarding': 'Getting Started',
+  'route.overviewProvider': 'Provider Analytics',
+  'route.clientConfigDetail': 'Client Details',
 
   // ========== 导航 ==========
   'nav.section.primary': 'Primary',

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Link, useRouterState } from '@tanstack/react-router'
+import { Link, useRoutePath } from '@taicode/common-web/core'
 import { Pin, PinOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Theme } from '@/lib/theme-mode'
@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslation } from '@/i18n/provider'
 import { appNavigationItems, type AppNavigationItem } from '@/routing/navigation'
 import { type AppNavPath } from '@/routing/routes'
+import { useAppearanceSearch } from '@/web/search'
 import type { UiCatalogKey } from '@common/i18n/catalogs'
 
 interface IndicatorRect {
@@ -78,14 +79,14 @@ export function isSpuriousHoverLeave(event: PointerLike, element: Element | null
 export function AppSidebar(props: AppSidebarProps) {
   const t = useTranslation()
   const expanded = props.expanded
-  const pathname = useRouterState({ select: state => state.location.pathname })
+  const pathname = useRoutePath()
+  const appearance = useAppearanceSearch()
   const [focusedKey, setFocusedKey] = useState<AppNavPath | null>(null)
   const [hoveredKey, setHoveredKey] = useState<AppNavPath | null>(null)
   const [hoverRect, setHoverRect] = useState<IndicatorRect | null>(null)
   const [activeRect, setActiveRect] = useState<IndicatorRect | null>(null)
   const navRef = useRef<HTMLElement | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const itemRefs = useRef(new Map<AppNavPath, HTMLAnchorElement>())
   const navSections = appNavigationItems.reduce<Array<{ key: UiCatalogKey; items: AppNavigationItem[] }>>((sections, item) => {
     const currentSection = sections.at(-1)
     if (currentSection?.key === item.sectionKey) {
@@ -100,8 +101,9 @@ export function AppSidebar(props: AppSidebarProps) {
   useLayoutEffect(() => {
     const measureItem = (key: AppNavPath): IndicatorRect | null => {
       const nav = navRef.current
-      const item = itemRefs.current.get(key)
-      if (!nav || !item) return null
+      if (!nav) return null
+      const item = nav.querySelector<HTMLAnchorElement>(`a[data-nav-key="${key}"]`)
+      if (!item) return null
 
       const navRect = nav.getBoundingClientRect()
       const itemRect = item.getBoundingClientRect()
@@ -123,7 +125,7 @@ export function AppSidebar(props: AppSidebarProps) {
 
     const observer = new ResizeObserver(updateIndicators)
     observer.observe(nav)
-    for (const item of itemRefs.current.values()) observer.observe(item)
+    for (const item of nav.querySelectorAll<HTMLAnchorElement>('a[data-nav-key]')) observer.observe(item)
     window.addEventListener('resize', updateIndicators)
 
     return () => {
@@ -212,22 +214,20 @@ export function AppSidebar(props: AppSidebarProps) {
             <div className="space-y-0.5">
               {section.items.map(item => {
                 const ItemIcon = item.icon
+                const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`)
                 return (
                   <Tooltip key={item.to} open={!expanded && focusedKey === item.to}>
                     <TooltipTrigger asChild>
                       {/*
-                       * 导航交给 router 的 `Link`：目标路径直接写在 `to` 上，
-                       * active 状态与 `aria-current` 由 Link 根据当前路由自动注入，
-                       * 不再由父级传 `activePage` / `onNavigate`。
-                       * `includeSearch: false`：`/overview` 这类页面带 `?range=`，搜索参数变化不应影响高亮。
+                       * 导航交给 common-web 的 `Link`：目标路径直接写在 `to` 上，语言与主题
+                       * 通过 `search` 一并带过去。active 状态由当前路径算出，手动写
+                       * `aria-current`（compare 只看路径，不受 `?range=` 影响）。
                        */}
                       <Link
                         to={item.to}
-                        ref={node => {
-                          if (node) itemRefs.current.set(item.to, node)
-                          else itemRefs.current.delete(item.to)
-                        }}
-                        activeOptions={{ includeSearch: false }}
+                        search={appearance}
+                        data-nav-key={item.to}
+                        aria-current={isActive ? 'page' : undefined}
                         aria-label={t(item.labelKey)}
                         onPointerEnter={() => setHoveredKey(item.to)}
                         onFocus={event => {
@@ -244,9 +244,10 @@ export function AppSidebar(props: AppSidebarProps) {
                         className={cn(
                           'relative z-10 flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 outline-none transition-colors',
                           'focus-visible:ring-2 focus-visible:ring-state-accent-solid',
+                          isActive
+                            ? 'system-xs-semibold text-sidebar-accent-foreground'
+                            : 'system-xs-medium text-sidebar-foreground/80 hover:text-sidebar-accent-foreground',
                         )}
-                        activeProps={{ className: 'system-xs-semibold text-sidebar-accent-foreground' }}
-                        inactiveProps={{ className: 'system-xs-medium text-sidebar-foreground/80 hover:text-sidebar-accent-foreground' }}
                       >
                         <ItemIcon className="size-4 shrink-0" aria-hidden="true" />
                         <span className={revealClassName(expanded)}>{t(item.labelKey)}</span>

@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link } from '@taicode/common-web/core'
 import { ChevronRight } from 'lucide-react'
 import type { ClientConfigOverviewItem } from '@common/client-config'
 import { useTranslation } from '@/i18n/provider'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { ClientIcon } from './client-icon'
 import { CoverageBadge } from './coverage-badge'
 import { formatVersionTime } from '../lib/relative-time'
+import { useAppearanceSearch } from '@/web/search'
 
 /**
  * 列表的列模板。**表头与每一行共用同一份**，列才会落在同一条竖线上。
@@ -39,6 +40,7 @@ interface ClientRowProps {
 export function ClientRow(props: ClientRowProps) {
   const { item } = props
   const t = useTranslation()
+  const appearance = useAppearanceSearch()
   const client = AGENT_CLIENT_DEFINITION_BY_KEY[item.clientKey]
 
   return (
@@ -46,6 +48,7 @@ export function ClientRow(props: ClientRowProps) {
       <Link
         to={routePaths.clientConfigDetail}
         params={{ clientKey: item.clientKey }}
+        search={appearance}
         className={cn('min-w-0 px-4 py-2.5', CLIENT_ROW_COLUMNS)}
       >
         <div className="flex min-w-0 items-center gap-3">

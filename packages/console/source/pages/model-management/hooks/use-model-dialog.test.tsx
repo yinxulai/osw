@@ -37,19 +37,20 @@ vi.mock('@/api/models', () => ({
   providerModelApi: {
     create: async (payload: Record<string, unknown>) => {
       state.createPayloads.push(payload)
-      return { success: true, data: { id: `pm_${state.createPayloads.length}` } }
+      return { status: 'SUCCESS', message: '', data: { id: `pm_${state.createPayloads.length}` } }
     },
     update: async (id: string, payload: Record<string, unknown>) => {
       state.updatePayloads.push({ id, ...payload })
-      return { success: true, data: { id } }
+      return { status: 'SUCCESS', message: '', data: { id } }
     },
     listByLogicalModel: async (logicalModelId: string) => ({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: state.bindingsByLogicalModelId[logicalModelId] ?? [],
     }),
   },
   logicalModelApi: {
-    list: async () => ({ success: true, data: state.logicalModels }),
+    list: async () => ({ status: 'SUCCESS', message: '', data: state.logicalModels }),
   },
 }))
 
@@ -58,15 +59,17 @@ vi.mock('@/api/providers', () => ({
   providerApi: {
     fetchModels: async (payload: Record<string, unknown>) => {
       state.fetchPayloads.push(payload)
-    const failure = state.fetchFailures.get(String(payload.protocol))
-    if (failure) return { success: false, ...failure }
-      return { success: true, data: { models: state.fetchResults.get(String(payload.protocol)) ?? [] } }
+      const failure = state.fetchFailures.get(String(payload.protocol))
+      if (failure) {
+        return { status: failure.errorCode, message: failure.errorMessage, data: null }
+      }
+      return { status: 'SUCCESS', message: '', data: { models: state.fetchResults.get(String(payload.protocol)) ?? [] } }
     },
   },
 }))
 
-// `unwrap` 只是把 `{ success, data }` 拆成 `data`，真实的那个还要拉 i18n 运行时，这里直接剥壳。
-type ApiEnvelope = { success: boolean; data: unknown }
+// `unwrap` 只是把信封拆成 `data`，真实的那个还要拉 i18n 运行时，这里直接剥壳。
+type ApiEnvelope = { status: string; message: string; data: unknown }
 type ApiEnvelopePromise = Promise<ApiEnvelope>
 
 vi.mock('@/api/unwrap', () => ({
@@ -90,7 +93,7 @@ vi.mock('@/api/tools', () => ({
   modelConnectivityApi: {
     test: async (payload: Record<string, unknown>) => {
       state.connectivityPayloads.push(payload)
-      return { success: true, data: { results: [] } }
+      return { status: 'SUCCESS', message: '', data: { results: [] } }
     },
   },
 }))

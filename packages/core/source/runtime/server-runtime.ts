@@ -15,7 +15,7 @@ import {
 import { configureOutboundConnector, createOutboundConnector, destroyOutboundConnector, type SystemProxyResolver } from '../infrastructure/network/outbound-connector'
 import { installLogCapture } from '../management/infrastructure/log-buffer'
 import { configureShutdownHandshake, type ShutdownHandshake } from '../management/core/shutdown-handshake'
-import { startManagementServer, stopManagementServer } from '../management/server'
+import { startManagementServer, stopManagementServer } from '../server/entries'
 import { resetManualModels } from '../proxy/routing/manual-routing'
 import { startProxyServer, stopProxyServer } from '../proxy/runtime/server'
 import { reportTelemetryStartFailure, startTelemetry } from '../telemetry'

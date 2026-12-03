@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useCore } from '@taicode/common-web/core'
 import { ArrowLeft, ArrowRight, LayoutGrid, Plug, type LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { telemetryApi } from '@/api/runtime'
 import type { UiCatalogKey } from '@common/i18n/catalogs'
 import { AddModelStep } from './steps/add-model-step'
 import { ConfigureStep } from './steps/configure-step'
+import { useAppearanceSearch } from '@/web/search'
 
 interface OnboardingStep {
   /** 这一步的名字，也是唯一的一处措辞：它同时是这一屏的标题与「下一步」按钮上的去向。 */
@@ -68,7 +69,8 @@ export const ONBOARDING_ACTION_BAR_CLEARANCE = 76
  */
 export function OnboardingPage() {
   const [index, setIndex] = useState(0)
-  const navigate = useNavigate()
+  const { router } = useCore()
+  const appearance = useAppearanceSearch()
   const setOnboardingComplete = useAppUiStore(state => state.setOnboardingComplete)
   const t = useTranslation()
 
@@ -84,7 +86,7 @@ export function OnboardingPage() {
   const finish = (skipped: boolean) => {
     telemetryApi.report({ name: 'onboarding_finished', skipped })
     setOnboardingComplete(true)
-    void navigate({ to: routePaths.router, replace: true })
+    router.navigate(routePaths.router, { search: appearance, replace: true })
   }
 
   return (

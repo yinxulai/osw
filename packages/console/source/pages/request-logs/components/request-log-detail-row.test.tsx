@@ -15,10 +15,9 @@ import { RequestLogDetailRow } from './request-log-detail-row'
 vi.mock('@/data/settings', () => ({ useSettings: () => null }))
 
 // 头部那枚「查看运行日志」是路由链接；这里的断言与跳转无关，给一个透传的替代品。
-// 其余导出必须照原样留着：`I18nProvider` 会经 `@/routing/url-overrides` 读 history。
 interface LinkStubProps { children: ReactNode }
 
-vi.mock('@tanstack/react-router', async importOriginal => ({
+vi.mock('@taicode/common-web/core', async importOriginal => ({
   ...(await importOriginal<object>()),
   Link: (props: LinkStubProps) => <a>{props.children}</a>,
 }))

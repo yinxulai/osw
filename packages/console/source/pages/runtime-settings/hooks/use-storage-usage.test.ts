@@ -20,7 +20,7 @@ vi.mock('@/api/observability', () => ({
 
 beforeEach(() => {
   state.usage.mockReset()
-  state.usage.mockResolvedValue({ success: true, data: { dataBytes: 1024 } })
+  state.usage.mockResolvedValue({ status: 'SUCCESS', message: '', data: { dataBytes: 1024 } })
 })
 
 function setup() {
@@ -48,7 +48,7 @@ describe('读数', () => {
   })
 
   it('读数是 0 时也照实返回 0，不能被当成「还没拿到」', async () => {
-    state.usage.mockResolvedValue({ success: true, data: { dataBytes: 0 } })
+    state.usage.mockResolvedValue({ status: 'SUCCESS', message: '', data: { dataBytes: 0 } })
 
     const { result } = setup()
 
@@ -58,7 +58,7 @@ describe('读数', () => {
 
 describe('失败退化', () => {
   it('接口失败时退回 null，不抛错也不重试', async () => {
-    state.usage.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'stat failed' })
+    state.usage.mockResolvedValue({ status: 'X', message: 'stat failed', data: null })
     const { result } = setup()
 
     await waitFor(() => expect(state.usage).toHaveBeenCalledTimes(1))

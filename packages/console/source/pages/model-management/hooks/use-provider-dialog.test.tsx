@@ -20,10 +20,11 @@ vi.mock('@/api/runtime', () => ({
 
 vi.mock('@/api/providers', () => ({
   providerApi: {
-    create: async () => ({ success: true, data: createdProvider }),
-    update: async () => ({ success: true, data: createdProvider }),
+    create: async () => ({ status: 'SUCCESS', message: '', data: createdProvider }),
+    update: async () => ({ status: 'SUCCESS', message: '', data: createdProvider }),
     endpoints: async () => ({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [{ protocol: 'openai-completions', url: 'https://example.com/v1', enabled: true }],
     }),
   },

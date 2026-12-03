@@ -5,7 +5,7 @@ import type { ServerResponse } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeDatabases, initDatabases } from '../database'
 import { createLogicalModel } from '@server/database/logical-model-store'
-import { modelRoutes } from './routes/catalog'
+import { modelRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 function responseData(response: ServerResponse): Record<string, unknown> {
@@ -53,7 +53,7 @@ describe('logical model routes', () => {
     const res = mockResponse()
     await modelRoutes.invoke('/api/logical-model/get', res, { id: 'missing_model' })
     expect(res.statusCode).toBe(404)
-    expect(responseData(res)).toMatchObject({ success: false, errorCode: 'NOT_FOUND' })
+    expect(responseData(res)).toMatchObject({ status: 'NOT_FOUND', data: null })
   })
 
   // 删除只是软删除：默认列表把它藏起来，但 `includeDeleted` 必须能把它拿回来。

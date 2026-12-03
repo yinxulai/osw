@@ -80,8 +80,8 @@ export function useModelConnectivityTest(): ModelConnectivityTest {
       }
       // 被下一次点击取代了（或对话框关了），这一次的结果直接丢掉。
       if (controller.signal.aborted) return
-      if (!response.success) {
-        setState({ status: 'error', results: [], errorMessage: localizeErrorCode(response.errorCode, response.errorMessage, response.errorParams) })
+      if (response.status !== 'SUCCESS') {
+        setState({ status: 'error', results: [], errorMessage: localizeErrorCode(response.status, response.message) })
         return
       }
       const failures = response.data.results.filter(result => !result.success)
@@ -93,7 +93,7 @@ export function useModelConnectivityTest(): ModelConnectivityTest {
           ...result,
           // 逐行的错误码在这里就地本地化：结果里混着服务端的英文原文与本地化文案，
           // 让渲染那一层去分辨两种来源容易出错，不如在边界上定死。
-          errorMessage: result.success ? undefined : localizeErrorCode(result.errorCode ?? '', result.errorMessage ?? '', result.errorParams),
+          errorMessage: result.success ? undefined : localizeErrorCode(result.errorCode ?? '', result.errorMessage ?? ''),
         })),
       })
     } finally {

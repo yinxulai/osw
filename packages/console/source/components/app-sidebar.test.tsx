@@ -5,10 +5,6 @@ import { isSpuriousHoverLeave } from './app-sidebar'
 
 // `I18nProvider` 会读取服务端设置，单测里不需要也不该走 react-query。
 vi.mock('@/data/settings', () => ({ useSettings: () => null }))
-vi.mock('@tanstack/react-router', async importOriginal => ({
-  ...(await importOriginal<object>()),
-  useNavigate: () => vi.fn(),
-}))
 
 // 侧栏盒：原点在左上、右侧 224px（展开宽度）。
 const element = {
