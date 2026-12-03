@@ -123,13 +123,13 @@ describe('request', () => {
   })
 
   it('拼上基地址、固定 POST、带 JSON 请求头，并原样回传成功信封', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true, data: { id: 'prov_1' } }))
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: 'SUCCESS', message: 'ok', data: { id: 'prov_1' } }))
     vi.stubGlobal('fetch', fetchMock)
     const { request, resolveApiBase } = await loadClient()
 
     const result = await request<{ id: string }>('/provider/get', { id: 'prov_1' })
 
-    expect(result).toEqual({ success: true, data: { id: 'prov_1' } })
+    expect(result).toEqual({ status: 'SUCCESS', message: 'ok', data: { id: 'prov_1' } })
     expect(fetchMock).toHaveBeenCalledWith(`${resolveApiBase()}/provider/get`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -141,7 +141,7 @@ describe('request', () => {
   it('宿主注入凭证时随每个请求一起发出去', async () => {
     // 凭证每次启动都会变，所以不能缓存到 localStorage：它只存在于当前这次页面。
     injectRuntime('http://127.0.0.1:9301/api', 'runtime-management-token')
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true, data: null }))
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: 'SUCCESS', message: 'ok', data: null }))
     vi.stubGlobal('fetch', fetchMock)
     const { request } = await loadClient()
 
@@ -157,7 +157,7 @@ describe('request', () => {
     // `pnpm dev:preview` 和托管前端以外的浏览器页面拿不到凭证；发空头只会让服务端的
     // 日志里多出一条无意义的记录，不如让 401 干净地出现。
     injectRuntime('http://127.0.0.1:9301/api', undefined)
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true, data: null }))
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: 'SUCCESS', message: 'ok', data: null }))
     vi.stubGlobal('fetch', fetchMock)
     const { request } = await loadClient()
 
@@ -167,7 +167,7 @@ describe('request', () => {
   })
 
   it('不传 body 时发一个空对象而不是 undefined', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true, data: null }))
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: 'SUCCESS', message: 'ok', data: null }))
     vi.stubGlobal('fetch', fetchMock)
     const { request } = await loadClient()
 
@@ -177,7 +177,7 @@ describe('request', () => {
   })
 
   it('把调用方的 AbortSignal 透传给 fetch', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true, data: null }))
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: 'SUCCESS', message: 'ok', data: null }))
     vi.stubGlobal('fetch', fetchMock)
     const { request } = await loadClient()
     const controller = new AbortController()
@@ -196,9 +196,9 @@ describe('request', () => {
     const { request } = await loadClient()
 
     expect(await request('/provider/list')).toEqual({
-      success: false,
-      errorCode: 'INVALID_RESPONSE',
-      errorMessage: 'management service returned a non-JSON response (HTTP 404)',
+      status: 'INVALID_RESPONSE',
+      message: 'management service returned a non-JSON response (HTTP 404)',
+      data: null,
     })
   })
 
@@ -206,45 +206,45 @@ describe('request', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('oops', { status: 500 })))
     const { request } = await loadClient()
 
-    expect(await request('/provider/list')).toMatchObject({ errorCode: 'INVALID_RESPONSE' })
+    expect(await request('/provider/list')).toMatchObject({ status: 'INVALID_RESPONSE' })
   })
 
-  // 服务端把失败写进了 `{ success: false }`（比如 400 + 业务错误码）：那是**它的**判断，
-  // 界面要按 `errorCode` 本地化，不能被覆盖成一句笼统的 HTTP_ERROR。
+  // 服务端把失败写进了 `{ status: <错误码> }`（比如 400 + 业务错误码）：那是**它的**判断，
+  // 界面要按 `status` 本地化，不能被覆盖成一句笼统的 HTTP_ERROR。
   it('HTTP 失败但响应体自带失败信封时，原样透传服务端的错误码', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-      jsonResponse({ success: false, errorCode: 'VALIDATION_ERROR', errorMessage: 'name is required' }, 400),
+      jsonResponse({ status: 'VALIDATION_ERROR', message: 'name is required', data: null }, 400),
     ))
     const { request } = await loadClient()
 
     expect(await request('/provider/create', { name: '' })).toEqual({
-      success: false,
-      errorCode: 'VALIDATION_ERROR',
-      errorMessage: 'name is required',
+      status: 'VALIDATION_ERROR',
+      message: 'name is required',
+      data: null,
     })
   })
 
   // 反过来：HTTP 已经不是 2xx，响应体却说自己成功，那这个「成功」不能信。
   it('HTTP 失败但响应体声称成功时，改成 HTTP_ERROR', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ success: true, data: [] }, 502)))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ status: 'SUCCESS', message: 'ok', data: [] }, 502)))
     const { request } = await loadClient()
 
     expect(await request('/provider/list')).toEqual({
-      success: false,
-      errorCode: 'HTTP_ERROR',
-      errorMessage: 'management service request failed (HTTP 502)',
+      status: 'HTTP_ERROR',
+      message: 'management service request failed (HTTP 502)',
+      data: null,
     })
   })
 
-  // `request` 从不 reject：调用方只检查 `success`，不必到处包 try/catch。
+  // `request` 从不 reject：调用方只检查 `status`，不必到处包 try/catch。
   it('fetch 抛错时回 NETWORK_ERROR 并带上原始消息，不向外抛', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     const { request } = await loadClient()
 
     await expect(request('/provider/list')).resolves.toEqual({
-      success: false,
-      errorCode: 'NETWORK_ERROR',
-      errorMessage: 'Failed to fetch',
+      status: 'NETWORK_ERROR',
+      message: 'Failed to fetch',
+      data: null,
     })
   })
 })

@@ -58,8 +58,8 @@ beforeEach(() => {
   api.update.mockReset()
   api.success.mockReset()
   api.error.mockReset()
-  api.get.mockResolvedValue({ success: true, data: settings('workflow') })
-  api.update.mockResolvedValue({ success: true, data: settings('rules') })
+  api.get.mockResolvedValue({ status: 'SUCCESS', message: '', data: settings('workflow') })
+  api.update.mockResolvedValue({ status: 'SUCCESS', message: '', data: settings('rules') })
   useRouteModeStore.setState({ dialogOpen: false, switching: false })
   window.localStorage.clear()
   useLanguageStore.setState({ preference: 'zh-CN' })
@@ -89,7 +89,7 @@ describe('读取当前模式', () => {
   })
 
   it('设置到达后读服务端给的值', async () => {
-    api.get.mockResolvedValue({ success: true, data: settings('rules') })
+    api.get.mockResolvedValue({ status: 'SUCCESS', message: '', data: settings('rules') })
     const { result } = setup()
 
     await waitFor(() => expect(result.current.loading).toBe(false))
@@ -97,7 +97,7 @@ describe('读取当前模式', () => {
   })
 
   it('没有设置时退回工作流（模式永远是一个合法值，界面上不会出现空白开关）', async () => {
-    api.get.mockResolvedValue({ success: true, data: undefined })
+    api.get.mockResolvedValue({ status: 'SUCCESS', message: '', data: undefined })
     const { result } = setup()
 
     await waitFor(() => expect(result.current.loading).toBe(false))
@@ -151,7 +151,7 @@ describe('切换模式', () => {
   })
 
   it('失败时返回 false 并给出错误提示（调用方据此决定不收起弹窗）', async () => {
-    api.update.mockResolvedValue({ success: false, errorCode: 'E', errorMessage: '写不进去' })
+    api.update.mockResolvedValue({ status: 'E', message: '写不进去', data: null })
     const { result } = setup()
     await waitFor(() => expect(result.current.loading).toBe(false))
 
@@ -177,14 +177,14 @@ describe('切换模式', () => {
     expect(second).toBe(false)
     expect(api.update).toHaveBeenCalledTimes(1)
 
-    resolveUpdate({ success: true, data: settings('rules') })
+    resolveUpdate({ status: 'SUCCESS', message: '', data: settings('rules') })
     await act(async () => {
       await first
     })
   })
 
   it('切换结束后标志位复位（失败也要复位，否则按钮永远锁死）', async () => {
-    api.update.mockResolvedValue({ success: false, errorCode: 'E', errorMessage: '写不进去' })
+    api.update.mockResolvedValue({ status: 'E', message: '写不进去', data: null })
     const { result } = setup()
     await waitFor(() => expect(result.current.loading).toBe(false))
 

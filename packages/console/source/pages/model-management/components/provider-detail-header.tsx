@@ -1,5 +1,5 @@
 import { BarChart3, Download, Pencil, Trash2 } from 'lucide-react'
-import { Link } from '@tanstack/react-router'
+import { Link } from '@taicode/common-web/core'
 import { Button } from '@/components/ui/button'
 import { CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
@@ -9,6 +9,7 @@ import { ProviderIcon } from './provider-icon'
 import { ProviderWebsiteLink } from './provider-website-link'
 import { findPresetByName } from '../lib/provider-presets'
 import type { Provider } from '@common/schemas'
+import { useAppearanceSearch } from '@/web/search'
 
 interface ProviderDetailHeaderProps {
   provider: Provider
@@ -21,6 +22,7 @@ interface ProviderDetailHeaderProps {
 export function ProviderDetailHeader(props: ProviderDetailHeaderProps) {
   const { provider, onToggleProviderEnabled, onEditProvider, onExportProvider, onRemoveProvider } = props
   const t = useTranslation()
+  const appearance = useAppearanceSearch()
   const preset = findPresetByName(provider.name)
   const iconColor = preset?.color
 
@@ -57,7 +59,7 @@ export function ProviderDetailHeader(props: ProviderDetailHeaderProps) {
           <Download size={13} /> {t('providers.action.export')}
         </Button>
         <Button asChild variant="outline">
-          <Link to={routePaths.overviewProvider} params={{ providerId: provider.id }} search={{ range: '7d' }}>
+          <Link to={routePaths.overviewProvider} params={{ providerId: provider.id }} search={{ range: '7d', ...appearance }}>
             <BarChart3 size={13} /> {t('providers.action.analytics')}
           </Link>
         </Button>

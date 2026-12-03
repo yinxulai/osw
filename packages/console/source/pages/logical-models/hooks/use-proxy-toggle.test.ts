@@ -51,7 +51,7 @@ function setup() {
 describe('开关动作', () => {
   it('服务在跑时点击是「停止」', async () => {
     state.status = { running: true, host: '127.0.0.1', port: 19300 }
-    state.stop.mockResolvedValue({ success: true, data: { running: false } })
+    state.stop.mockResolvedValue({ status: 'SUCCESS', message: '', data: { running: false } })
     const { result } = setup()
 
     await act(async () => {
@@ -64,7 +64,7 @@ describe('开关动作', () => {
   })
 
   it('服务没跑时点击是「启动」', async () => {
-    state.start.mockResolvedValue({ success: true, data: { running: true } })
+    state.start.mockResolvedValue({ status: 'SUCCESS', message: '', data: { running: true } })
     const { result } = setup()
 
     await act(async () => {
@@ -78,7 +78,7 @@ describe('开关动作', () => {
 
   it('状态还没拿到时按「启动」处理，不会调用不存在的 stop', async () => {
     state.status = null
-    state.start.mockResolvedValue({ success: true, data: { running: true } })
+    state.start.mockResolvedValue({ status: 'SUCCESS', message: '', data: { running: true } })
     const { result } = setup()
 
     await act(async () => {
@@ -92,7 +92,7 @@ describe('开关动作', () => {
   it('提示跟服务端返回的 running 走，而不是点击前的状态', async () => {
     // 明明是在「停止」，但服务端返回说它还在跑（例如被别处又拉起来了）——文案必须照实说。
     state.status = { running: true, host: '127.0.0.1', port: 19300 }
-    state.stop.mockResolvedValue({ success: true, data: { running: true } })
+    state.stop.mockResolvedValue({ status: 'SUCCESS', message: '', data: { running: true } })
     const { result } = setup()
 
     await act(async () => {
@@ -105,7 +105,7 @@ describe('开关动作', () => {
 
 describe('失败', () => {
   it('失败时把服务端的原因直接给用户，且不报成功', async () => {
-    state.start.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: '端口 19300 已被占用' })
+    state.start.mockResolvedValue({ status: 'X', message: '端口 19300 已被占用', data: null })
     const { result } = setup()
 
     await act(async () => {
@@ -118,7 +118,7 @@ describe('失败', () => {
 
   it('停止失败时同样只报错', async () => {
     state.status = { running: true, host: '127.0.0.1', port: 19300 }
-    state.stop.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: '服务无响应' })
+    state.stop.mockResolvedValue({ status: 'X', message: '服务无响应', data: null })
     const { result } = setup()
 
     await act(async () => {

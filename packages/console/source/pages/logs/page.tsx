@@ -1,17 +1,17 @@
-import { getRouteApi } from '@tanstack/react-router'
 import { PageContent, PageHeader, PageLayout } from '@/components/layout'
 import { TablePager } from '@/components/table-primitives'
 import { useTranslation } from '@/i18n/provider'
-import { routePaths } from '@/routing/routes'
 import { LogsTable } from './components/logs-table'
 import { LogsToolbar } from './components/logs-toolbar'
 import { useLogsModel } from './hooks/use-logs-model'
 
-const logsRouteApi = getRouteApi(routePaths.logs)
+interface LogsPageProps {
+  search: { q?: string; lang?: string; theme?: 'light' | 'dark' | 'system' }
+}
 
-export function LogsPage() {
+export function LogsPage(props: LogsPageProps) {
   // `q` 来自其他页面跳转时的深链（例如从请求记录跳到该请求的运行日志），由路由 search 提供初始搜索词。
-  const { q } = logsRouteApi.useSearch()
+  const { q } = props.search
   const model = useLogsModel(q)
   const t = useTranslation()
   const totalPages = model.totalPages

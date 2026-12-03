@@ -5,12 +5,12 @@
  * 会让所有 `useTranslation()` 的组件跟着重渲染。
  *
  * 语言有**三层**来源，优先级从高到低：
- * 1. 地址栏路径里的语言段（`/zh-CN/router`）—— 临时覆盖，不落盘；
+ * 1. 地址栏查询参数 `?lang=` —— 临时覆盖，不落盘；
  * 2. 已应用的偏好（服务端 `settings.language` / 本地 `useLanguageStore`）；
  * 3. 系统语言。
  *
- * 第 1 层之所以能在这里读到，是因为 provider 位于 `RouterProvider` **之上**（根路由的报错兜底也要取词），
- * 拿不到路由的 `useParams()`，只能直接读 history —— 见 `@/routing/url-overrides`。
+ * 第 1 层由 `@/routing/url-overrides` 直接订阅 common-web 内核的地址变更，因此不依赖
+ * 页面级 search 上下文。
  */
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
@@ -39,7 +39,7 @@ export function I18nProvider(props: I18nProviderProps) {
   const { lang: urlLang } = useUrlOverrides()
 
   // 服务端设置是权威来源。设置页的改动会先写进本地状态作为预览，保存后再从这里回填（值相同，幂等）。
-  // 注意「预览」只影响这里的 preference：地址栏里的语言段是另算一层，不会被写回偏好。
+  // 注意「预览」只影响这里的 preference：地址栏里的语言参数是另算一层，不会被写回偏好。
   useEffect(() => {
     if (settings) setPreference(settings.language)
   }, [settings, setPreference])

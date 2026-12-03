@@ -43,7 +43,7 @@ beforeEach(() => {
   state.confirm.mockReset()
   state.confirm.mockResolvedValue(true)
   state.seed.mockReset()
-  state.seed.mockResolvedValue({ success: true, data: { inserted: true } })
+  state.seed.mockResolvedValue({ status: 'SUCCESS', message: '', data: { inserted: true } })
 })
 
 function setup() {
@@ -96,7 +96,7 @@ describe('结果提示', () => {
   })
 
   it('本来就有配置时说「已存在」——不能谎称又插了一遍', async () => {
-    state.seed.mockResolvedValue({ success: true, data: { inserted: false } })
+    state.seed.mockResolvedValue({ status: 'SUCCESS', message: '', data: { inserted: false } })
     const { view, reload } = setup()
 
     await act(async () => {
@@ -110,7 +110,7 @@ describe('结果提示', () => {
 
 describe('失败', () => {
   it('失败时把服务端的原因带进提示，也不重载', async () => {
-    state.seed.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'disk is full' })
+    state.seed.mockResolvedValue({ status: 'X', message: 'disk is full', data: null })
     const { view, reload } = setup()
 
     await act(async () => {
@@ -124,8 +124,8 @@ describe('失败', () => {
 
   it('失败后还能再点一次', async () => {
     state.seed
-      .mockResolvedValueOnce({ success: false, errorCode: 'X', errorMessage: 'boom' })
-      .mockResolvedValueOnce({ success: true, data: { inserted: true } })
+      .mockResolvedValueOnce({ status: 'X', message: 'boom', data: null })
+      .mockResolvedValueOnce({ status: 'SUCCESS', message: '', data: { inserted: true } })
     const { view } = setup()
 
     await act(async () => {

@@ -3,21 +3,21 @@
  *
  * 两项都放在查询串里（`?lang=zh-CN&theme=dark`），而不是一项当路径段、一项当查询参数。
  * 理由是这两件事在语义上本来就是同一类东西 —— 都是「用来看这一屏的视图参数」，
- * 却在下游处处分叉：一个参加路由匹配、一个不参加；一个缺失会让整段路径作废、一个缺失只是没值；
- * 一个要 `beforeLoad` 校验、一个只要 `validateSearch`。放进同一处之后，
- * 路由表退回成一张纯粹的「页面路径表」，拼接、匹配、保活都只有一套规则。
+ * 却在下游处处分叉：一个参加路由匹配、一个不参加；一个缺失会让整段路径作废、一个缺失只是没值。
+ * 放进同一处之后，路由表退回成一张纯粹的「页面路径表」。
  *
  * 读出来的就是**生效值**：地址栏是一个正常的输入源，`?lang=zh-CN&theme=dark` 会被如实采纳。
  * 没写的那一项由持久化偏好兜底，偏好是 `system` 时再落到系统。
  * 由偏好补齐地址栏的那一半在 `@/hooks/use-appearance`。
  *
- * 「读」放在这一层、而不是挂在路由上，因为 `I18nProvider` 位于 `RouterProvider` **之上**
- * （根路由报错兜底也要取词）：在那一层 `useParams()` 之类根本取不到，只能直接读 history。
+ * 读取订阅的是 common-web 内核 router 的变更：`navigate` 走 `history.pushState`，不会派发
+ * `popstate`，只有内核自己知道地址已经换了。因此这里必须借 `useCore().router.subscribe`
+ * 触发重读，而不是监听浏览器事件。
  */
 
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
+import { useCore, type WebRouter } from '@taicode/common-web/core'
 import { normalizeLocale, type Locale } from '@common/i18n'
-import { getHistory } from './history'
 
 /**
  * 地址栏里主题参数的合法取值。
@@ -72,40 +72,41 @@ export function parseOverrides(href: string): UrlOverrides {
 let cachedHref: string | null = null
 let cachedOverrides: UrlOverrides = { lang: null, theme: null }
 
-function subscribe(onStoreChange: () => void): () => void {
-  return getHistory().subscribe(() => onStoreChange())
+function currentHref(): string {
+  return typeof window === 'undefined' ? '' : window.location.href
 }
 
-function snapshot(): string {
-  return getHistory().location.href
+/**
+ * 取内核 router；在 web 内核之外（组件单测、孤立预览）没有这份上下文。
+ *
+ * 生产环境里 `I18nProvider` 一定位于内核之内；把它做成可选只是为了让「只渲染一个
+ * 组件」的单测不必为了读地址栏去装一整棵应用树。缺 router 时下一段会退回浏览器事件。
+ */
+function useOptionalRouter(): WebRouter | null {
+  try {
+    return useCore().router
+  } catch {
+    return null
+  }
 }
 
 /** 订阅地址栏里的语言与主题。 */
 export function useUrlOverrides(): UrlOverrides {
-  const href = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const router = useOptionalRouter()
+  const subscribe = useCallback((onStoreChange: () => void) => {
+    if (router) return router.subscribe(onStoreChange)
+    if (typeof window === 'undefined') return () => {}
+    window.addEventListener('hashchange', onStoreChange)
+    window.addEventListener('popstate', onStoreChange)
+    return () => {
+      window.removeEventListener('hashchange', onStoreChange)
+      window.removeEventListener('popstate', onStoreChange)
+    }
+  }, [router])
+  const href = useSyncExternalStore(subscribe, currentHref, currentHref)
   if (href !== cachedHref) {
     cachedHref = href
     cachedOverrides = parseOverrides(href)
   }
   return cachedOverrides
-}
-
-/** `appearanceSearch` 的补值：`null` = 这一项不动，否则「没有就补上」。 */
-interface AppearanceFill {
-  lang: Locale | null
-  theme: ThemeParam | null
-}
-
-/**
- * 往地址栏补语言与主题的统一写法：**只补缺的，已有的一律不动**。
- *
- * 两条容易踩的规则都收在这里，调用方不用各自记：
- * - `search` 是**整体替换**语义，所以只能传函数（`prev => ...`）把同层其余的键带出来；
- * - 不需要写的那一项留 `undefined`，这样序列化时不会留下 `?lang=` 这种空值。
- */
-export function appearanceSearch(current: Record<string, unknown>, next: AppearanceFill): Record<string, unknown> {
-  const merged = { ...current }
-  if (next.lang && !merged[LANG_PARAM]) merged[LANG_PARAM] = next.lang
-  if (next.theme && !merged[THEME_PARAM]) merged[THEME_PARAM] = next.theme
-  return merged
 }

@@ -6,41 +6,45 @@ import { useAppearance, useAppearanceUrlSync } from './use-appearance'
 import { useAppUiStore } from '@/store/app-ui-store'
 import { useLanguageStore } from '@/i18n/store'
 
-// 地址栏的读取走 `useSyncExternalStore` + 真实 history 单例，直接拿真地址当输入没法在单测里
-// 逐条改写。所以只替换这一条读口，其余（包括 `appearanceSearch`）都用真实现 ——
-// 断言的就是它写出的形状。
+// 地址栏的读取走 `useUrlOverrides`，这里直接给出受控值；其余（包括写地址栏的跳转）用真实现。
 const urlOverrides = vi.hoisted(() => ({ current: { lang: null as string | null, theme: null as string | null } }))
 vi.mock('@/routing/url-overrides', async importOriginal => ({
   ...(await importOriginal<object>()),
   useUrlOverrides: () => urlOverrides.current,
 }))
 
-/** 跳转载荷的形状：只用来让 mock 的调用记录带上参数类型，字段按测试需要用到的部分声明。 */
-interface NavigationOptions {
-  to: string
-  replace: boolean
-  search?: (prev: Record<string, unknown>) => Record<string, unknown>
-}
-
-// 只替换 `useNavigate`：整体 mock 会把它其余的导出一起抹掉，而这条链上确实要用到它们。
-// 返回值必须是 thenable：hook 里都是 `void navigate(...).catch(...)`。
-const navigate = vi.hoisted(() => vi.fn(async (_options: NavigationOptions) => undefined))
-vi.mock('@tanstack/react-router', async importOriginal => ({
+// 内核 router：只实现 hook 用到的 current / match / navigate。
+const kernel = vi.hoisted(() => ({
+  path: '/router',
+  search: {} as Record<string, unknown>,
+  navigate: vi.fn(),
+}))
+vi.mock('@taicode/common-web/core', async importOriginal => ({
   ...(await importOriginal<object>()),
-  useNavigate: () => navigate,
+  useCore: () => ({
+    router: {
+      current: () => kernel.path,
+      match: () => ({ search: kernel.search }),
+      navigate: kernel.navigate,
+      subscribe: () => () => {},
+    },
+  }),
 }))
 
-/** 取本次跳转的载荷；`search` 是函数，顺手用给定的旧搜索参数展开一次，验证是「追加」而非「覆盖」。 */
-const lastNavigation = (previousSearch: Record<string, unknown> = {}) => {
-  const options = navigate.mock.calls.at(-1)?.[0] as NavigationOptions
-  expect(options.to).toBe('.')
+/** 取本次跳转的载荷。 */
+const lastNavigation = () => {
+  const call = kernel.navigate.mock.calls.at(-1)
+  expect(call?.[0]).toBe(kernel.path)
+  const options = call?.[1] as { search?: Record<string, unknown>; replace?: boolean }
   expect(options.replace).toBe(true)
-  return { ...options, search: options.search?.(previousSearch) }
+  return options
 }
 
 describe('useAppearance', () => {
   beforeEach(() => {
-    navigate.mockClear()
+    kernel.navigate.mockClear()
+    kernel.path = '/router'
+    kernel.search = {}
     urlOverrides.current = { lang: null, theme: null }
     useLanguageStore.setState({ preference: 'system' })
     useAppUiStore.setState({ themeMode: 'system' })
@@ -65,13 +69,14 @@ describe('useAppearance', () => {
   })
 
   it('改主题时同时写偏好与地址栏，且不冲掉别的搜索参数', () => {
+    kernel.search = { range: 'today' }
     const { result } = renderHook(() => useAppearance())
 
     act(() => result.current.setThemeMode('dark'))
 
     expect(useAppUiStore.getState().themeMode).toBe('dark')
     // `search` 是整体替换语义：这里必须把 `range` 一起带出来，否则用户正看的时间范围会被抹掉。
-    expect(lastNavigation({ range: 'today' }).search).toEqual({ range: 'today', theme: 'dark' })
+    expect(lastNavigation().search).toEqual({ range: 'today', theme: 'dark' })
   })
 
   it('「跟随系统」原样写进地址栏，它是选择而不是「没有选择」', () => {
@@ -108,7 +113,9 @@ describe('useAppearance', () => {
 
 describe('useAppearanceUrlSync', () => {
   beforeEach(() => {
-    navigate.mockClear()
+    kernel.navigate.mockClear()
+    kernel.path = '/router'
+    kernel.search = {}
     urlOverrides.current = { lang: null, theme: null }
     useLanguageStore.setState({ preference: 'en' })
     useAppUiStore.setState({ themeMode: 'dark' })
@@ -117,7 +124,7 @@ describe('useAppearanceUrlSync', () => {
   it('地址栏缺两项时一次补全，语言与主题都写上去', () => {
     renderHook(() => useAppearanceUrlSync())
 
-    expect(navigate).toHaveBeenCalledTimes(1)
+    expect(kernel.navigate).toHaveBeenCalledTimes(1)
     expect(lastNavigation().search).toEqual({ lang: 'en', theme: 'dark' })
   })
 
@@ -126,7 +133,7 @@ describe('useAppearanceUrlSync', () => {
 
     renderHook(() => useAppearanceUrlSync())
 
-    expect(navigate).not.toHaveBeenCalled()
+    expect(kernel.navigate).not.toHaveBeenCalled()
   })
 
   it('只缺语言时不去动已有的主题', () => {
@@ -138,11 +145,12 @@ describe('useAppearanceUrlSync', () => {
   })
 
   it('只缺主题时补上偏好里的选择，不碰语言', () => {
+    kernel.search = { range: 'today' }
     urlOverrides.current = { lang: 'zh-CN', theme: null }
 
     renderHook(() => useAppearanceUrlSync())
 
-    expect(lastNavigation({ range: 'today' }).search).toEqual({ range: 'today', theme: 'dark' })
+    expect(lastNavigation().search).toEqual({ range: 'today', theme: 'dark' })
   })
 
   it('偏好是「跟随系统」时也把 system 写进地址栏', () => {

@@ -37,8 +37,8 @@ export function useRewriteRules() {
     setLoading(true)
     setLoadError(null)
     const result = await requestRewriteRuleApi.list()
-    if (!result.success) {
-      setLoadError(localizeErrorCode(result.errorCode, result.errorMessage, result.errorParams))
+    if (result.status !== 'SUCCESS') {
+      setLoadError(localizeErrorCode(result.status, result.message))
       setLoading(false)
       return
     }
@@ -73,8 +73,8 @@ export function useRewriteRules() {
       const result = draft.updatedTime === null
         ? await requestRewriteRuleApi.create(toApiRule(draft))
         : await requestRewriteRuleApi.update(draft.id, toApiRule(draft))
-      if (!result.success) {
-        toast.error(result.errorMessage)
+      if (result.status !== 'SUCCESS') {
+        toast.error(result.message)
         return
       }
       const next = toUiRule(result.data)
@@ -93,8 +93,8 @@ export function useRewriteRules() {
   const deleteRule = (target: RequestRewriteRule) => {
     void (async () => {
       const result = await requestRewriteRuleApi.remove(target.id)
-      if (!result.success) {
-        toast.error(result.errorMessage)
+      if (result.status !== 'SUCCESS') {
+        toast.error(result.message)
         return
       }
       setRules(current => current.filter(rule => rule.id !== target.id))
@@ -118,12 +118,12 @@ export function useRewriteRules() {
       const previous = rule.enabled
       setRules(current => current.map(item => item.id === rule.id ? { ...item, enabled } : item))
       const result = await requestRewriteRuleApi.update(rule.id, toApiRule({ ...rule, enabled }))
-      if (result.success) {
+      if (result.status === 'SUCCESS') {
         setRules(current => current.map(item => item.id === rule.id ? { ...item, enabled: result.data.enabled, updatedTime: result.data.updatedTime } : item))
         return
       }
       setRules(current => current.map(item => item.id === rule.id ? { ...item, enabled: previous } : item))
-      toast.error(localizeErrorCode(result.errorCode, result.errorMessage, result.errorParams))
+      toast.error(localizeErrorCode(result.status, result.message))
     })()
   }
 

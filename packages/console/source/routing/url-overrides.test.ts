@@ -2,8 +2,7 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getHistory } from './history'
-import { LANG_PARAM, THEME_PARAM, appearanceSearch, isThemeParam, parseOverrides, useUrlOverrides } from './url-overrides'
+import { LANG_PARAM, THEME_PARAM, isThemeParam, parseOverrides, useUrlOverrides } from './url-overrides'
 
 /*
  * 地址栏里的 `?lang=` / `?theme=`：语言与主题的「这一屏怎么看」。
@@ -11,8 +10,14 @@ import { LANG_PARAM, THEME_PARAM, appearanceSearch, isThemeParam, parseOverrides
  * 三条容易出错、也最容易在重构里被悄悄改掉的规则，都在这里钉住：
  *  1. 解析走的是 `normalizeLocale`，`?lang=zh`、`?lang=zh-TW`、`?lang=zh-Hans-CN` 都算中文；
  *  2. `?theme=system` 是**合法值**（表达「跟随系统」这个选择），不是「没有值」；
- *  3. `appearanceSearch` 只补缺的，已经有的键一律不动，且 `null` 表示这一项不写。
+ *  3. 不在 web 内核里时，地址栏变化靠 `hashchange` / `popstate` 驱动重读。
  */
+
+/** 写地址栏并同步派发事件，模拟用户改 URL / 浏览器前进后退。 */
+function setHref(hash: string) {
+  window.location.hash = hash
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+}
 
 beforeEach(() => {
   window.location.hash = ''
@@ -81,51 +86,26 @@ describe('parseOverrides', () => {
   })
 })
 
-describe('appearanceSearch', () => {
-  it('两项都缺时都补上', () => {
-    expect(appearanceSearch({}, { lang: 'zh-CN', theme: 'dark' })).toEqual({ lang: 'zh-CN', theme: 'dark' })
-  })
-
-  it('已经有的键一律不动——不覆盖用户手改的地址栏', () => {
-    const current = { lang: 'en', theme: 'system' }
-    expect(appearanceSearch(current, { lang: 'zh-CN', theme: 'light' })).toEqual({ lang: 'en', theme: 'system' })
-  })
-
-  it('同层其它键必须带出来（search 是整体替换语义）', () => {
-    expect(appearanceSearch({ providerId: 'p1' }, { lang: 'en', theme: null })).toEqual({ providerId: 'p1', lang: 'en' })
-  })
-
-  it('值为 null 表示这项不动，不会留下 `?lang=` 这种空值', () => {
-    expect(appearanceSearch({}, { lang: null, theme: null })).toEqual({})
-  })
-
-  it('不改动传进来的对象', () => {
-    const current = { providerId: 'p1' }
-    appearanceSearch(current, { lang: 'en', theme: null })
-    expect(current).toEqual({ providerId: 'p1' })
-  })
-})
-
 describe('useUrlOverrides', () => {
   it('首帧就读到地址栏里的值', () => {
-    getHistory().push('#/router?lang=en&theme=light')
+    window.location.hash = '#/router?lang=en&theme=light'
 
     const view = renderHook(() => useUrlOverrides())
     expect(view.result.current).toEqual({ lang: 'en', theme: 'light' })
   })
 
   it('地址栏变了就重算（不刷新页面）', () => {
-    getHistory().push('#/router')
+    window.location.hash = '#/router'
     const view = renderHook(() => useUrlOverrides())
     expect(view.result.current).toEqual({ lang: null, theme: null })
 
-    act(() => { getHistory().push('#/router?lang=zh-CN&theme=dark') })
+    act(() => setHref('#/router?lang=zh-CN&theme=dark'))
 
     expect(view.result.current).toEqual({ lang: 'zh-CN', theme: 'dark' })
   })
 
   it('href 没变时返回同一个对象（useSyncExternalStore 反复取快照不能换引用）', () => {
-    getHistory().push('#/router?lang=en')
+    window.location.hash = '#/router?lang=en'
     const view = renderHook(() => useUrlOverrides())
 
     const first = view.result.current
@@ -135,21 +115,21 @@ describe('useUrlOverrides', () => {
   })
 
   it('同一次渲染里解析结果被缓存，切走再切回来仍是同一份内容', () => {
-    getHistory().push('#/router?lang=zh-CN&theme=dark')
+    window.location.hash = '#/router?lang=zh-CN&theme=dark'
     const view = renderHook(() => useUrlOverrides())
-    act(() => { getHistory().push('#/router?lang=en') })
+    act(() => setHref('#/router?lang=en'))
     expect(view.result.current.lang).toBe('en')
 
-    act(() => { getHistory().push('#/router?lang=zh-CN&theme=dark') })
+    act(() => setHref('#/router?lang=zh-CN&theme=dark'))
     expect(view.result.current).toEqual({ lang: 'zh-CN', theme: 'dark' })
   })
 
   it('卸载后再变化不会报「更新已卸载组件」', () => {
-    getHistory().push('#/router')
+    window.location.hash = '#/router'
     const view = renderHook(() => useUrlOverrides())
     view.unmount()
 
-    expect(() => act(() => { getHistory().push('#/router?lang=en') })).not.toThrow()
+    expect(() => act(() => setHref('#/router?lang=en'))).not.toThrow()
   })
 })
 

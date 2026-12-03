@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ReceiptText, RefreshCw } from 'lucide-react'
-import { getRouteApi, useNavigate, useParams } from '@tanstack/react-router'
+import { useCore, type WebSearchUpdate } from '@taicode/common-web/core'
 import { AsyncState } from '@/components/async-state'
 import { DateRangePicker, type DateRangeValue } from '@/components/date-range-picker'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import {
 } from '@/lib/calendar-day'
 import { routePaths } from '@/routing/routes'
 import { analyticsWindowToOverviewSearch, overviewSearchToAnalyticsWindow } from '@/routing/overview-search'
+import { useAppearanceSearch, type OverviewPageSearch } from '@/web/search'
 import { useOverviewService, useProviderAnalyticsDetail } from './service'
 import { OverviewBillDialog } from './components/overview-bill-dialog'
 import { OverviewDashboard } from './components/overview-dashboard'
@@ -23,21 +24,24 @@ import type { UsageDistributionMode } from './components/usage-distribution'
 import { useBillReceipt } from './hooks/use-bill-receipt'
 import { useOverviewBillContent } from './hooks/use-overview-bill-content'
 
-/**
- * 索引页与供应商下钻页共用同一个组件，两者的 search schema 定义在 `/overview` 父路由上。
- * 用 `getRouteApi` 按路径取 hook，而不是 import 路由对象，避免与 `routing.tsx` 形成循环依赖。
- */
-const overviewRouteApi = getRouteApi(routePaths.overview)
+interface OverviewPageProps {
+  search: OverviewPageSearch
+  params: { providerId?: string }
+  updateSearch: WebSearchUpdate<OverviewPageSearch>
+}
 
-export function OverviewPage() {
-  const search = overviewRouteApi.useSearch()
+/**
+ * 索引页与供应商下钻页共用同一个组件：两者的 search schema 都是 `overviewSearch`。
+ * `search` / `params` / `updateSearch` 由路由内核注入，切范围时保留当前层级与外观参数。
+ */
+export function OverviewPage(props: OverviewPageProps) {
+  const { search, params, updateSearch } = props
   const window = overviewSearchToAnalyticsWindow(search)
   const dateRange = analyticsWindowToDateRange(window)
   const rangeSearch = search.range ? { range: search.range } : { from: search.from, to: search.to }
-  // `/overview` 索引页没有该参数，`strict: false` 拿到整个路由树的参数并集。
-  const { providerId } = useParams({ strict: false })
-  // `from` 固定到父路由：切范围时保持当前层级（列表页或某个供应商下钻页）。
-  const navigate = useNavigate({ from: routePaths.overview })
+  const { providerId } = params
+  const { router } = useCore()
+  const appearance = useAppearanceSearch()
   const { data, loading, refreshing, error, refresh } = useOverviewService(window)
   const providerDetail = useProviderAnalyticsDetail(providerId ?? null, window)
   const t = useTranslation()
@@ -62,7 +66,12 @@ export function OverviewPage() {
     if (next.from === null || next.to === null) return
     const nextWindow = localDateRangeToAnalyticsWindow(next.from, next.to)
     if (!nextWindow) return
-    void navigate({ search: analyticsWindowToOverviewSearch(nextWindow) })
+    const nextSearch = analyticsWindowToOverviewSearch(nextWindow)
+    // `range` 与 `from`/`to` 互斥：common-web 的 updateSearch 是浅合并，
+    // 切换到另一组写法时必须显式清掉旧的一组，避免拼出「既有 range 又有 from/to」的非法地址。
+    updateSearch(nextSearch.range
+      ? { range: nextSearch.range, from: undefined, to: undefined }
+      : { range: undefined, from: nextSearch.from, to: nextSearch.to })
   }
 
   const renderProviderBody = () => (
@@ -90,10 +99,9 @@ export function OverviewPage() {
           data={data}
           distributionMode={distributionMode}
           onDistributionModeChange={setDistributionMode}
-          onSelectProvider={provider => void navigate({
-            to: routePaths.overviewProvider,
+          onSelectProvider={provider => void router.navigate(routePaths.overviewProvider, {
             params: { providerId: provider.providerId },
-            search: rangeSearch,
+            search: { ...rangeSearch, ...appearance },
           })}
         />
       ) : null}

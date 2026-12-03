@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Braces, Check, ChevronDown, ChevronRight, Code, Copy, Download, LoaderCircle, Route, ScrollText, Terminal } from 'lucide-react'
-import { Link } from '@tanstack/react-router'
+import { Link } from '@taicode/common-web/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { resolveProxyOrigin } from '@common/proxy-origin'
 import { cacheHitRate, failoverDurationOf, firstTokenShareOf, formatMilliseconds, formatOutputSpeed, requestOutputTokensPerSecond, requestTotalDurationMilliseconds, servingAttemptOf } from '@common/metrics'
@@ -30,6 +30,7 @@ import { routePaths } from '@/routing/routes'
 import { fetchRequestLogBodies } from '../queries'
 import { buildCurl } from '../lib/build-curl'
 import { buildFetch } from '../lib/build-fetch'
+import { useAppearanceSearch } from '@/web/search'
 import { abbreviateIdentifier, requestIdentityOf } from '../lib/request-identity'
 import { requestBodyDownload, saveTextFile } from '../lib/request-body-download'
 import {
@@ -154,11 +155,12 @@ function routeSummaryHint(t: AppTranslator, summary: RouteSummary): string | und
  */
 function RequestLogIdLink(props: RequestLogIdLinkProps) {
   const t = useTranslation()
+  const appearance = useAppearanceSearch()
   return (
     <Button asChild variant="outline" size="sm" className="shrink-0">
       <Link
         to={routePaths.logs}
-        search={{ q: props.requestId }}
+        search={{ q: props.requestId, ...appearance }}
         title={t('requestLogs.detail.viewRuntimeLogsTitle')}
         // 点击链接不应该顺带选中/展开这一行。
         onClick={event => event.stopPropagation()}

@@ -25,7 +25,7 @@ vi.mock('@/api/observability', () => ({
 }))
 
 function ok(data: unknown) {
-  return { success: true as const, data }
+  return { status: 'SUCCESS' as const, message: '', data }
 }
 
 beforeEach(() => {
@@ -76,7 +76,7 @@ describe('概览汇总', () => {
   })
 
   it('首次就失败时把错误文案交出来，数据保持 null', async () => {
-    api.summary.mockResolvedValue({ success: false, errorCode: 'E', errorMessage: '表坏了' })
+    api.summary.mockResolvedValue({ status: 'E', message: '表坏了', data: null })
     const { wrapper } = createQueryFixture()
 
     const window = dayWindow('7d')

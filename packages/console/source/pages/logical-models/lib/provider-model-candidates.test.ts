@@ -184,12 +184,13 @@ describe('filterCandidates', () => {
 
 describe('loadProviderModelCandidates', () => {
   it('三个请求一起发，绑定过的由调度策略算出', async () => {
-    listProviders.mockResolvedValue({ success: true, data: [{ id: 'prov_1', name: '渠道一' }] } as never)
+    listProviders.mockResolvedValue({ status: 'SUCCESS', message: '', data: [{ id: 'prov_1', name: '渠道一' }] } as never)
     listModels.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [model({ id: 'pm_bound' }), model({ id: 'pm_free' })],
     } as never)
-    listPolicies.mockResolvedValue({ success: true, data: [{ providerModelId: 'pm_bound' }] } as never)
+    listPolicies.mockResolvedValue({ status: 'SUCCESS', message: '', data: [{ providerModelId: 'pm_bound' }] } as never)
 
     const candidates = await loadProviderModelCandidates('lm_1')
 
@@ -198,9 +199,9 @@ describe('loadProviderModelCandidates', () => {
   })
 
   it('三个请求必须一起成功：少了供应商拼不出名字，少了绑定算不出候选', async () => {
-    listProviders.mockResolvedValue({ success: true, data: [] } as never)
-    listModels.mockResolvedValue({ success: false, errorCode: 'internal', errorMessage: 'boom' } as never)
-    listPolicies.mockResolvedValue({ success: true, data: [] } as never)
+    listProviders.mockResolvedValue({ status: 'SUCCESS', message: '', data: [] } as never)
+    listModels.mockResolvedValue({ status: 'internal', message: 'boom', data: null } as never)
+    listPolicies.mockResolvedValue({ status: 'SUCCESS', message: '', data: [] } as never)
 
     // 半个候选集比一次明确的失败更危险，所以这里必须抛。
     await expect(loadProviderModelCandidates('lm_1')).rejects.toThrow()
@@ -209,7 +210,7 @@ describe('loadProviderModelCandidates', () => {
 
 describe('appendProviderModelBindings', () => {
   it('优先级从现有条数之后开始，追加在末尾不会挤掉已有绑定', async () => {
-    updatePolicy.mockResolvedValue({ success: true, data: {} } as never)
+    updatePolicy.mockResolvedValue({ status: 'SUCCESS', message: '', data: {} } as never)
 
     await appendProviderModelBindings('lm_1', ['pm_a', 'pm_b'], 3)
 
@@ -220,7 +221,7 @@ describe('appendProviderModelBindings', () => {
   })
 
   it('现有 0 条时第一条就是优先级 1', async () => {
-    updatePolicy.mockResolvedValue({ success: true, data: {} } as never)
+    updatePolicy.mockResolvedValue({ status: 'SUCCESS', message: '', data: {} } as never)
 
     await appendProviderModelBindings('lm_1', ['pm_a'], 0)
 
@@ -234,7 +235,7 @@ describe('appendProviderModelBindings', () => {
   })
 
   it('新加的绑定默认打开——用户刚选中的东西不该是关着的', async () => {
-    updatePolicy.mockResolvedValue({ success: true, data: {} } as never)
+    updatePolicy.mockResolvedValue({ status: 'SUCCESS', message: '', data: {} } as never)
 
     await appendProviderModelBindings('lm_1', ['pm_a'], 1)
 
@@ -243,8 +244,8 @@ describe('appendProviderModelBindings', () => {
 
   it('有一条失败就整体抛出，不吞掉半个结果', async () => {
     updatePolicy
-      .mockResolvedValueOnce({ success: true, data: {} } as never)
-      .mockResolvedValueOnce({ success: false, errorCode: 'conflict', errorMessage: 'dup' } as never)
+      .mockResolvedValueOnce({ status: 'SUCCESS', message: '', data: {} } as never)
+      .mockResolvedValueOnce({ status: 'conflict', message: 'dup', data: null } as never)
 
     await expect(appendProviderModelBindings('lm_1', ['pm_a', 'pm_b'], 0)).rejects.toThrow()
   })
