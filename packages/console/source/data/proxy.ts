@@ -10,6 +10,6 @@ export function useProxyLoading() { return useProxyQuery().isPending }
 export function useProxyError() { return useProxyQuery().error?.message ?? null }
 export function useProxyActions() {
   const client = useQueryClient()
-  const command = async (fn: typeof proxyApi.start) => { const result = await fn(); if (result.success) client.setQueryData(proxyKeys.status, result.data); return result }
+  const command = async (fn: typeof proxyApi.start) => { const result = await fn(); if (result.status === 'SUCCESS') client.setQueryData(proxyKeys.status, result.data); return result }
   return { start: () => command(proxyApi.start), stop: () => command(proxyApi.stop), restart: () => command(proxyApi.restart), refresh: () => { void client.invalidateQueries({ queryKey: proxyKeys.status }) } }
 }

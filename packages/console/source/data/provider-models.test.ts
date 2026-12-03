@@ -33,7 +33,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('@/api/models', () => ({
   providerModelApi: {
-    listIncludingDeleted: async () => ({ success: true, data: state.models }),
+    listIncludingDeleted: async () => ({ status: 'SUCCESS', message: '', data: state.models }),
   },
 }))
 

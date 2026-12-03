@@ -24,7 +24,7 @@ vi.mock('@/api/runtime', () => ({
   healthApi: {
     list: async () => {
       state.requests += 1
-      return { success: true, data: state.snapshot }
+      return { status: 'SUCCESS', message: '', data: state.snapshot }
     },
   },
 }))

@@ -97,34 +97,34 @@ vi.mock('@/api/client-config', () => ({
   clientConfigApi: {
     getFile: async (clientKey: string, filePath: string) => {
       state.getFileCalls.push({ clientKey, filePath })
-      return { success: true, data: state.file }
+      return { status: 'SUCCESS', message: '', data: state.file }
     },
     listOverview: async () => {
       state.overviewCalls += 1
-      return { success: true, data: state.overview }
+      return { status: 'SUCCESS', message: '', data: state.overview }
     },
     fill: async (clientKey?: string) => {
       state.fillCalls.push(clientKey)
-      return { success: true, data: [] }
+      return { status: 'SUCCESS', message: '', data: [] }
     },
     preview: async (clientKey: string, filePath: string, values: ClientConfigApplyValues) => {
       state.previewCalls.push({ clientKey, filePath, ...values })
-      return { success: true, data: state.preview }
+      return { status: 'SUCCESS', message: '', data: state.preview }
     },
     save: async (_clientKey: string, filePath: string, content: string) => {
       state.saveCalls.push({ filePath, content })
       if (state.saveFailurePaths.includes(filePath)) {
-        return { success: false, errorCode: 'CLIENT_CONFIG_WRITE_FAILED', errorMessage: 'write failed' }
+        return { status: 'CLIENT_CONFIG_WRITE_FAILED', message: 'write failed', data: null }
       }
-      return { success: true, data: { state: fileState({ content }), backedUp: null } }
+      return { status: 'SUCCESS', message: '', data: { state: fileState({ content }), backedUp: null } }
     },
     listVersions: async () => {
       state.versionCalls += 1
-      return { success: true, data: state.versions }
+      return { status: 'SUCCESS', message: '', data: state.versions }
     },
     restoreVersion: async (_clientKey: string, filePath: string, id: string) => {
       state.restoreCalls.push({ filePath, id })
-      return { success: true, data: { state: fileState(), backedUp: null } }
+      return { status: 'SUCCESS', message: '', data: { state: fileState(), backedUp: null } }
     },
   },
 }))

@@ -39,7 +39,7 @@ vi.mock('@/api/observability', () => ({
 const REF = { id: 'lm_primary', modelId: 'gpt-5' }
 
 function ok(data: unknown) {
-  return { success: true as const, data }
+  return { status: 'SUCCESS' as const, message: '', data }
 }
 
 function reset() {
@@ -104,7 +104,7 @@ describe('绑定列表查询', () => {
 
   it('接口返回失败时查询进入错误态（`unwrap` 会把 success:false 抛出来）', async () => {
     // 失败响应是平铺的：`success`/`errorCode`/`errorMessage`，没有嵌套的 `error` 对象。
-    api.listByLogicalModel.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: '断了' })
+    api.listByLogicalModel.mockResolvedValue({ status: 'X', message: '断了', data: null })
     const { wrapper } = createQueryFixture()
 
     const { result } = renderHook(() => useLogicalModelProviderModelsQuery(REF), { wrapper })
@@ -238,7 +238,7 @@ describe('切换手动模型', () => {
   })
 
   it('接口失败时不写缓存（保留服务端的真实状态）', async () => {
-    api.switchTo.mockResolvedValue({ success: false, errorCode: 'E', errorMessage: '不行' })
+    api.switchTo.mockResolvedValue({ status: 'E', message: '不行', data: null })
     const { client, wrapper } = createQueryFixture()
     client.setQueryData(logicalModelKeys.mode('lm_primary'), { logicalModelId: 'gpt-5', manualModelId: null })
 
@@ -274,7 +274,7 @@ describe('开关某个绑定', () => {
   })
 
   it('失败时不失效任何缓存（列表保持服务端的真实值）', async () => {
-    api.schedulingUpdate.mockResolvedValue({ success: false, errorCode: 'E', errorMessage: '不行' })
+    api.schedulingUpdate.mockResolvedValue({ status: 'E', message: '不行', data: null })
     const { client, wrapper } = createQueryFixture()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
 

@@ -24,13 +24,13 @@ vi.mock('@/api/models', () => ({
   logicalModelApi: {
     list: async () => {
       state.requests += 1
-      return { success: true, data: state.active }
+      return { status: 'SUCCESS', message: '', data: state.active }
     },
-    listIncludingDeleted: async () => ({ success: true, data: state.includingDeleted }),
+    listIncludingDeleted: async () => ({ status: 'SUCCESS', message: '', data: state.includingDeleted }),
     reorder: async (ids: string[]) => {
       state.reorderPayloads.push(ids)
       if (state.failReorder) throw state.failReorder
-      return { success: true, data: [] }
+      return { status: 'SUCCESS', message: '', data: [] }
     },
   },
 }))

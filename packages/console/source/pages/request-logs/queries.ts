@@ -21,13 +21,13 @@ function toParams(filter: RequestLogFilter, page: number) {
 
 async function fetchLogs(filter: RequestLogFilter, page: number) {
   const result = await requestLogApi.list(toParams(filter, page))
-  if (!result.success) throw new Error(result.errorMessage)
+  if (result.status !== 'SUCCESS') throw new Error(result.message)
   return result.data
 }
 
 async function fetchDetail(id: string): Promise<RequestLogDetail> {
   const result = await requestLogApi.detail(id)
-  if (!result.success) throw new Error(result.errorMessage)
+  if (result.status !== 'SUCCESS') throw new Error(result.message)
   return result.data
 }
 
@@ -65,7 +65,7 @@ const requestLogBodiesQueryKey = (id: string) => ['request-log-bodies', id]
 
 async function fetchBodies(id: string): Promise<RequestLogBodies> {
   const result = await requestLogApi.bodies(id)
-  if (!result.success) throw new Error(result.errorMessage)
+  if (result.status !== 'SUCCESS') throw new Error(result.message)
   return result.data
 }
 

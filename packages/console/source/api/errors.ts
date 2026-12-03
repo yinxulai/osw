@@ -3,12 +3,11 @@
  *
  * 契约见 `apps/docs/specs/data/i18n.md` §5：
  * - 服务端只输出**英文**诊断消息；
- * - `errorCode` 是机器契约，界面按它取本地化文案；
- * - `errorParams` 携带模板插值所需的值，避免服务端拼句子。
+ * - `status` 承载机器契约错误码，界面按它取本地化文案；
+ * - 服务端不再下发插值参数，模板无法填充时退回 `message`。
  */
 
 import type { ApiError } from '@common/schemas'
-import type { TranslateParams } from '@common/i18n'
 import { tryTranslate, type AppTranslator } from '@/i18n/active'
 
 /**
@@ -19,15 +18,13 @@ import { tryTranslate, type AppTranslator } from '@/i18n/active'
  */
 export class ApiRequestError extends Error {
   readonly errorCode: string
-  readonly errorParams?: TranslateParams
   readonly diagnosticMessage: string
 
   constructor(error: ApiError) {
-    super(localizeErrorCode(error.errorCode, error.errorMessage, error.errorParams))
+    super(localizeErrorCode(error.status, error.message))
     this.name = 'ApiRequestError'
-    this.errorCode = error.errorCode
-    this.errorParams = error.errorParams
-    this.diagnosticMessage = error.errorMessage
+    this.errorCode = error.status
+    this.diagnosticMessage = error.message
   }
 }
 
@@ -37,8 +34,11 @@ export class ApiRequestError extends Error {
  * 退回原文而不是「未知错误」：原文至少说清了事实（「供应商不存在：prov_x」），
  * 而且服务端先上线新错误码时界面不会集体退化成一句废话。
  */
-export function localizeErrorCode(errorCode: string, diagnosticMessage: string, params?: TranslateParams): string {
-  return tryTranslate(`errors.${errorCode}`, params) ?? diagnosticMessage
+export function localizeErrorCode(errorCode: string, diagnosticMessage: string): string {
+  const translated = tryTranslate(`errors.${errorCode}`)
+  // 模板里还留着 `{name}` 说明当前错误码需要插值参数，而新信封不再下发这些参数，
+  // 与其把花括号原样呈现在界面上，不如退回服务端那句可读的英文诊断。
+  return translated !== null && !translated.includes('{') ? translated : diagnosticMessage
 }
 
 /** 把任意异常转成可以直接展示的界面文案。 */

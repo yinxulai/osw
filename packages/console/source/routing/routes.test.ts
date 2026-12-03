@@ -34,8 +34,8 @@ describe('routePaths', () => {
   })
 
   it('只有两个页面带路径参数', () => {
-    const parameterized = Object.values(routePaths).filter(value => value.includes('$'))
-    expect(parameterized.sort()).toEqual(['/client-config/$clientKey', '/overview/$providerId'])
+    const parameterized = Object.values(routePaths).filter(value => value.includes(':'))
+    expect(parameterized.sort()).toEqual(['/client-config/:clientKey', '/overview/:providerId'])
   })
 
   it('带参数的页面都是某个一级页面的子路径（下钻不能凭空多出一棵根）', () => {
@@ -50,8 +50,8 @@ describe('routePaths', () => {
 
   it('12 个页面：1 个引导页 + 9 个一级页 + 2 个下钻', () => {
     const values = Object.values(routePaths)
-    const drillDowns = values.filter(value => value.includes('$'))
-    const firstLevel = values.filter(value => !value.includes('$') && value !== routePaths.onboarding)
+    const drillDowns = values.filter(value => value.includes(':'))
+    const firstLevel = values.filter(value => !value.includes(':') && value !== routePaths.onboarding)
 
     expect(values).toHaveLength(12)
     expect(drillDowns).toHaveLength(2)
@@ -62,7 +62,7 @@ describe('routePaths', () => {
 
   it('每个一级页面都在侧栏里有一个入口，路径与文案一一对应', () => {
     const navPaths = appNavigationItems.map(item => item.to)
-    const firstLevel = Object.values(routePaths).filter(value => !value.includes('$') && value !== routePaths.onboarding)
+    const firstLevel = Object.values(routePaths).filter(value => !value.includes(':') && value !== routePaths.onboarding)
 
     expect(new Set(navPaths)).toEqual(new Set(firstLevel))
   })

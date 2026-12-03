@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { useCore } from '@taicode/common-web/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleSlash, RefreshCw } from 'lucide-react'
 import { PageContent, PageHeader, PageLayout } from '@/components/layout'
@@ -12,6 +12,7 @@ import { CoverageBadge } from './components/coverage-badge'
 import { ConfigEditorBody } from './components/config-editor-body'
 import { VersionMenu } from './components/version-menu'
 import { useClientConfigEditor } from './hooks/use-client-config-editor'
+import { useAppearanceSearch } from '@/web/search'
 
 /**
  * 单个客户端的详情与编辑。
@@ -31,11 +32,15 @@ import { useClientConfigEditor } from './hooks/use-client-config-editor'
  *
  * 所有文件读写都走管理服务，界面只报「客户端 X 的 Y 文件」，路径永远不由界面拼出来。
  */
-export function ClientConfigDetailPage() {
+interface ClientConfigDetailPageProps {
+  params: { clientKey: string }
+}
+
+export function ClientConfigDetailPage(props: ClientConfigDetailPageProps) {
   const t = useTranslation()
-  const navigate = useNavigate()
-  // 详情子路由带 `$clientKey`，列表索引页没有，`strict: false` 拿到整个路由树的参数并集。
-  const { clientKey = '' } = useParams({ strict: false })
+  const { router } = useCore()
+  const appearance = useAppearanceSearch()
+  const clientKey = props.params.clientKey ?? ''
   const overviewItem = useClientConfigOverview().find(item => item.clientKey === clientKey)
   const queryClient = useQueryClient()
 
@@ -51,7 +56,7 @@ export function ClientConfigDetailPage() {
   const active = editor.files.find(file => file.filePath === editor.activeFilePath) ?? editor.files[0]
   const dirtyCount = dirtyFilePaths.length
 
-  const backToList = () => void navigate({ to: routePaths.clientConfig })
+  const backToList = () => router.navigate(routePaths.clientConfig, { search: appearance })
 
   return (
     <PageLayout>

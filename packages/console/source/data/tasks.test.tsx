@@ -84,9 +84,9 @@ beforeEach(() => {
   vi.useFakeTimers()
   streams.tasks = []
   control.enabled = true
-  api.enqueue.mockReset().mockResolvedValue({ success: true, data: { accepted: 2, skipped: 1 } })
-  api.cancel.mockReset().mockResolvedValue({ success: true, data: { cancelled: 2 } })
-  api.clear.mockReset().mockResolvedValue({ success: true, data: { cleared: 3 } })
+  api.enqueue.mockReset().mockResolvedValue({ status: 'SUCCESS', message: '', data: { accepted: 2, skipped: 1 } })
+  api.cancel.mockReset().mockResolvedValue({ status: 'SUCCESS', message: '', data: { cancelled: 2 } })
+  api.clear.mockReset().mockResolvedValue({ status: 'SUCCESS', message: '', data: { cleared: 3 } })
 })
 
 afterEach(() => {
@@ -220,7 +220,7 @@ describe('命令转发', () => {
   })
 
   it('命令抛错时原样冒出来，不吞成 0（界面要能看见「没成功」）', async () => {
-    api.clear.mockResolvedValue({ success: false, errorCode: 'INTERNAL_ERROR', errorMessage: 'boom' })
+    api.clear.mockResolvedValue({ status: 'INTERNAL_ERROR', message: 'boom', data: null })
     const { result } = mount()
 
     await expect(act(async () => {

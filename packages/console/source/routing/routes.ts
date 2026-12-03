@@ -1,7 +1,7 @@
 /**
  * 页面路由路径的唯一事实来源。
  *
- * 路由怎么定义在 `./router.tsx`，但「路径字符串」只在这里出现一次：
+ * 路由怎么定义在 `./web/routes.tsx`，但「路径字符串」只在这里出现一次：
  * 跳转、高亮、`to` 参数一律从这里取，禁止在别处再写 `/xxx` 字面量。
  *
  * 命名与 `pages/<module>/` 目录一一对应（路径即模块名），
@@ -24,16 +24,16 @@ export const routePaths = {
   modelManagement: '/model-management',
   /** 统计分析 */
   overview: '/overview',
-  /** 统计分析 · 单供应商下钻（带 `$providerId` 路径参数） */
-  overviewProvider: '/overview/$providerId',
+  /** 统计分析 · 单供应商下钻（带 `:providerId` 路径参数） */
+  overviewProvider: '/overview/:providerId',
   /** 请求记录 */
   requestLogs: '/request-logs',
   /** 请求重写 */
   requestRewriteRules: '/request-rewrite-rules',
   /** 客户端配置 */
   clientConfig: '/client-config',
-  /** 客户端配置 · 单客户端详情编辑（带 `$clientKey` 路径参数） */
-  clientConfigDetail: '/client-config/$clientKey',
+  /** 客户端配置 · 单客户端详情编辑（带 `:clientKey` 路径参数） */
+  clientConfigDetail: '/client-config/:clientKey',
   /** 运行日志 */
   logs: '/logs',
   /** 设置 */
@@ -43,7 +43,7 @@ export const routePaths = {
 /**
  * 不含路径参数的页面路径：侧边栏一级导航只在这些页面之间切换。
  *
- * 引导页是 `App.tsx` 里整屏覆盖的特殊层（没有侧边栏），因此从一级导航的取值里排除，
+ * 引导页是全屏特殊页（没有侧边栏），因此从一级导航的取值里排除，
  * 免得以后有人顺手把它塞进 `baseNavItems`。
  */
 export type AppNavPath = Exclude<

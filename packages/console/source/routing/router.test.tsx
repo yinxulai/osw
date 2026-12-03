@@ -1,169 +1,131 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest'
-import { router } from '@/routing/router'
+import { planRoutes } from '@taicode/common-web/core'
+import { routes } from '@/web/routes'
+import { appearanceSearch, logsSearch, overviewSearch } from '@/web/search'
 import { appNavigationItems } from '@/routing/navigation'
-import { routeBreadcrumbMetadata } from '@/routing/route-breadcrumbs'
 import { routePaths } from '@/routing/routes'
-import { isThemeParam, parseOverrides } from '@/routing/url-overrides'
+import { parseOverrides } from '@/routing/url-overrides'
 
-// 这些用例只钉住「路径契约」，不渲染任何页面：
-// 路径字符串集中在 `./routes.ts`，这里负责证明它们真的能在路由表里解析出来，
-// 避免出现「改了 `./routes.ts` 却忘了改 `./router.tsx`」这类静默失效。
-/** 这里只关心三件事：命中的路由 id、路径参数、以及解析后的 search。 */
-interface LeafMatch {
-  routeId: string
-  params: Partial<Record<string, string>>
-  search: Record<string, unknown>
+/*
+ * 这些用例钉住「路径契约」：路径字符串集中在 `./routes.ts`，路由树声明在 `./web/routes.tsx`，
+ * 这里负责证明它们真的能被 `planRoutes` 折成期望的页面。它们不渲染页面，只验证路由计划本身。
+ */
+
+interface PlanPage {
+  fullPath: string
+  kind: string
+  ownParamKeys: readonly string[]
+  meta: Readonly<Record<string, unknown>>
+  /** 该节点自己声明的 meta（plan 的 `meta` 会继承父级，二者用途不同）。 */
+  routeMeta: Readonly<Record<string, unknown>>
 }
 
-const leafMatch = (path: string, search: Record<string, unknown> = {}): LeafMatch => {
-  const matches = router.matchRoutes(path, search)
-  return matches[matches.length - 1] as unknown as LeafMatch
+function flatten(nodes: ReturnType<typeof planRoutes>): PlanPage[] {
+  return nodes.flatMap(node => [
+    {
+      fullPath: node.fullPath,
+      kind: node.kind,
+      ownParamKeys: node.ownParamKeys,
+      meta: node.meta,
+      routeMeta: (node.route.meta ?? {}) as Readonly<Record<string, unknown>>,
+    },
+    ...flatten(node.children),
+  ])
 }
 
-const breadcrumbMatches = (path: string) => router.matchRoutes(path).flatMap(match => {
-  const metadata = routeBreadcrumbMetadata(match.staticData)
-  return metadata ? [metadata] : []
-})
+const pages = flatten(planRoutes(routes))
+
+/** 页面的 fullPath；索引子路由与父分组同 path，用 kind 区分。 */
+function page(path: string): PlanPage | undefined {
+  return pages.find(node => node.fullPath === path && node.kind === 'page')
+}
 
 describe('路由路径契约', () => {
-  it('每个声明过的路径都解析到自己', () => {
-    const cases: Array<[string, string]> = [
-      [routePaths.onboarding, routePaths.onboarding],
-      [routePaths.router, routePaths.router],
-      [routePaths.logicalModels, routePaths.logicalModels],
-      [routePaths.modelManagement, routePaths.modelManagement],
-      [routePaths.requestRewriteRules, routePaths.requestRewriteRules],
-      [routePaths.requestLogs, routePaths.requestLogs],
-      [routePaths.runtimeSettings, routePaths.runtimeSettings],
-      [routePaths.logs, routePaths.logs],
-      // 父路由没有自己的页面，落到索引子路由上。
-      [routePaths.overview, `${routePaths.overview}/`],
-      ['/overview/demo', `${routePaths.overview}/$providerId`],
-      [routePaths.clientConfig, `${routePaths.clientConfig}/`],
-      ['/client-config/claude-code', `${routePaths.clientConfig}/$clientKey`],
-    ]
-    for (const [requested, expectedId] of cases) {
-      expect(leafMatch(requested)?.routeId, requested).toBe(expectedId)
+  it('每个声明过的路径都落成页面', () => {
+    for (const path of [
+      routePaths.onboarding,
+      routePaths.router,
+      routePaths.logicalModels,
+      routePaths.modelManagement,
+      routePaths.requestRewriteRules,
+      routePaths.requestLogs,
+      routePaths.runtimeSettings,
+      routePaths.logs,
+      routePaths.overview,
+      routePaths.overviewProvider,
+      routePaths.clientConfig,
+      routePaths.clientConfigDetail,
+    ]) {
+      expect(page(path), path).toBeDefined()
     }
   })
 
-  it('路径里不含语言段：语言是查询参数，不参与匹配', () => {
-    // 这是把语言从路径段挪进查询串的核心收益：路径表只回答「哪个页面」，
-    // 于是同一个页面永远只有一个地址形态，不需要「同一棵树吃下两种路径」的额外设计。
-    for (const path of [routePaths.router, routePaths.runtimeSettings, routePaths.clientConfig]) {
-      expect(leafMatch(path)?.params).toEqual({})
-    }
-  })
-
-  it('语言与主题都不影响命中的页面', () => {
-    for (const path of [routePaths.router, routePaths.logs, routePaths.overview]) {
-      expect(leafMatch(path, { lang: 'zh-CN', theme: 'dark' })?.routeId, path).toBe(leafMatch(path)?.routeId)
-    }
-  })
-
-  it('统计分析的时间范围会被校验并兜底到 7d', () => {
-    expect(leafMatch(routePaths.overview, { range: 'today' })?.search).toEqual({ range: 'today', lang: undefined, theme: undefined })
-    expect(leafMatch(routePaths.overview, { range: 'nope' })?.search).toEqual({ range: '7d', lang: undefined, theme: undefined })
-    expect(leafMatch('/overview/demo', { range: '30d' })?.search.range).toBe('30d')
-  })
-
-  it('运行日志的关键词会被裁剪，空值直接丢弃', () => {
-    expect(leafMatch(routePaths.logs, { q: '  abc  ' })?.search.q).toBe('abc')
-    expect(leafMatch(routePaths.logs, { q: '   ' })?.search.q).toBeUndefined()
-  })
-
-  it('认不出的语言会被丢掉而不是拦住地址，写错的主题同样被丢掉', () => {
-    // 查询参数里的语言写错，后果只是「这一项没值」→ 界面退回偏好语言；
-    // 换成路径段时代价是整段路径 404，这正是这次收敛要消掉的分叉。
-    const matched = leafMatch(routePaths.router, { lang: 'fr', theme: 'blue' })
-    expect(matched?.routeId).toBe(routePaths.router)
-    expect(matched?.search).toEqual({ lang: undefined, theme: undefined })
-  })
-
-  it('中文变体会被归一成 zh-CN', () => {
-    expect(leafMatch(routePaths.router, { lang: 'zh-TW' })?.search.lang).toBe('zh-CN')
-  })
-
-  it('供应商下钻的链接会同时带上路径参数与时间范围', () => {
-    const href = router.buildLocation({
-      to: routePaths.overviewProvider,
-      params: { providerId: 'abc' },
-      search: { range: 'today' },
-    }).href
-    expect(href).toBe('/overview/abc?range=today')
-  })
-
-  it('客户端详情的链接会把客户端 key 写进路径', () => {
-    const href = router.buildLocation({
-      to: routePaths.clientConfigDetail,
-      params: { clientKey: 'claude-code' },
-    }).href
-    expect(href).toBe('/client-config/claude-code')
-  })
-
-  it('语言与主题会作为查询参数写进链接', () => {
-    const href = router.buildLocation({
-      to: routePaths.logs,
-      search: { lang: 'zh-CN', theme: 'dark' },
-    }).href
-    expect(href).toBe('/logs?lang=zh-CN&theme=dark')
-  })
-
-  it('侧栏页面通过自己的路由自动注册面包屑', () => {
+  it('路径里不含语言段：语言与主题是查询参数，不参与匹配', () => {
     for (const item of appNavigationItems) {
-      expect(breadcrumbMatches(item.to), item.to).toEqual([{ labelKey: item.labelKey, to: item.to }])
+      expect(item.to.startsWith('/')).toBe(true)
+      expect(item.to.includes(':locale')).toBe(false)
+      expect(page(item.to), item.to).toBeDefined()
     }
   })
 
-  it('详情页只注册父级，动态叶子由页面补充', () => {
-    expect(breadcrumbMatches('/overview/demo')).toEqual([
-      { labelKey: 'nav.page.overview', to: routePaths.overview },
-    ])
-    expect(breadcrumbMatches('/client-config/claude-code')).toEqual([
-      { labelKey: 'nav.page.clientConfig', to: routePaths.clientConfig },
-    ])
+  it('动态页只声明自己的路径参数', () => {
+    expect(page(routePaths.overviewProvider)?.ownParamKeys).toEqual(['providerId'])
+    expect(page(routePaths.clientConfigDetail)?.ownParamKeys).toEqual(['clientKey'])
+    expect(page(routePaths.overview)?.ownParamKeys).toEqual([])
+  })
+
+  it('侧栏页面通过自己的路由注册面包屑，详情页只注册父级', () => {
+    // 父级分组（overview / client-config）把 breadcrumb 挂在分组节点上，索引页继承它。
+    const breadcrumbAt = (path: string) =>
+      pages
+        .filter(node => node.fullPath === path)
+        .map(node => node.meta.breadcrumb)
+        .find(Boolean)
+
+    for (const item of appNavigationItems) {
+      expect(breadcrumbAt(item.to), item.to).toEqual({ labelKey: item.labelKey, to: item.to })
+    }
+
+    // 下钻页没有自己的侧栏入口，因此不写 breadcrumb：父级的 breadcrumb 会沿 plan 的 meta
+    // 继承下来，叶子页再补自己的末级，所以这里检查的是「它自己没声明」。
+    expect(page(routePaths.overviewProvider)?.routeMeta.breadcrumb).toBeUndefined()
+    expect(page(routePaths.clientConfigDetail)?.routeMeta.breadcrumb).toBeUndefined()
+    expect(page(routePaths.overviewProvider)?.meta.breadcrumb).toEqual({
+      labelKey: 'nav.page.overview',
+      to: '/overview',
+    })
   })
 })
 
-/**
- * 下面这些用例必须真的走一次导航（而不是只解析路径），因为要验证的东西挂在
- * `validateSearch` 与中间件上 —— 光看 `matchRoutes` 的结果看不到跨页保留。
- */
-describe('地址栏浏览行为', () => {
-  /**
-   * 模拟「在地址栏里敲一条地址」：直接写 history 再让路由重新解析。
-   *
-   * 不能用 `navigate({ to })` 代替 —— `to` 是**路径**，整条 `?a=b` 会被当成路径的一部分
-   * 转义进 URL，落成的地址是 `/router?x=%3F...`。手改地址栏走的是 history，
-   * 这里也只有走 history 才是在测真实入口。
-   */
-  const go = async (href: string) => {
-    router.history.replace(href)
-    await router.load()
-    return router.state.location.href
-  }
-
-  it('语言与主题在跨页跳转之间被保留', async () => {
-    await go('/router?lang=zh-CN&theme=dark')
-    await router.navigate({ to: routePaths.logs, replace: true })
-    expect(router.state.location.href).toBe('/logs?lang=zh-CN&theme=dark')
+describe('search schema', () => {
+  it('统计分析的时间范围会被校验并兜底到 7d', () => {
+    expect(overviewSearch.parse(new URLSearchParams('range=today')).range).toBe('today')
+    expect(overviewSearch.parse(new URLSearchParams('range=30d')).range).toBe('30d')
+    expect(overviewSearch.parse(new URLSearchParams('range=nope')).range).toBe('7d')
+    expect(overviewSearch.parse(new URLSearchParams('')).range).toBe('7d')
   })
 
-  it('跳转时不显式带上主题，同页的其它搜索参数也不会被误伤', async () => {
-    await go('/overview?range=today&lang=en&theme=light')
-    await router.navigate({ to: '.', search: { range: '30d' }, replace: true })
-    const search = new URLSearchParams(router.state.location.search)
-    expect(search.get('range')).toBe('30d')
-    expect(search.get('lang')).toBe('en')
-    expect(search.get('theme')).toBe('light')
+  it('运行日志保留关键词（去空白由页面按需处理）', () => {
+    expect(logsSearch.parse(new URLSearchParams('q=abc')).q).toBe('abc')
+    expect(logsSearch.parse(new URLSearchParams('')).q).toBeUndefined()
   })
 
-  it('手改地址栏可以指定语言与主题', async () => {
-    const href = await go('/router?lang=zh-CN&theme=light')
-    expect(href).toBe('/router?lang=zh-CN&theme=light')
-    expect(parseOverrides(href)).toEqual({ lang: 'zh-CN', theme: 'light' })
+  it('主题只认三个合法值，非法值被丢掉', () => {
+    expect(appearanceSearch.parse(new URLSearchParams('theme=dark')).theme).toBe('dark')
+    expect(appearanceSearch.parse(new URLSearchParams('theme=system')).theme).toBe('system')
+    expect(appearanceSearch.parse(new URLSearchParams('theme=blue')).theme).toBeUndefined()
+  })
+
+  it('search 序列化只写非默认字段', () => {
+    expect(overviewSearch.serialize({ range: 'today', lang: 'zh-CN', theme: 'dark' })).toEqual({
+      range: 'today',
+      lang: 'zh-CN',
+      theme: 'dark',
+    })
+    // 默认的 7d 不写进 URL，空的可选字段也不写。
+    expect(overviewSearch.serialize({ range: '7d', lang: undefined, theme: undefined })).toEqual({})
   })
 })
 
@@ -190,7 +152,5 @@ describe('地址栏覆盖值解析', () => {
 
   it('「跟随系统」是合法的主题值，不是「没有值」', () => {
     expect(parseOverrides('#/router?theme=system').theme).toBe('system')
-    expect(isThemeParam('system')).toBe(true)
-    expect(isThemeParam('blue')).toBe(false)
   })
 })

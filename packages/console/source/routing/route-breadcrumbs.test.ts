@@ -16,7 +16,10 @@ import { routePaths } from './routes'
 
 const matches = vi.hoisted(() => ({ value: [] as unknown[] }))
 
-vi.mock('@tanstack/react-router', () => ({ useMatches: () => matches.value }))
+vi.mock('@taicode/common-web/core', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  useRouteMatch: () => ({ chain: matches.value }),
+}))
 
 vi.mock('@/i18n/provider', async () => {
   const { createAppTranslator } = await import('@common/i18n/catalogs')
@@ -85,9 +88,9 @@ describe('routeBreadcrumbMetadata', () => {
 describe('useRouteBreadcrumbs', () => {
   it('按匹配顺序把有元数据的层挑出来，并翻译成当前语言', () => {
     matches.value = [
-      { staticData: undefined },
-      { staticData: { breadcrumb: { labelKey: 'nav.page.overview', to: routePaths.overview } } },
-      { staticData: { breadcrumb: { labelKey: 'nav.page.requests', to: routePaths.requestLogs } } },
+      { meta: undefined },
+      { meta: { breadcrumb: { labelKey: 'nav.page.overview', to: routePaths.overview } } },
+      { meta: { breadcrumb: { labelKey: 'nav.page.requests', to: routePaths.requestLogs } } },
     ]
 
     const { result } = renderHook(() => useRouteBreadcrumbs())
@@ -102,7 +105,7 @@ describe('useRouteBreadcrumbs', () => {
   })
 
   it('matches 没变时返回同一份结果（useMemo 缓存，避免每帧新建数组）', () => {
-    matches.value = [{ staticData: { breadcrumb: { labelKey: 'nav.page.logs', to: routePaths.logs } } }]
+    matches.value = [{ meta: { breadcrumb: { labelKey: 'nav.page.logs', to: routePaths.logs } } }]
     const view = renderHook(() => useRouteBreadcrumbs())
 
     const first = view.result.current
@@ -112,7 +115,7 @@ describe('useRouteBreadcrumbs', () => {
   })
 
   it('翻译跟着语言走：中文取中文目录里的词', () => {
-    matches.value = [{ staticData: { breadcrumb: { labelKey: 'nav.page.settings', to: routePaths.runtimeSettings } } }]
+    matches.value = [{ meta: { breadcrumb: { labelKey: 'nav.page.settings', to: routePaths.runtimeSettings } } }]
     const { result } = renderHook(() => useRouteBreadcrumbs())
 
     expect(result.current[0]?.label).toBe('设置')

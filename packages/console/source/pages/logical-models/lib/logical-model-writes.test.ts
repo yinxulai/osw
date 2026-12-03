@@ -31,14 +31,14 @@ beforeEach(() => {
 
 describe('createLogicalModel', () => {
   it('把请求体原样发出去，并把 data 解出来', async () => {
-    create.mockResolvedValue({ success: true, data: { id: 'lm_new' } } as never)
+    create.mockResolvedValue({ status: 'SUCCESS', message: '', data: { id: 'lm_new' } } as never)
 
     await expect(createLogicalModel({ modelId: 'gpt-4o', description: '说明' })).resolves.toEqual({ id: 'lm_new' })
     expect(create).toHaveBeenCalledWith({ modelId: 'gpt-4o', description: '说明' })
   })
 
   it('失败时抛出本地化后的错误，调用方不需要自己判断 success', async () => {
-    create.mockResolvedValue({ success: false, errorCode: 'conflict', errorMessage: 'logical model exists' } as never)
+    create.mockResolvedValue({ status: 'conflict', message: 'logical model exists', data: null } as never)
 
     await expect(createLogicalModel({ modelId: 'gpt-4o', description: '' })).rejects.toThrow()
   })
@@ -46,7 +46,7 @@ describe('createLogicalModel', () => {
 
 describe('updateLogicalModel', () => {
   it('记录 id 进路径，不进请求体', async () => {
-    update.mockResolvedValue({ success: true, data: { id: 'lm_1' } } as never)
+    update.mockResolvedValue({ status: 'SUCCESS', message: '', data: { id: 'lm_1' } } as never)
 
     await updateLogicalModel('lm_1', { modelId: 'new-name', description: '说明' })
 
@@ -55,7 +55,7 @@ describe('updateLogicalModel', () => {
   })
 
   it('只改说明时不带模型名', async () => {
-    update.mockResolvedValue({ success: true, data: { id: 'lm_1' } } as never)
+    update.mockResolvedValue({ status: 'SUCCESS', message: '', data: { id: 'lm_1' } } as never)
 
     await updateLogicalModel('lm_1', { description: '改说明' })
 
@@ -63,7 +63,7 @@ describe('updateLogicalModel', () => {
   })
 
   it('失败时抛出', async () => {
-    update.mockResolvedValue({ success: false, errorCode: 'notFound', errorMessage: 'gone' } as never)
+    update.mockResolvedValue({ status: 'notFound', message: 'gone', data: null } as never)
 
     await expect(updateLogicalModel('lm_1', { description: '' })).rejects.toThrow()
   })
@@ -71,7 +71,7 @@ describe('updateLogicalModel', () => {
 
 describe('removeLogicalModel', () => {
   it('按记录 id 删，服务端软删除，界面只需要把列表刷掉', async () => {
-    remove.mockResolvedValue({ success: true, data: null } as never)
+    remove.mockResolvedValue({ status: 'SUCCESS', message: '', data: null } as never)
 
     await removeLogicalModel('lm_1')
 
@@ -79,7 +79,7 @@ describe('removeLogicalModel', () => {
   })
 
   it('失败时抛出——删不掉这件事必须让用户知道', async () => {
-    remove.mockResolvedValue({ success: false, errorCode: 'notFound', errorMessage: 'gone' } as never)
+    remove.mockResolvedValue({ status: 'notFound', message: 'gone', data: null } as never)
 
     await expect(removeLogicalModel('lm_1')).rejects.toThrow()
   })
@@ -87,7 +87,7 @@ describe('removeLogicalModel', () => {
 
 describe('removeProviderModelBinding', () => {
   it('只删绑定：逻辑模型 id 与供应商模型 id 一起进路径', async () => {
-    removePolicy.mockResolvedValue({ success: true, data: null } as never)
+    removePolicy.mockResolvedValue({ status: 'SUCCESS', message: '', data: null } as never)
 
     await removeProviderModelBinding('lm_1', 'pm_a')
 
@@ -95,7 +95,7 @@ describe('removeProviderModelBinding', () => {
   })
 
   it('不会顺手去删供应商模型本体', async () => {
-    removePolicy.mockResolvedValue({ success: true, data: null } as never)
+    removePolicy.mockResolvedValue({ status: 'SUCCESS', message: '', data: null } as never)
 
     await removeProviderModelBinding('lm_1', 'pm_a')
 
@@ -103,7 +103,7 @@ describe('removeProviderModelBinding', () => {
   })
 
   it('失败时抛出', async () => {
-    removePolicy.mockResolvedValue({ success: false, errorCode: 'notFound', errorMessage: 'gone' } as never)
+    removePolicy.mockResolvedValue({ status: 'notFound', message: 'gone', data: null } as never)
 
     await expect(removeProviderModelBinding('lm_1', 'pm_a')).rejects.toThrow()
   })

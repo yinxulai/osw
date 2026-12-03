@@ -41,8 +41,8 @@ vi.mock('@/i18n/provider', async () => {
 
 vi.mock('@/api/providers', () => ({
   providerTransferApi: {
-    export: async (input: unknown) => ({ success: true, data: await state.exportImpl(input) }),
-    import: async (bundle: unknown) => ({ success: true, data: await state.importImpl(bundle) }),
+    export: async (input: unknown) => ({ status: 'SUCCESS', message: '', data: await state.exportImpl(input) }),
+    import: async (bundle: unknown) => ({ status: 'SUCCESS', message: '', data: await state.importImpl(bundle) }),
   },
 }))
 

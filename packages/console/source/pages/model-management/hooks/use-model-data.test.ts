@@ -81,7 +81,7 @@ function endpoint(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   state.list.mockReset()
-  state.list.mockResolvedValue({ success: true, data: [rawModel()] })
+  state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rawModel()] })
   state.providers = []
   state.providersLoading = false
   state.health = { providers: [], providerModels: [] }
@@ -100,7 +100,7 @@ function setup() {
 
 describe('端点投影', () => {
   it('url 为 null 时投影成空串（空串＝还没配地址，界面据此禁用路由）', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rawModel({ endpoints: [endpoint({ url: null })] })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rawModel({ endpoints: [endpoint({ url: null })] })] })
     const { result } = setup()
 
     await waitFor(() => expect(result.current.models).toHaveLength(1))
@@ -108,7 +108,7 @@ describe('端点投影', () => {
   })
 
   it('customAuthHeader 恒为 null——这一版界面上没有这个字段，不能凭空造值', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rawModel({ endpoints: [endpoint()] })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rawModel({ endpoints: [endpoint()] })] })
     const { result } = setup()
 
     await waitFor(() => expect(result.current.models).toHaveLength(1))
@@ -117,7 +117,8 @@ describe('端点投影', () => {
 
   it('只要有一个转换器开着就算开（取 some 而不是首个）', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [
         rawModel({
           endpoints: [
@@ -134,7 +135,8 @@ describe('端点投影', () => {
 
   it('转换器全关时投影成关', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [
         rawModel({
           endpoints: [endpoint({ conversions: [{ id: 'c1', clientProtocol: 'anthropic', enabled: false }] })],
@@ -149,7 +151,8 @@ describe('端点投影', () => {
 
   it('providerId / modelName / enabled / 时间戳原样带过来', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rawModel({ providerId: 'prov_other', modelName: 'claude-4', enabled: false, createdTime: 11, updatedTime: 22 })],
     })
     const { result } = setup()
@@ -166,7 +169,7 @@ describe('端点投影', () => {
   })
 
   it('priority 恒为 0——模型管理页不管优先级，那是逻辑模型页的字段', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rawModel()] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rawModel()] })
     const { result } = setup()
 
     await waitFor(() => expect(result.current.models).toHaveLength(1))
@@ -189,7 +192,7 @@ describe('空数据', () => {
 
 describe('就地改写', () => {
   it('setModels 传函数时基于缓存里的当前值计算', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rawModel({ id: 'pm_a' }), rawModel({ id: 'pm_b' })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rawModel({ id: 'pm_a' }), rawModel({ id: 'pm_b' })] })
     const { client, result } = setup()
     await waitFor(() => expect(result.current.models).toHaveLength(2))
 
@@ -226,10 +229,10 @@ describe('重新加载', () => {
   })
 
   it('loadModels 失败时返回 false（不抛异常：页面要能自己决定画什么）', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rawModel()] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rawModel()] })
     const { result } = setup()
     await waitFor(() => expect(result.current.models).toHaveLength(1))
-    state.list.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'boom' })
+    state.list.mockResolvedValue({ status: 'X', message: 'boom', data: null })
 
     let ok: boolean | undefined
     await act(async () => {

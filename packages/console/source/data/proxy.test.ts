@@ -22,20 +22,20 @@ vi.mock('@/api/runtime', () => ({
   proxyApi: {
     status: async () => {
       state.calls.push('status')
-      return { success: true, data: state.status }
+      return { status: 'SUCCESS', message: '', data: state.status }
     },
     start: async () => {
       state.calls.push('start')
-      return { success: true, data: { ...state.status, running: true } }
+      return { status: 'SUCCESS', message: '', data: { ...state.status, running: true } }
     },
     stop: async () => {
       state.calls.push('stop')
       if (state.stopResult) return state.stopResult
-      return { success: true, data: { ...state.status, running: false } }
+      return { status: 'SUCCESS', message: '', data: { ...state.status, running: false } }
     },
     restart: async () => {
       state.calls.push('restart')
-      return { success: true, data: { ...state.status, running: true, port: 9400 } }
+      return { status: 'SUCCESS', message: '', data: { ...state.status, running: true, port: 9400 } }
     },
   },
 }))
@@ -96,14 +96,14 @@ describe('useProxyActions', () => {
 
   it('失败时不动缓存，把失败信封原样交给调用方', async () => {
     const { client, actions } = await mountProxy()
-    state.stopResult = { success: false, errorCode: 'PROXY_NOT_RUNNING', errorMessage: 'proxy is not running' }
+    state.stopResult = { status: 'PROXY_NOT_RUNNING', message: 'proxy is not running', data: null }
 
     let result: unknown = null
     await act(async () => {
       result = await actions.result.current.stop()
     })
 
-    expect(result).toMatchObject({ success: false, errorCode: 'PROXY_NOT_RUNNING' })
+    expect(result).toMatchObject({ status: 'PROXY_NOT_RUNNING' })
     // 请求前的状态原封不动：失败不该让界面上的开关先跳一下再跳回来。
     expect((client.getQueryData(proxyKeys.status) as ProxyServerStatus).running).toBe(false)
   })

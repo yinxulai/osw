@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ReceiptText, RefreshCw } from 'lucide-react'
 import type { AnalyticsRange } from '@common/schemas'
-import { getRouteApi, useNavigate, useParams } from '@tanstack/react-router'
+import { useCore } from '@taicode/common-web/core'
 import { AsyncState } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -18,18 +18,21 @@ import type { UsageDistributionMode } from './components/usage-distribution'
 import { useBillReceipt } from './hooks/use-bill-receipt'
 import { useOverviewBillContent } from './hooks/use-overview-bill-content'
 
-/**
- * 索引页与供应商下钻页共用同一个组件，两者的 search schema 定义在 `/overview` 父路由上。
- * 用 `getRouteApi` 按路径取 hook，而不是 import 路由对象，避免与 `routing.tsx` 形成循环依赖。
- */
-const overviewRouteApi = getRouteApi(routePaths.overview)
+interface OverviewPageProps {
+  search: { range: AnalyticsRange; lang?: string; theme?: 'light' | 'dark' | 'system' }
+  params: { providerId?: string }
+  updateSearch: (patch: { range?: AnalyticsRange }) => void
+}
 
-export function OverviewPage() {
-  const { range } = overviewRouteApi.useSearch()
-  // `/overview` 索引页没有该参数，`strict: false` 拿到整个路由树的参数并集。
-  const { providerId } = useParams({ strict: false })
-  // `from` 固定到父路由：切 range 时保持当前层级（列表页或某个供应商下钻页）。
-  const navigate = useNavigate({ from: routePaths.overview })
+/**
+ * 索引页与供应商下钻页共用同一个组件：两者的 search schema 都是 `overviewSearch`。
+ * `range` 与外观参数由路由 props 注入，切范围时用 `updateSearch` 合并，不丢语言与主题。
+ */
+export function OverviewPage(props: OverviewPageProps) {
+  const { search, params, updateSearch } = props
+  const { range } = search
+  const { providerId } = params
+  const { router } = useCore()
   const { data, loading, refreshing, error, refresh } = useOverviewService(range)
   const providerDetail = useProviderAnalyticsDetail(providerId ?? null, range)
   const t = useTranslation()
@@ -75,10 +78,9 @@ export function OverviewPage() {
           data={data}
           distributionMode={distributionMode}
           onDistributionModeChange={setDistributionMode}
-          onSelectProvider={provider => void navigate({
-            to: routePaths.overviewProvider,
+          onSelectProvider={provider => router.navigate(routePaths.overviewProvider, {
             params: { providerId: provider.providerId },
-            search: { range },
+            search,
           })}
         />
       ) : null}
@@ -100,7 +102,7 @@ export function OverviewPage() {
               <ReceiptText size={13} />
               {t('overview.bill.action')}
             </Button>
-            <Tabs value={range} onValueChange={value => void navigate({ search: { range: value as AnalyticsRange } })}>
+            <Tabs value={range} onValueChange={value => updateSearch({ range: value as AnalyticsRange })}>
               <TabsList>
                 <TabsTrigger value="today" className="px-2.5 text-xs">{t('overview.range.today')}</TabsTrigger>
                 <TabsTrigger value="7d" className="px-2.5 text-xs">{t('overview.range.7d')}</TabsTrigger>

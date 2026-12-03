@@ -53,7 +53,7 @@ vi.mock('@/data/providers', () => ({
 }))
 
 function ok<Data>(data: Data) {
-  return { success: true as const, data }
+  return { status: 'SUCCESS' as const, message: '', data }
 }
 
 function logEntry(overrides: Partial<RequestLogEntry> = {}): RequestLogEntry {
@@ -283,7 +283,7 @@ describe('详情', () => {
   })
 
   it('详情失败时把错误挂到那一行上（表格不会整页变成错误态）', async () => {
-    detail.mockResolvedValue({ success: false, errorMessage: '记录已过期' })
+    detail.mockResolvedValue({ status: 'SOME_FUTURE_CODE', message: '记录已过期', data: null })
     const { result } = mount()
 
     act(() => result.current.loadDetail('log_3'))

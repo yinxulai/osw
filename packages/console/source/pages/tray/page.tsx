@@ -33,7 +33,6 @@ import { useLiveRequests } from '@/data/live-requests'
 import { useLogicalModels, useLogicalModelsLoading } from '@/data/logical-models'
 import { useLogicalModelControlService } from '@/pages/logical-models/service'
 import { useProxyToggle } from '@/pages/logical-models/hooks/use-proxy-toggle'
-import { useDocumentTheme } from '@/shell/document-theme'
 import { useTrayPanelHeight } from './use-tray-panel-height'
 
 /** 模型列表的高度上限。窗口再高也不铺满屏幕，剩下的交给列表自己滚。 */
@@ -44,7 +43,6 @@ export function TrayPanelPage() {
   const toast = useToast()
   const panelRef = useRef<HTMLDivElement | null>(null)
 
-  useDocumentTheme()
   useTrayPanelHeight(panelRef, TRAY_PANEL_GUTTER * 2)
 
   const logicalModels = useLogicalModels()

@@ -40,7 +40,7 @@ export function useSettingsForm() {
       const updated = await unwrap(settingsApi.update({ listenHost: settings.listenHost, listenPort: settings.listenPort, captureRequestLogs: settings.captureRequestLogs, requestLogRetentionDays: settings.requestLogRetentionDays, captureRequestContent: settings.captureRequestContent, contentRetentionDays: settings.contentRetentionDays, cooldownBaseSeconds: settings.cooldownBaseSeconds, cooldownMaxSeconds: settings.cooldownMaxSeconds, consecutiveFailureThreshold: settings.consecutiveFailureThreshold, idleTimeoutMilliseconds: settings.idleTimeoutMilliseconds, cacheAffinityEnabled: settings.cacheAffinityEnabled, cacheAffinityTtlSeconds: settings.cacheAffinityTtlSeconds, outboundProxyMode: settings.outboundProxyMode, outboundProxyUrl: settings.outboundProxyUrl, outboundProxyBypass: settings.outboundProxyBypass, autoLaunch: settings.autoLaunch, language: settings.language, liveMetricTemplate: settings.liveMetricTemplate, liveMetricMenuBarEnabled: settings.liveMetricMenuBarEnabled, liveMetricWindowEnabled: settings.liveMetricWindowEnabled, telemetryEnabled: settings.telemetryEnabled, telemetryEndpoint: settings.telemetryEndpoint }))
       if (previousListenHost !== updated.listenHost || previousListenPort !== updated.listenPort) {
         const restart = await proxyActions.restart()
-        if (!restart.success) throw new Error(t('settings.save.proxyRestartFailed', { message: restart.errorMessage }))
+        if (restart.status !== 'SUCCESS') throw new Error(t('settings.save.proxyRestartFailed', { message: restart.message }))
       }
       return updated
     },

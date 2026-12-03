@@ -5,18 +5,17 @@ interface RequestOptions {
   signal?: AbortSignal
 }
 
+/** 与 common-web 平台注入的 `fetch` 同形，便于在 `defineClient` 里替换。 */
+export type ManagementFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+
 /**
  * 管理 API 的基地址。
  *
  * 控制台产物只编一份，却要在三种形态下都能找到管理服务，所以基地址必须在**运行时**算：
  *
  * 1. 宿主显式注入（`window.__OSW__`）——注入了就照办；
- * 2. 页面本身就是管理服务发出来的（`http(s):`）——同源，`/api` 就在旁边，
- *    命令行形态的托管走这条；
+ * 2. 页面本身就是管理服务发出来的（`http(s):`）——同源，`/api` 就在旁边；
  * 3. 其余（Electron 的 `file://`、Vite dev server）——退回构建期预设端口。
- *
- * 顺序里有个坑：Vite dev server 也是 `http:`，但它不是管理服务，同源拼接会指到 5173
- * 上去。所以开发期的判断必须放在同源判断**之前**（见 `apps/docs/specs/platform/packaging.md` §5.3）。
  */
 let resolvedApiBase: string | null = null
 
@@ -45,11 +44,7 @@ function resolveApiBaseFromEnvironment(fallback: string): string {
 /**
  * 管理 API 的请求头。
  *
- * 凭证来自宿主注入的 `window.__OSW__.apiToken`（桌面走 preload，命令行 web 形态走入口
- * HTML 注入，见 `apps/docs/specs/operations/security-privacy.md`）。没有注入时不带这个头——那发生在
- * 浏览器里直接开 Vite dev server 的开发预览；开发形态的管理服务不校验凭证，所以照样能调通。
- *
- * 这里不缓存、不落 localStorage：凭证的寿命就是这次进程启动，存起来只会多一份会过期的副本。
+ * 凭证来自宿主注入的 `window.__OSW__.apiToken`；没有注入时不带这个头——开发形态本就不校验。
  */
 function buildHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -58,18 +53,8 @@ function buildHeaders(): Record<string, string> {
   return headers
 }
 
-/**
- * 打开一条管理 API 的推送流。
- *
- * 与 `request()` 的唯一区别是它**不读完整份响应**：管理服务会一直往里写，直到任一侧断开。
- * 除这一点之外两者完全同路——同一个基地址、同一套请求头、同一个 `POST` 契约，
- * 因此「只接 `/api/*` 的 `POST`」这条边界一条都没破。
- *
- * 非 2xx 的响应在这里就抛：把一张错误页当成流去逐行解析，只会在界面上留下一堆
- * 莫名其妙的解析失败，而真正的原因（服务没起来、端点不存在）反而看不见了。
- */
-export async function openStream(path: string, options: RequestOptions = {}): Promise<ReadableStream<Uint8Array>> {
-  const response = await fetch(`${resolveApiBase()}${path}`, {
+async function openStreamWith(fetchImpl: ManagementFetch, path: string, options: RequestOptions = {}): Promise<ReadableStream<Uint8Array>> {
+  const response = await fetchImpl(`${resolveApiBase()}${path}`, {
     method: 'POST',
     headers: buildHeaders(),
     body: JSON.stringify({}),
@@ -81,9 +66,9 @@ export async function openStream(path: string, options: RequestOptions = {}): Pr
   return response.body
 }
 
-export async function request<T>(path: string, body: unknown = {}, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+async function requestWith<T>(fetchImpl: ManagementFetch, path: string, body: unknown = {}, options: RequestOptions = {}): Promise<ApiResponse<T>> {
   try {
-    const response = await fetch(`${resolveApiBase()}${path}`, {
+    const response = await fetchImpl(`${resolveApiBase()}${path}`, {
       method: 'POST',
       headers: buildHeaders(),
       body: JSON.stringify(body),
@@ -91,15 +76,38 @@ export async function request<T>(path: string, body: unknown = {}, options: Requ
     })
     const contentType = response.headers.get('content-type') ?? ''
     if (!contentType.includes('application/json')) {
-      // 诊断消息固定英文；界面按 `errorCode` 本地化（见 `apps/docs/specs/data/i18n.md` §5）。
-      return { success: false, errorCode: 'INVALID_RESPONSE', errorMessage: `management service returned a non-JSON response (HTTP ${response.status})` }
+      return { status: 'INVALID_RESPONSE', message: `management service returned a non-JSON response (HTTP ${response.status})`, data: null }
     }
     const result = (await response.json()) as ApiResponse<T>
-    if (!response.ok && result.success) {
-      return { success: false, errorCode: 'HTTP_ERROR', errorMessage: `management service request failed (HTTP ${response.status})` }
+    if (!response.ok && result.status === 'SUCCESS') {
+      return { status: 'HTTP_ERROR', message: `management service request failed (HTTP ${response.status})`, data: null }
     }
     return result
   } catch (error) {
-    return { success: false, errorCode: 'NETWORK_ERROR', errorMessage: (error as Error).message }
+    return { status: 'NETWORK_ERROR', message: (error as Error).message, data: null }
   }
+}
+
+/**
+ * 以一份具体的 `fetch` 构造管理 API 客户端。
+ *
+ * `defineClient` 用它把 common-web 平台注入的请求出口接进来；模块级导出的
+ * `request` / `openStream` 仍走宿主全局 `fetch`，供现有数据层直接调用。
+ */
+export function createManagementClient(fetchImpl: ManagementFetch) {
+  return {
+    resolveApiBase,
+    openStream: (path: string, options?: RequestOptions) => openStreamWith(fetchImpl, path, options),
+    request: <T>(path: string, body?: unknown, options?: RequestOptions) => requestWith<T>(fetchImpl, path, body, options),
+  }
+}
+
+export type ManagementClient = ReturnType<typeof createManagementClient>
+
+export function openStream(path: string, options: RequestOptions = {}): Promise<ReadableStream<Uint8Array>> {
+  return openStreamWith(globalThis.fetch, path, options)
+}
+
+export function request<T>(path: string, body: unknown = {}, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+  return requestWith<T>(globalThis.fetch, path, body, options)
 }

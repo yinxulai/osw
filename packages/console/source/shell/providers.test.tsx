@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ShellProviders, mountShell } from './providers'
+import { ShellProviders } from './providers'
 import { useTranslation } from '@/i18n/provider'
 import { useLanguageStore } from '@/i18n/store'
 import { withSilencedWindowErrors } from '@/test-support'
@@ -12,7 +12,7 @@ import { withSilencedWindowErrors } from '@/test-support'
  * 渲染外壳的两个职责：
  *   1. 两个入口（控制台 / 托盘面板）共用**同一份** provider 组合与查询默认值——
  *      差一个 provider，某入口的组件就在运行时才炸；
- *   2. `mountShell` 决定挂在哪个容器、带不带 StrictMode、并发渲染丢树时报不报错。
+ *   2. `mountWebApp` 决定挂在哪个容器、带不带 StrictMode、并发渲染丢树时报不报错。
  *
  * 查询默认值里有一条是有原因的：`refetchOnWindowFocus` 必须关。托盘面板靠 blur 收起，
  * 开着它等于每收起一次就整体重取一遍。
@@ -127,41 +127,5 @@ describe('ShellProviders', () => {
 
     expect(seen.length).toBeGreaterThanOrEqual(2)
     expect(new Set(seen).size).toBe(1)
-  })
-})
-
-describe('mountShell', () => {
-  it('挂到调用处指定的容器上，并自动带上 provider', async () => {
-    const container = document.createElement('div')
-    container.id = 'tray-root'
-    document.body.append(container)
-
-    mountShell('tray-root', <span data-testid="panel">面板</span>)
-
-    await waitFor(() => expect(container.querySelector('[data-testid="panel"]')).toBeTruthy())
-    expect(screen.getByTestId('panel').textContent).toBe('面板')
-  })
-
-  it('容器 id 由调用方给，不硬编码 root（托盘面板与控制台容器同名但互不干扰）', async () => {
-    const root = document.createElement('div')
-    root.id = 'root'
-    const other = document.createElement('div')
-    other.id = 'other'
-    document.body.append(root, other)
-
-    mountShell('other', <span data-testid="here">在这</span>)
-
-    await waitFor(() => expect(other.querySelector('[data-testid="here"]')).toBeTruthy())
-    expect(root.childElementCount).toBe(0)
-  })
-
-  it('包在 StrictMode 里（开发期提前暴露副作用双跑问题）', async () => {
-    const container = document.createElement('div')
-    container.id = 'strict-root'
-    document.body.append(container)
-
-    mountShell('strict-root', <span data-testid="strict">严格</span>)
-
-    await waitFor(() => expect(container.querySelector('[data-testid="strict"]')).toBeTruthy())
   })
 })
