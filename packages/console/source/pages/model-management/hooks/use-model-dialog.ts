@@ -115,10 +115,10 @@ export function useModelDialog(options: UseModelDialogOptions) {
       }
       if (merged.size === 0) {
         const failures = results.filter(result => !result.success)
-        const prioritizedFailure = failures.find(result =>
-          result.errorCode === 'UPSTREAM_UNAVAILABLE'
-          || result.errorCode === 'OUTBOUND_PROXY_UNREACHABLE'
-          || result.errorCode === 'UPSTREAM_TIMEOUT')
+        const prioritizedFailure = failures.find(result => result.errorCode === 'INTERNET_UNAVAILABLE')
+          ?? failures.find(result => result.errorCode === 'OUTBOUND_PROXY_UNREACHABLE')
+          ?? failures.find(result => result.errorCode === 'UPSTREAM_TIMEOUT')
+          ?? failures.find(result => result.errorCode === 'UPSTREAM_UNAVAILABLE')
           ?? failures.find(result => result.errorCode === 'UPSTREAM_AUTH_FAILED')
           ?? failures[0]
         if (prioritizedFailure) {

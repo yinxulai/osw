@@ -40,6 +40,7 @@ keywords:
 | `UPSTREAM_AUTH_FAILED` | 上游拒绝认证 | 检查 API Key 是否正确、是否过期。 |
 | `UPSTREAM_TIMEOUT` | 上游请求超时 | 看是否该调大超时，或该供应商在抖。 |
 | `UPSTREAM_STREAM_ERROR` | 流式响应意外中断 | 流式开始后中断即中止，不会拼接；重试看看。 |
+| `INTERNET_UNAVAILABLE` | 本机无法访问互联网 | 检查 Wi-Fi、网线或系统网络设置。 |
 | `UPSTREAM_UNAVAILABLE` | 网络连接失败，或无法连接到上游目标 | 检查本机网络、DNS 与[出站代理](/upstreams/outbound-proxy)设置。 |
 
 ## 代理相关

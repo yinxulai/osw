@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecretStore } from '@common/secret-store'
 import { configureSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { coreNetworkClient } from '@server/infrastructure/network/core-network'
+import { configureInternetConnectivity, resetInternetConnectivity } from '@server/infrastructure/network/internet-connectivity'
+import { OutboundProxyConnectionError } from '@server/infrastructure/network/outbound-connector'
 import { createProvider, createProviderEndpoint } from '@server/database/provider-store'
 import { closeDatabases, initDatabases } from '../database'
 import { modelConnectivityRoutes, resolveProbeUrl } from './routes/diagnostics/model-connectivity'
@@ -70,10 +72,12 @@ beforeEach(async () => {
     delete: vi.fn(async () => undefined),
   }
   configureSecretStore(secretStore)
+  resetInternetConnectivity()
   vi.mocked(coreNetworkClient.requestHttpBuffered).mockReset()
 })
 
 afterEach(async () => {
+  resetInternetConnectivity()
   await closeDatabases()
   fs.rmSync(temporaryDirectory, { recursive: true, force: true })
 })
@@ -250,7 +254,8 @@ describe('model connectivity test route', () => {
     expect(resultsOf(response)[0]).toMatchObject({ success: false, statusCode: 400, errorCode: 'UPSTREAM_ERROR', errorMessage: 'model does not exist' })
   })
 
-  it('本机断网/DNS 失败落成 UPSTREAM_UNAVAILABLE，不会被吞成成功', async () => {
+  it('本机明确断网时落成 INTERNET_UNAVAILABLE，不会被吞成成功', async () => {
+    configureInternetConnectivity(async () => false)
     const provider = await createProvider({ name: 'Broken', apiKeyReference: 'key_broken', enabled: true })
     await createProviderEndpoint({ providerId: provider.id, protocol: 'openai-completions', url: 'https://api.example.com/v1/chat/completions' })
     vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('getaddrinfo ENOTFOUND api.example.com'))
@@ -262,7 +267,25 @@ describe('model connectivity test route', () => {
       endpoints: [{ protocol: 'openai-completions', endpointUrl: '' }],
     })
 
-    expect(resultsOf(response)[0]).toMatchObject({ success: false, errorCode: 'UPSTREAM_UNAVAILABLE' })
+    expect(resultsOf(response)[0]).toMatchObject({ success: false, errorCode: 'INTERNET_UNAVAILABLE' })
+  })
+
+  it('出站代理错误优先于本机断网判断', async () => {
+    configureInternetConnectivity(async () => false)
+    const provider = await createProvider({ name: 'Proxy Broken', apiKeyReference: 'key_proxy_broken', enabled: true })
+    await createProviderEndpoint({ providerId: provider.id, protocol: 'openai-completions', url: 'https://api.example.com/v1/chat/completions' })
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(
+      new OutboundProxyConnectionError(new Error('connect ECONNREFUSED 127.0.0.1:7890')),
+    )
+
+    const response = mockResponse()
+    await modelConnectivityRoutes.invoke('/api/model/connectivity-test', response, {
+      providerId: provider.id,
+      modelName: 'gpt-4o',
+      endpoints: [{ protocol: 'openai-completions', endpointUrl: '' }],
+    })
+
+    expect(resultsOf(response)[0]).toMatchObject({ success: false, errorCode: 'OUTBOUND_PROXY_UNREACHABLE' })
   })
 
   it('超时按文本判据单列成 UPSTREAM_TIMEOUT', async () => {

@@ -130,4 +130,11 @@ describe('i18n 目录', () => {
     expect(uiZhCN['errors.UPSTREAM_UNAVAILABLE']).toContain('网络连接失败')
     expect(uiEn['errors.UPSTREAM_UNAVAILABLE']).toContain('Network connectivity failed')
   })
+
+  it('INTERNET_UNAVAILABLE 明确指向本机网络', () => {
+    expect(uiZhCN['errors.INTERNET_UNAVAILABLE']).toContain('本机无法访问互联网')
+    expect(uiZhCN['errors.INTERNET_UNAVAILABLE']).toContain('Wi-Fi')
+    expect(uiEn['errors.INTERNET_UNAVAILABLE']).toContain('device cannot access the internet')
+    expect(uiEn['errors.INTERNET_UNAVAILABLE']).toContain('Wi-Fi')
+  })
 })

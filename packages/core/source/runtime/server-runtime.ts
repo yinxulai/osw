@@ -7,6 +7,11 @@ import { configureSettingsDefaults, getSettings } from '@server/database/setting
 import { configureClientConfigEnvironment } from '../client-config/environment'
 import { configureSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { configureCoreNetworkConnector, resetCoreNetworkConnector } from '../infrastructure/network/core-network'
+import {
+  configureInternetConnectivity,
+  resetInternetConnectivity,
+  type NetworkOnlineResolver,
+} from '../infrastructure/network/internet-connectivity'
 import { configureOutboundConnector, createOutboundConnector, destroyOutboundConnector, type SystemProxyResolver } from '../infrastructure/network/outbound-connector'
 import { installLogCapture } from '../management/infrastructure/log-buffer'
 import { configureShutdownHandshake, type ShutdownHandshake } from '../management/core/shutdown-handshake'
@@ -26,6 +31,7 @@ export interface ServerRuntimeOptions {
   runtimeConfig: RuntimeConfig
   secretStore: SecretStore
   systemProxyResolver?: SystemProxyResolver
+  networkOnlineResolver?: NetworkOnlineResolver
   /**
    * 优雅退出握手。桌面形态不需要（进程自己说了算），CLI 需要——见
    * `../management/core/shutdown-handshake.ts`。
@@ -73,6 +79,7 @@ export class ServerRuntime {
     try {
       resetManualModels()
       configureSecretStore(this.options.secretStore)
+      configureInternetConnectivity(this.options.networkOnlineResolver)
       configureSettingsDefaults({ listenHost: config.proxyHost, listenPort: config.proxyPort })
       // 开发实例与正式实例跑在同一台机器上，写的是**同一份**客户端配置文件（`~/.codex/config.toml`…）。
       // 所以「写进客户端配置的 provider 叫什么」必须随环境变，否则开发时点一下「生成配置」就把
@@ -163,6 +170,7 @@ export class ServerRuntime {
     })
     destroyOutboundConnector()
     resetCoreNetworkConnector()
+    resetInternetConnectivity()
     configureShutdownHandshake(null)
     await closeDatabases()
     this.managementServer = null

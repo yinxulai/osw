@@ -238,6 +238,17 @@ network/
 - 无法可靠区分代理和目标错误时，保留原始错误阶段信息，并优先避免错误冷却；
 - 请求日志和 attempt 错误摘要应记录 `connectionStage: proxy | upstream` 或等价结构，以便诊断。
 
+### 全局互联网连通性
+
+「本机有没有互联网」是**服务级状态**，不属于某个供应商、模型或请求。桌面宿主通过 Electron
+`net.isOnline()` 提供 OS/Chromium 的第一层判断；在线后再由 core 的同一个全局服务并发探测
+Microsoft NCSI、Apple captive portal 与 Cloudflare 三个独立地址，单次超时 2.5 秒，任意一个
+返回成功即视为互联网可达。结果短暂缓存，多个模型或协议同时失败时共用同一次判定，不按路由
+重复探测。
+
+宿主明确离线，或在线但三个端点全部失败时，上游连接错误归为 `INTERNET_UNAVAILABLE`。出站代理
+自身的连接、认证或隧道错误仍优先归为对应的代理错误，不把代理配置问题误报成本机断网。
+
 ## Management API
 
 新增：
@@ -281,6 +292,7 @@ POST /api/outbound-proxy/test
 | `OUTBOUND_PROXY_UNREACHABLE` | 502 | 无法连接代理服务器 |
 | `OUTBOUND_PROXY_AUTH_REQUIRED` | 502 | 代理要求认证，或填写的账号密码无效 |
 | `OUTBOUND_PROXY_TUNNEL_REJECTED` | 502 | 代理拒绝连接目标地址 |
+| `INTERNET_UNAVAILABLE` | 502 | 本机无法访问互联网，检查 Wi-Fi、网线或网络设置 |
 | `UPSTREAM_UNAVAILABLE` | 502 | 网络连接失败或无法连接到上游目标，检查本机网络、DNS 与出站代理设置 |
 | `UPSTREAM_TIMEOUT` | 504 | 代理连接或目标响应超时 |
 | `CLIENT_REQUEST_ABORTED` | 499 | 用户离开页面或取消测试 |

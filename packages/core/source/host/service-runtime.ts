@@ -15,6 +15,7 @@ import type { HostCalls, HostLogLine, ServiceEvents } from './protocol'
 import type { SecretStore } from '@common/secret-store'
 import type { Settings } from '@common/schemas'
 import type { SystemProxyResolver } from '../infrastructure/network/outbound-connector'
+import type { NetworkOnlineResolver } from '../infrastructure/network/internet-connectivity'
 
 export interface ServiceRuntimeOptions {
   port: RpcPort
@@ -73,7 +74,7 @@ export async function startServiceRuntime(options: ServiceRuntimeOptions): Promi
     // 都要在协议之外另开一种形状；走一次 RPC 就还是同一条路，类型与错误处理都白拿。
     const runtimeConfig = await callHost('runtime.config', undefined)
 
-    // 这两样只有宿主拿得到（Electron 的 `safeStorage` 与 `session.resolveProxy`），
+    // 这些能力只有宿主拿得到（Electron 的 `safeStorage`、`session.resolveProxy` 与 `net.isOnline`），
     // 服务进程既拿不到也不该拿到，所以它们是回调而不是实现。
     const secretStore: SecretStore = {
       set: (reference, value) => callHost('secrets.set', { reference, value }),
@@ -81,6 +82,7 @@ export async function startServiceRuntime(options: ServiceRuntimeOptions): Promi
       delete: reference => callHost('secrets.delete', { reference }),
     }
     const systemProxyResolver: SystemProxyResolver = targetUrl => callHost('system.resolveProxy', { targetUrl })
+    const networkOnlineResolver: NetworkOnlineResolver = () => callHost('network.isOnline', undefined)
 
     // 起停的返回值**必须**丢掉：那里面挂着 Node 的 server/handle 对象（有函数字段），
     // 直接过 `postMessage` 会 DataCloneError。协议里这两个方法的 result 本来就是 void，
@@ -123,6 +125,7 @@ export async function startServiceRuntime(options: ServiceRuntimeOptions): Promi
       runtimeConfig,
       secretStore,
       systemProxyResolver,
+      networkOnlineResolver,
       // 退出流程由宿主掌控（见 `service-host.ts`），核心不该再自己去关别人。
       shutdown: null,
     })

@@ -350,16 +350,22 @@ describe('useModelDialog 拉取模型列表', () => {
 
   it('断网时展示真实的上游连接错误，而不是旧的地址/API Key 提示', async () => {
     const view = open()
-    for (const protocol of PROTOCOLS) {
-      state.fetchFailures.set(protocol, {
-        errorCode: 'UPSTREAM_UNAVAILABLE',
-        errorMessage: 'getaddrinfo ENOTFOUND api.example.com',
-      })
-    }
+    state.fetchFailures.set(PROTOCOLS[0], {
+      errorCode: 'UPSTREAM_UNAVAILABLE',
+      errorMessage: 'Upstream is unreachable',
+    })
+    state.fetchFailures.set(PROTOCOLS[1], {
+      errorCode: 'INTERNET_UNAVAILABLE',
+      errorMessage: 'This device cannot access the internet',
+    })
+    state.fetchFailures.set(PROTOCOLS[2], {
+      errorCode: 'UPSTREAM_TIMEOUT',
+      errorMessage: 'Upstream timed out',
+    })
 
     await act(async () => { await view.result.current.fetchModels() })
 
-    expect(state.toasts).toEqual([{ level: 'error', message: 'UPSTREAM_UNAVAILABLE' }])
+    expect(state.toasts).toEqual([{ level: 'error', message: 'INTERNET_UNAVAILABLE' }])
     expect(view.result.current.fetchedModels).toEqual([])
   })
 

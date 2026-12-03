@@ -1786,6 +1786,7 @@ export const uiZhCN: Record<keyof typeof uiEn, MessageValue> = {
   'errors.OUTBOUND_PROXY_UNREACHABLE': '无法通过出站代理连接到目标地址',
   'errors.OUTBOUND_PROXY_AUTH_REQUIRED': '出站代理要求认证',
   'errors.OUTBOUND_PROXY_TUNNEL_REJECTED': '出站代理拒绝建立隧道',
+  'errors.INTERNET_UNAVAILABLE': '本机无法访问互联网，请检查 Wi-Fi、网线或网络设置',
   'errors.UPSTREAM_UNAVAILABLE': '网络连接失败，或无法连接到上游服务，请检查本机网络、DNS 与出站代理设置',
   'errors.UPSTREAM_TIMEOUT': '上游请求超时',
   'errors.UPSTREAM_AUTH_FAILED': '上游拒绝了认证，请检查 API Key 是否正确',

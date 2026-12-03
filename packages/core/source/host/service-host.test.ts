@@ -23,7 +23,7 @@ import { createRuntimeConfig, type RuntimeConfig } from '@common/runtime-config'
 const FIXTURE_SOURCE = `
 const { parentPort } = require('node:worker_threads')
 const settings = { listenHost: '127.0.0.1', listenPort: 9300, language: 'system' }
-let pendingSecretReply = null
+let pendingStartReply = null
 let runtimeConfig = null
 
 const send = message => parentPort.postMessage(message)
@@ -56,8 +56,12 @@ parentPort.on('message', message => {
     return
   }
   if (message.kind === 'result' && message.id === 5000) {
-    send({ kind: 'result', id: pendingSecretReply, value: null })
-    pendingSecretReply = null
+    send({ kind: 'request', id: 6000, method: 'network.isOnline', params: undefined })
+    return
+  }
+  if (message.kind === 'result' && message.id === 6000) {
+    send({ kind: 'result', id: pendingStartReply, value: null })
+    pendingStartReply = null
     return
   }
   if (message.kind !== 'request') return
@@ -68,7 +72,7 @@ parentPort.on('message', message => {
       return reply({ running: true, host: '127.0.0.1', port: 9300, requestedToken: runtimeConfig?.managementToken })
     case 'proxy.start': {
       // 反向依赖走一遍：服务要宿主替它写密钥（Electron 的 safeStorage 只有宿主有）。
-      pendingSecretReply = message.id
+      pendingStartReply = message.id
       send({ kind: 'request', id: 5000, method: 'secrets.set', params: { reference: 'fixture-key', value: 'secret-value' } })
       return
     }
@@ -112,6 +116,8 @@ interface Harness {
   /** 进程推给宿主的设置变更，按到达顺序记着。 */
   pushed: string[]
   states: ServiceHostState[]
+  /** 服务向宿主查询在线状态的次数。 */
+  networkOnlineCalls: number
 }
 
 /** 把替身线程包成宿主认识的 `ServiceProcess`（桌面端那份用 `utilityProcess`）。 */
@@ -147,6 +153,7 @@ function createHost(overrides: Partial<ServiceHostOptions> = {}): Harness {
   const spawned: string[] = []
   const pushed: string[] = []
   const states: ServiceHostState[] = []
+  let networkOnlineCalls = 0
 
   const host = new ServiceHost({
     runtimeConfig: createRuntimeConfig({
@@ -159,6 +166,10 @@ function createHost(overrides: Partial<ServiceHostOptions> = {}): Harness {
     }),
     secretStore,
     systemProxyResolver: async () => 'DIRECT',
+    networkOnlineResolver: async () => {
+      networkOnlineCalls += 1
+      return true
+    },
     serviceEntry: 'fixture',
     // 默认不重启：绝大多数用例只关心「一条命」里的行为，重启单独测。
     restart: null,
@@ -171,7 +182,16 @@ function createHost(overrides: Partial<ServiceHostOptions> = {}): Harness {
   host.onSettingsChanged(settings => pushed.push(settings.language))
   host.onStateChanged(state => states.push(state))
   running.add(host)
-  return { host, secrets, spawned, pushed, states }
+  return {
+    get networkOnlineCalls() {
+      return networkOnlineCalls
+    },
+    host,
+    secrets,
+    spawned,
+    pushed,
+    states,
+  }
 }
 
 describe('service host startup', () => {
@@ -236,6 +256,7 @@ describe('service host calls', () => {
     await harness.host.startProxy()
 
     expect(harness.secrets.get('fixture-key')).toBe('secret-value')
+    expect(harness.networkOnlineCalls).toBe(1)
   })
 })
 
