@@ -1787,7 +1787,7 @@ Score request size in a sandbox script, then route by score band to different lo
   'errors.OUTBOUND_PROXY_UNREACHABLE': 'Could not reach the target through the outbound proxy',
   'errors.OUTBOUND_PROXY_AUTH_REQUIRED': 'The outbound proxy requires authentication',
   'errors.OUTBOUND_PROXY_TUNNEL_REJECTED': 'The outbound proxy rejected the tunnel',
-  'errors.UPSTREAM_UNAVAILABLE': 'Cannot connect to the upstream service; check the host network, DNS, and outbound proxy settings',
+  'errors.UPSTREAM_UNAVAILABLE': 'Network connectivity failed or the upstream service is unreachable; check the host network, DNS, and outbound proxy settings',
   'errors.UPSTREAM_TIMEOUT': 'Upstream request timed out',
   'errors.UPSTREAM_AUTH_FAILED': 'The upstream rejected the credentials, check the API key',
   'errors.UPSTREAM_MODELS_UNAVAILABLE': 'The upstream was reachable but did not return a usable model list; check the base URL and protocol',

@@ -125,4 +125,9 @@ describe('i18n 目录', () => {
     const expected = ApiErrorCodeSchema.options.map(code => `errors.${code}`)
     expect([...codeKeys].sort()).toEqual([...expected].sort())
   })
+
+  it('UPSTREAM_UNAVAILABLE 明确说明网络连接失败', () => {
+    expect(uiZhCN['errors.UPSTREAM_UNAVAILABLE']).toContain('网络连接失败')
+    expect(uiEn['errors.UPSTREAM_UNAVAILABLE']).toContain('Network connectivity failed')
+  })
 })

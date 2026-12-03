@@ -99,7 +99,7 @@ async function handleFetchProviderModels(req: IncomingMessage, res: ServerRespon
     return
   }
   if (upstreamUnavailable) {
-    sendError(res, 'UPSTREAM_UNAVAILABLE', 'Could not connect to the upstream service, check host network connectivity, DNS, and outbound proxy settings', 502)
+    sendError(res, 'UPSTREAM_UNAVAILABLE', 'Network connectivity failed or the upstream service is unreachable; check host network connectivity, DNS, and outbound proxy settings', 502)
     return
   }
   if (upstreamTimedOut) {

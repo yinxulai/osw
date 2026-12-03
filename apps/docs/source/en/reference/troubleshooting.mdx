@@ -40,7 +40,7 @@ Run `curl http://127.0.0.1:9300/v1/models` first: if it returns the model list, 
 | `UPSTREAM_AUTH_FAILED` | The upstream rejected authentication | Check whether the API key is correct and not expired. |
 | `UPSTREAM_TIMEOUT` | The upstream request timed out | See whether you should raise the timeout, or whether the provider is wobbling. |
 | `UPSTREAM_STREAM_ERROR` | The streaming response broke unexpectedly | A break after streaming starts aborts rather than stitches; retry and see. |
-| `UPSTREAM_UNAVAILABLE` | Cannot connect to the upstream target | Check the host network, DNS, and [Outbound proxy](/upstreams/outbound-proxy) settings. |
+| `UPSTREAM_UNAVAILABLE` | Network connectivity failed or the upstream target is unreachable | Check the host network, DNS, and [Outbound proxy](/upstreams/outbound-proxy) settings. |
 
 ## Proxy-related
 
