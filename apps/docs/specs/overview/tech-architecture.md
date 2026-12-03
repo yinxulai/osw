@@ -12,7 +12,7 @@
 | 代理透传 | 原生 `http.request` + 手动 pipe | 流式可控、依赖最少 |
 | Schema 定义 | Zod | 运行时类型校验、配置声明、API 请求/响应验证 |
 | API 规范 | Zod Schema + `defineRouter` | 管理契约由 `packages/core/source/server/routes/*` 的 `defineRouter` 声明，`generateOpenApi` 直接投影成 OpenAPI |
-| 代码生成 | 未使用 | 控制台 API client 为 `packages/console/source/api/client.ts` 中的手写轻量 fetch 封装 |
+| 代码生成 | 未使用 | 控制台 API client 为 `packages/console/source/api/client.ts` 中的手写轻量 fetch 封装，由 `web/clients/management.ts` 的 `defineClient` 接入组合根 |
 | 本地存储 | SQLite（`node:sqlite` + Drizzle ORM）+ 系统密钥环 | 配置和日志存 SQLite，密钥存 keychain |
 | 数据库迁移 | 单一首发基线 + 发布后版本迁移 | 首发结构干净，发布后升级可追踪 |
 | 渲染进程 | React 19 + TypeScript | 控制台 UI，`defineWeb` 装配 |
@@ -102,7 +102,8 @@ osw/
 │   │   └── source/
 │   │       ├── index.ts                 # 外部生命周期入口
 │   │       ├── runtime/server-runtime.ts # ServerRuntime 启动/停止编排
-│   │       ├── management/              # 管理 HTTP 服务，routes/ 下按域分组注册
+│   │       ├── server/                  # 管理服务 defineServer 组合根、插件与 defineRouter 路由
+│   │       ├── management/              # 配置管理领域实现：任务、诊断、云同步、传输、静态托管实现
 │   │       ├── proxy/                   # 分层代理链路，见 ../proxy/proxy-engine.md
 │   │       ├── database/                # SQLite + Drizzle 持久化层及按领域拆分的 *-store.ts
 │   │       ├── infrastructure/secrets/  # 系统密钥环适配
@@ -114,14 +115,14 @@ osw/
 │   │   ├── components.json / public/    # shadcn 配置与静态资源
 │   │   ├── scripts/                     # i18n 硬编码门禁插件、vitest setup
 │   │   └── source/
+│   │       ├── web/                     # defineWeb 组合根、defineRoute、defineWebShell、search、客户端与 service
 │   │       ├── api/                     # client.ts + 按领域 API modules
-│   │       ├── features/                # Provider、Proxy、Health、Settings、Logical Models
-│   │       ├── infrastructure/          # polling-manager、deep-equal
-│   │       ├── store/                   # create-store
+│   │       ├── data/                    # react-query 取数与写入绑定
+│   │       ├── store/                   # persisted store、页面 scratch、app-ui
 │   │       ├── components/              # shadcn/ui 组件 + 业务组件
 │   │       ├── pages/                   # 按页面目录组织的 page、service、hooks
-│   │       ├── providers/               # 供应商定义（provider.json + 图标）
-│   │       └── services/                # 通用 use-async
+│   │       ├── routing/                 # 路径表、面包屑与地址栏覆盖读取
+│   │       └── shell/                    # 两个入口共享的 QueryClient / I18n / 错误边界
 │   │
 │   └── toolkit/                         # 跨包开发脚本：任务编排、版本写入与校验、包边界守卫、脚本运行库
 │       ├── tsconfig.check.json          # 覆盖全部包的一份类型检查程序（由 scripts/typecheck.mjs 调用）
@@ -167,7 +168,8 @@ osw/
 | 模块 | 职责 | 权威文档 |
 | --- | --- | --- |
 | `packages/core/source/runtime` | 进程级组装与生命周期：启动/停止 management 与 proxy，失败回滚 | [server-architecture.md](./server-architecture.md) |
-| `packages/core/source/management` | 配置管理与管理 API（含路由工作台、重写规则、诊断） | [server-architecture.md](./server-architecture.md) |
+| `packages/core/source/server` | 管理服务 `defineServer` 组合根、store / config / client / service / plugin 与 `defineRouter` 路由 | [server-architecture.md](./server-architecture.md) |
+| `packages/core/source/management` | 配置管理领域实现：Provider 传输、云同步、任务、诊断、实时流与静态托管实现 | [server-architecture.md](./server-architecture.md) |
 | `packages/core/source/management/diagnostics` | 渠道诊断的领域模块：请求构造、流式读取、轮次汇总、目标规划（都不认识 HTTP） | [diagnostics.md](../operations/diagnostics.md) |
 | `packages/core/source/management/tasks` | 进程级通用任务队列：生命周期引擎、kind 注册（渠道诊断是第一个）、推送通道 | [task-queue.md](./task-queue.md) |
 | `packages/core/source/proxy` | 代理请求链路：入口、路由、规划、执行、协议、修饰、观测 | [proxy-engine.md](../proxy/proxy-engine.md) |

@@ -1,11 +1,11 @@
 # Server 架构设计
 
-> **迁移进行中**：管理服务正从自研 `node:http` 分发迁移到
-> `@taicode/common-server` 的 `defineServer` / `defineStore` / `defineConfig` /
-> `defineClient` / `defineService` / `definePlugin` / `defineRouter`。
-> 目标结构、单元映射、109 条路由盘点、插件顺序与验收标准见
-> [define-server-web-refactor.md](./define-server-web-refactor.md)。本文描述迁移后的
-> 目标结构与不变的生命周期约束。
+> **迁移已完成**：管理服务由 `@taicode/common-server` 的 `defineServer` /
+> `defineStore` / `defineConfig` / `defineClient` / `defineService` /
+> `definePlugin` / `defineRouter` 装配，旧自研 `node:http` 分发已删除。
+> 单元映射、109 条路由盘点、插件顺序与验收标准见
+> [define-server-web-refactor.md](./define-server-web-refactor.md)。本文描述当前结构与
+> 不变的生命周期约束。
 
 ## 设计目标
 
@@ -25,7 +25,8 @@ Server 分为五块：
 | 模块 | 职责 | 包含内容 |
 | --- | --- | --- |
 | `runtime` | 进程级组装与生命周期 | ServerRuntime、管理服务与代理服务的启动、停止和失败回滚 |
-| `management` | 配置管理能力和管理 API | Provider、LogicalModel、ProviderModel、Endpoint、Settings 的管理入口 |
+| `server` | 管理服务组合根与 HTTP 单元 | `defineServer`、store / config / client / service / plugin 与 `defineRouter` 路由 |
+| `management` | 配置管理领域实现 | Provider 传输、云同步、任务、诊断、实时流，以及被插件复用的静态托管与凭证实现 |
 | `proxy` | 模型请求代理能力 | 协议识别、路由、转发、认证、健康冷却、重试和请求日志 |
 | `database` | 持久化层 | SQLite、Drizzle schema、按领域拆分的 store |
 | `infrastructure` / `security` | 系统技术适配 | Keychain、Host validation，以及未来可复用的系统适配器 |
@@ -57,9 +58,7 @@ packages/core/source/
 │   ├── token-file.ts                   # 凭证文件：数据目录里的 0600 文件
 │   ├── token.ts                        # 凭证生成 / 读取
 │   ├── gateway/console-host.ts         # 静态托管 + 入口凭证注入（consoleHost 插件复用）
-│   ├── gateway/loopback.ts             # `Host` 头是不是回环
-│   ├── gateway/access.ts               # CORS / 预检 / 路径 / 方法 / 凭证判定（managementAuth 插件复用）
-│   ├── gateway/development.ts          # 开发专属路径判定（development 插件复用）
+│   ├── gateway/loopback.ts             # `Host` 头是不是回环（凭证注入判据）
 │   ├── infrastructure/                 # 日志缓冲、实时流、任务流
 │   ├── tasks/                          # 任务队列
 │   ├── diagnostics/                    # 诊断执行器
@@ -94,7 +93,7 @@ packages/core/source/
 ```mermaid
 flowchart TD
   Electron[Electron / CLI] --> Runtime[runtime]
-  Runtime --> Management[management]
+  Runtime --> Management[management / server]
   Runtime --> Proxy[proxy]
   Management --> Database[database 持久化层]
   Proxy --> Database
@@ -122,10 +121,11 @@ flowchart TD
 ```text
 POST /api/provider/create
   -> common startServer(def, { host, port }) # 构造单元、装插件与路由、listen
-  -> server/plugins/console-host.ts          # 1. GET/HEAD 静态产物 + SPA 回退（命中即结束）
-  -> server/plugins/management-auth.ts       # 2. OPTIONS 204 → 路径/方法 → 凭证（生产 fail-closed，开发旁路）
-  -> server/plugins/development.ts           # 3. 生产形态 /api/development/* → 404
-  -> server/routes/…                         # 4. defineRouter 业务路由
+  -> server/plugins/body-parser.ts           # 1. 正文解析（空正文为 {}，非法 JSON 为 INVALID_JSON）
+  -> server/plugins/console-host.ts          # 2. GET/HEAD 静态产物 + SPA 回退（命中即结束）
+  -> server/plugins/management-auth.ts       # 3. CORS → 预检 → 路径/方法 → 凭证 → 开发种子门
+  -> server/plugins/request-log.ts           # 4. 请求完成日志分级
+  -> server/routes/…                         # 5. defineRouter 业务路由
 ```
 
 静态托管插件必须排在凭证插件之前：页面从自己的端口加载时不应经过 API 凭证门。
@@ -134,20 +134,24 @@ POST /api/provider/create
 
 凭证那一步在正式形态下**没有例外**：不区分浏览器与本机进程，也不存在开发形态的读取口。凭证本身由服务写在 `<dataDir>/management.token`（`management/token-file.ts`，`0600`），`stop` / `status` 从那读。
 
-开发形态是唯一的例外：`environment === 'development'` 时跳过凭证检查（`gateway.ts` 传 `requireCredential: false`），让 Vite 页面、调试脚本与自动化脚本不必先去读凭证就能调接口。路径与方法判据不变，正式形态（含命令行 `osw start`）仍然 fail-closed。
+开发形态是唯一的例外：`environment === 'development'` 时
+`server/plugins/management-auth.ts` 跳过凭证检查，让 Vite 页面、调试脚本与自动化脚本
+不必先去读凭证就能调接口。路径与方法判据不变，正式形态（含命令行 `osw start`）仍然
+fail-closed；生产形态只有 `/api/development/seed` 固定表现为 404。
 
 ### 创建 Provider
 
 ```text
 POST /api/provider/create
-  -> management/router.ts
-  -> management/routes/catalog/providers.ts
+  -> server/routes/catalog/providers.ts
+  -> server/services/catalog.ts
   -> infrastructure/secrets/secret-store.ts
   -> database/provider-store.ts
-  -> HTTP response
+  -> common response envelope
 ```
 
-密钥写入与 Provider 保存的补偿逻辑属于 `management/routes/catalog/providers.ts`，不应留在通用 HTTP router 中。
+密钥写入与 Provider 保存的补偿逻辑属于 `server/routes/catalog/providers.ts`，数据访问
+由 `server/services/catalog.ts` 暴露给路由，不应回到通用 HTTP 分发层。
 
 ### 转发模型请求
 
@@ -192,7 +196,8 @@ stateDiagram-v2
 2. 管理 API 按 Provider、LogicalModel、ProviderModel、关系、配置、日志、分析和运行时控制分域，每条路由是一个 `defineRouter`，统一由 `server/app.ts` 的 `defineServer({ routes })` 汇总。
 3. 代理入口解析、路由决策、尝试规划与执行、协议描述与适配、传输、响应产出、修改器、请求重写和观测拆为 `proxy/` 下的独立分层目录，分层契约见 [proxy-engine.md](../proxy/proxy-engine.md)。
 4. SQLite 代码统一在 `database/`，并按 Provider、Model、LogicalModel、Settings、Health、Request Log、Analytics 拆分 store。
-5. 控制台通过 `api/*.ts`、`features/*`、页面 hooks 和 `infrastructure/polling-manager.ts` 分域。
+5. 控制台由 `web/app.ts` 的 `defineWeb` 装配，`web/routes.tsx` 声明页面树，
+   `web/shell.tsx` 组装外壳；页面业务仍按 `api/`、`data/`、`hooks/`、`pages/*/lib/` 分域。
 6. 不保留兼容 facade、re-export、旧 API 别名、旧领域名称或双读双写。
 
 验证命令以根目录 `package.json` 的 scripts 为准；文档更新不代替最终验证执行。

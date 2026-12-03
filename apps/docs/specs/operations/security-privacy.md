@@ -20,9 +20,10 @@
   - 要不要向下签发调用方 API Key 属于未完成项，见 [roadmap.md](../roadmap.md) §7。
 - **管理接口**（`/api/*`）：只服务于本进程自己的控制台，**每次应用启动随机生成一份凭证**（`management/token.ts`），**每一条请求都必须带上** `x-osw-token`，否则 `401`。
   - 凭证是 32 字节随机数的 base64url。**由宿主（桌面主进程 / 命令行进程）在应用启动时生成一次**，经 `RuntimeConfig.managementToken` 交给 core；core 只负责校验，自己不生成——因为 core 的 `startServer()` 不等于一次应用启动：桌面形态的服务跑在独立进程里，崩溃后会被宿主重启（`server-host.ts` 的重启预算），若凭证跟着它重算，主进程手里那份立刻作废，渲染层随后的每次请求都会 `401`。同理，它与代理是否启动无关。
-  - **凭证没有例外**：不区分浏览器还是本机进程。曾经有过一个「只卡浏览器」的版本，判据是 `Origin` / `Sec-Fetch-Site`——而这两个头是**调用方自己写的**，任何本机 `curl` / `fetch` 不发它们就跳过了校验，`/api/provider/export`（`includeApiKeys: true`）因此对本机任意进程敞开。把门锁交给被拦的人不算门，所以这条判据被整个删掉了（`management/gateway/access.ts`）。
-  - **开发形态不校验凭证**：`environment === 'development'` 时整条凭证检查被跳过（`gateway/access.ts` 的 `requireCredential: false`，由 `gateway.ts` 传下来），路径与方法判据一字不变。理由是开发期前端不是宿主加载的——Vite 页面、调试脚本、自动化脚本都拿不到 `window.__OSW__`，每条请求都要先去数据目录读 `management.token`，自动化开发直接卡住；而开发形态用的是独立数据目录（`@common/runtime-profile`），放宽它碰不到用户的数据。代价是开发实例上本机任意网页都能调 `/api/*`，这个取舍是明确的。
-  - **交付通道是一个 `0600` 的文件**：`<dataDir>/management.token`，由管理服务在 listen 成功后写入、退出时删除（`management/token-file.ts`、`management/server.ts`）。写失败就让启动失败：一个「起得来但停不掉」的进程比一次启动失败更难收拾。
+  - **凭证没有例外**：不区分浏览器还是本机进程。曾经有过一个「只卡浏览器」的版本，判据是 `Origin` / `Sec-Fetch-Site`——而这两个头是**调用方自己写的**，任何本机 `curl` / `fetch` 不发它们就跳过了校验，`/api/provider/export`（`includeApiKeys: true`）因此对本机任意进程敞开。把门锁交给被拦的人不算门，所以这条判据被整个删掉了。当前统一守卫在 `server/plugins/management-auth.ts`。
+  - **开发形态不校验凭证**：`environment === 'development'` 时整条凭证检查被跳过（`server/plugins/management-auth.ts` 直接读取 `configs.runtime.environment`），路径与方法判据不变。理由是开发期前端不是宿主加载的——Vite 页面、调试脚本、自动化脚本都拿不到 `window.__OSW__`，每条请求都要先去数据目录读 `management.token`，自动化开发直接卡住；而开发形态用的是独立数据目录（`@common/runtime-profile`），放宽它碰不到用户的数据。代价是开发实例上本机任意网页都能调 `/api/*`，这个取舍是明确的。
+  - **开发种子不进入正式形态**：`/api/development/seed` 只在开发形态可达；生产形态由 `management-auth.ts` 在凭证检查之后固定返回 `404`，不暴露「这个接口存在但被禁止」。
+  - **交付通道是一个 `0600` 的文件**：`<dataDir>/management.token`，由管理服务在 listen 成功后写入、退出时删除（`management/token-file.ts`、`server/entries.ts`）。写失败就让启动失败：一个「起得来但停不掉」的进程比一次启动失败更难收拾。
   - 它**不写进 `runtime.json`**：那份快照会被 `status --json` 原样打到标准输出，凭证混在里面就等于进了 shell 历史、管道和用户的截图。分开一个文件，「给人看的快照」与「给程序用的秘密」各走各的路。
   - 比较走 `crypto.timingSafeEqual`（长度先比一次，长度是固定值，从协议文档就能知道，不构成泄露）。
   - 边界要说清：它挡得住**本机浏览器里的网页**、沙箱内的应用、容器/WSL 里能连回环但读不到数据目录的进程、以及**同机其他用户**（`0600` 只给属主）。它挡不住**同一用户的**本机进程——那类进程本来就能读数据目录、改配置，这不是疏漏，是边界本身的形状。
@@ -32,11 +33,14 @@
 - **凭证怎么到页面**：桌面形态由主进程通过 preload 注入（`window.__OSW__.apiToken`，主进程自己就是生成方，不靠服务回报）；命令行 `--web` 形态下页面本来就是管理服务自己发的，入口 HTML 在被送出时被注入同一行脚本（`management/gateway/console-host.ts`，入口文件带 `no-cache`，不会被缓存下来）。两条路给页面的是**同一个值**——也就是磁盘上那份，页面不自己读文件。页面侧仍然不写 `localStorage`：凭证每次启动都会变，缓存一份只会让下一次启动读到废值。
   - **例外**：`pnpm dev:preview` 直接在浏览器里开 Vite 产物，等不到宿主注入，拿不到凭证；但开发形态的管理服务不校验凭证，所以它照样能调通，可直接用来调界面与接口。
   - **无头截图**（`pnpm screenshots`）是另一个 Electron 进程，但它连的永远是开发实例，而开发形态不校验凭证，所以它既不需要向服务要凭证、也不需要从数据目录读 `management.token`（`apps/app/source/screenshot-export-entry.ts`）。
+- **允许的方法**：业务管理接口以 `POST` 为主；唯一例外是只读的 `GET /api/telemetry/preview`。其余方法一律 `405`。
 - **跨域**：管理接口回显请求带来的任何 `Origin`（没有来源时回 `*`），并回显预检里 `Access-Control-Request-Headers` 问的那一份头。**这里没有任何名单**。
   - 原因很直接：CORS 只决定浏览器允不允许页面**读响应**，它从来不是防线——真正的门是凭证。而名单只会制造故障：开发期换了个端口、用局域网 IP 打开控制台、将来多加一个自定义头，每一样都要回来改服务端。
-  - 允许的方法是 `POST, OPTIONS`（`/api/*` 全部是 POST，`GET` 一律 `405`）；预检没问任何头时回 `*`。来源变化时响应头也跟着变，所以必须带 `Vary: Origin`。
+  - `Access-Control-Allow-Methods` 保持 `POST, OPTIONS`；管理业务方法门允许 `POST` 与
+    `GET /api/telemetry/preview`，其余返回 `405`。预检没问任何头时回 `*`。来源变化时
+    响应头也跟着变，所以必须带 `Vary: Origin`。
   - 预检在凭证检查**之前**短路成 `204`：预检是浏览器自己发的，它既不可能带自定义头，也不该被要求带。
-- **无凭证时的预期行为**：正式形态下所有 `/api/*` 一律 `401`，没有例外、没有「本机进程」这条旁路。宿主没把凭证交下来属于配置异常，这时同样 fail-closed（`access.ts` 对 `null` 直接回 `false`）——一个漏配的环境不能静默变成一个对本机任何进程可写的环境。开发形态不校验凭证（见上一节）。
+- **无凭证时的预期行为**：正式形态下所有 `/api/*` 一律 `401`，没有例外、没有「本机进程」这条旁路。宿主没把凭证交下来属于配置异常，这时同样 fail-closed（`management-auth.ts` 对 `null` 直接返回不匹配）——一个漏配的环境不能静默变成一个对本机任何进程可写的环境。开发形态不校验凭证（见上一节）。
 
 ### 单实例
 

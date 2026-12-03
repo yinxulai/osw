@@ -270,6 +270,6 @@ cloudSyncLastPulledTime: number      // 默认 0
 - 后端接口与注册表：`packages/core/source/management/cloud-sync/backends/contract.ts`、`backends/index.ts`；
 - GitHub Gist 后端与错误映射：`packages/core/source/management/cloud-sync/backends/github-gist.ts`；
 - 编排：`packages/core/source/management/cloud-sync/service.ts`；
-- 路由：`packages/core/source/management/routes/operations/cloud-sync.ts`；
+- 路由：`packages/core/source/server/routes/operations/cloud-sync.ts`；
 - 单元测试：`packages/core/source/management/cloud-sync.test.ts`；
 - 界面：`packages/console/source/pages/runtime-settings/components/cloud-sync-card.tsx`。

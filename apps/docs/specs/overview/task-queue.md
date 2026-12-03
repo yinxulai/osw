@@ -4,7 +4,7 @@
 
 本文定义**服务端进程级任务队列**的契约：一个「一批要真跑、有进度、能取消、结果要能边跑边看」的功能怎么排队、怎么取消、怎么把状态送到界面上。
 
-已实现：引擎 `packages/core/source/management/tasks/queue.ts`、进程级单例与 kind 注册 `packages/core/source/management/tasks/index.ts`、推送通道 `packages/core/source/management/infrastructure/task-stream.ts`、五条管理接口 `packages/core/source/management/routes/tasks.ts`、线上契约 `packages/contracts/source/tasks.ts`、客户端订阅 `packages/console/source/data/tasks.tsx`。
+已实现：引擎 `packages/core/source/management/tasks/queue.ts`、进程级单例与 kind 注册 `packages/core/source/management/tasks/index.ts`、推送通道 `packages/core/source/management/infrastructure/task-stream.ts`、五条管理接口 `packages/core/source/server/routes/tasks.ts`、线上契约 `packages/contracts/source/tasks.ts`、客户端订阅 `packages/console/source/data/tasks.tsx`。
 
 **渠道诊断是第一个 kind，不是它的定义。** 队列本身只懂生命周期，一个业务字段都不认识。诊断那部分的口径（请求怎么写、多轮怎么汇总、什么算通过）在 [diagnostics.md](../operations/diagnostics.md)。
 
@@ -146,7 +146,7 @@ queued ──pump──▶ running ──run 成功──▶ success
 
 ### 7.2 为什么面板必须挂在外壳上
 
-`ModelTestPanel` 挂在 `App.tsx`（与 `RouteModeDialog` 并列），`open` / `minimized` 进 `app-ui-store`。
+`ModelTestPanel` 挂在 `web/shell.tsx`（与 `RouteModeDialog` 并列），`open` / `minimized` 进 `app-ui-store`。
 
 归页面时，导航走了就等于卸载组件 = 客户端队列一卸载就把在飞的请求全掐掉——「边看日志边等结果」因此做不到。队列搬到服务端之后，界面卸载只是不看了：**卸载不发任何取消命令**，任务照跑，回来还在。
 
