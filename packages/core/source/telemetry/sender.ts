@@ -39,7 +39,7 @@ export function createTelemetrySender(): TelemetrySender {
     const payload = Buffer.from(JSON.stringify(batch), 'utf8')
 
     // 连接器按次创建、用完销毁：上报间隔是几十秒量级，为它养一个带 keep-alive 的长连接
-    // 反而多一份要在关闭流程里收回的资源。先例见 `management/routes/diagnostics/outbound-proxy-test.ts`。
+    // 反而多一份要在关闭流程里收回的资源。先例见 `server/routes/diagnostics/outbound-proxy-test.ts`。
     const connector = createOutboundConnector(() => DIRECT_SETTINGS)
     await connector.initialize()
     const client = createCoreNetworkClient(connector)
