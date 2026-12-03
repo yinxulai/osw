@@ -51,7 +51,7 @@ describe('writeManagementToken', () => {
     expect(fs.readdirSync(dataDir)).toEqual([MANAGEMENT_TOKEN_FILE_NAME])
   })
 
-  it('is readable by its owner only', async () => {
+  it.skipIf(process.platform === 'win32')('is readable by its owner only', async () => {
     // 这条是它对「同一台机器上的其他用户」有效的全部理由。目录里躺着的是一把能读写
     // 全部配置（含明文密钥导出）的钥匙。
     await writeManagementToken(dataDir, 'the-token')
@@ -77,7 +77,7 @@ describe('writeManagementToken', () => {
     expect(await readManagementToken(dataDir)).toBe('new-token')
   })
 
-  it('keeps the permissions when overwriting a file it did not create', async () => {
+  it.skipIf(process.platform === 'win32')('keeps the permissions when overwriting a file it did not create', async () => {
     // `mode` 只在创建时生效，所以这里显式确认一遍：一个本来就宽的旧文件不会被
     // 悄悄沿用权限。
     const filePath = managementTokenFilePath(dataDir)
@@ -111,7 +111,7 @@ describe('readManagementToken', () => {
     expect(await readManagementToken(dataDir)).toBeNull()
   })
 
-  it('rethrows a permission error instead of hiding it as "no credential"', async () => {
+  it.skipIf(process.platform === 'win32')('rethrows a permission error instead of hiding it as "no credential"', async () => {
     // 静默当成「没有」，环境问题就会被报成「服务没在跑」，用户会去怀疑一个好人。
     const filePath = managementTokenFilePath(dataDir)
     fs.writeFileSync(filePath, 'the-token')

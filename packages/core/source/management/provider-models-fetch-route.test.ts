@@ -11,7 +11,7 @@ import { configureInternetConnectivity, resetInternetConnectivity } from '@serve
 import { OutboundProxyConnectionError } from '@server/infrastructure/network/outbound-connector'
 import { createProvider, createProviderEndpoint } from '@server/database/provider-store'
 import { closeDatabases, initDatabases } from '../database'
-import { providerModelFetchRoutes } from './routes/diagnostics/provider-models-fetch'
+import { providerModelFetchRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 vi.mock('@server/infrastructure/network/core-network', () => ({
@@ -69,7 +69,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(404)
-    expect(payload(response).errorCode).toBe('NOT_FOUND')
+    expect(payload(response).status).toBe('NOT_FOUND')
   })
 
   it('供应商没有地址时返回 400（而不是拿占位地址去探测）', async () => {
@@ -82,7 +82,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(400)
-    expect(payload(response).errorCode).toBe('ENDPOINT_URL_MISSING')
+    expect(payload(response).status).toBe('ENDPOINT_URL_MISSING')
     expect(coreNetworkClient.requestHttpBuffered).not.toHaveBeenCalled()
   })
 
@@ -129,7 +129,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('UPSTREAM_AUTH_FAILED')
+    expect(payload(response).status).toBe('UPSTREAM_AUTH_FAILED')
     // 两个候选地址都试过（裸 base 与 /v1 变体）
     expect(coreNetworkClient.requestHttpBuffered).toHaveBeenCalledTimes(2)
   })
@@ -144,7 +144,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('UPSTREAM_MODELS_UNAVAILABLE')
+    expect(payload(response).status).toBe('UPSTREAM_MODELS_UNAVAILABLE')
   })
 
   it('上游返回 200 但不是模型列表时也算失败', async () => {
@@ -157,7 +157,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('UPSTREAM_MODELS_UNAVAILABLE')
+    expect(payload(response).status).toBe('UPSTREAM_MODELS_UNAVAILABLE')
   })
 
   it('本机明确断网时返回 INTERNET_UNAVAILABLE，而不是地址配置错误', async () => {
@@ -171,7 +171,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('INTERNET_UNAVAILABLE')
+    expect(payload(response).status).toBe('INTERNET_UNAVAILABLE')
   })
 
   it('出站代理连不上时返回 OUTBOUND_PROXY_UNREACHABLE', async () => {
@@ -187,7 +187,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('OUTBOUND_PROXY_UNREACHABLE')
+    expect(payload(response).status).toBe('OUTBOUND_PROXY_UNREACHABLE')
   })
 
   it('宿主在线且探测端点可达时，DNS 失败仍归为上游不可达', async () => {
@@ -204,7 +204,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('UPSTREAM_UNAVAILABLE')
+    expect(payload(response).status).toBe('UPSTREAM_UNAVAILABLE')
   })
 
   it('超出探测端点范围的本机断网会让超时也优先报 INTERNET_UNAVAILABLE', async () => {
@@ -218,7 +218,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('INTERNET_UNAVAILABLE')
+    expect(payload(response).status).toBe('INTERNET_UNAVAILABLE')
   })
 
   it('连接超时时返回 UPSTREAM_TIMEOUT', async () => {
@@ -231,7 +231,20 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(504)
-    expect(payload(response).errorCode).toBe('UPSTREAM_TIMEOUT')
+    expect(payload(response).status).toBe('UPSTREAM_TIMEOUT')
+  })
+
+  it('网络异常不会被吞成成功', async () => {
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('connect ECONNREFUSED'))
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'openai-completions',
+      baseUrl: 'https://api.example.com/v1/models',
+    })
+
+    expect(response.statusCode).toBe(502)
+    expect(payload(response).status).toBe('UPSTREAM_UNAVAILABLE')
   })
 
   it('客户端关了页面就停手：不再试下一个候选，也不往已断的响应里写', async () => {

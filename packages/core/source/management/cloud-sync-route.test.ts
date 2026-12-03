@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeDatabases, initDatabases } from '../database'
-import { cloudSyncRoutes } from './routes/operations/cloud-sync'
+import { cloudSyncRoutes } from '@server/server/test-routes'
 
 /**
  * 云同步路由。
@@ -55,7 +55,7 @@ describe('cloud sync routes', () => {
 
     const response = await cloudSyncRoutes.request('/api/cloud-sync/status', {})
 
-    expect(response.json()).toEqual({ success: true, data: { provider: 'github-gist', credentialConfigured: false } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { provider: 'github-gist', credentialConfigured: false } })
   })
 
   it('passes the configure body through untouched', async () => {
@@ -81,7 +81,7 @@ describe('cloud sync routes', () => {
     const pushed = await cloudSyncRoutes.request('/api/cloud-sync/push', {})
     const pulled = await cloudSyncRoutes.request('/api/cloud-sync/pull', {})
 
-    expect(pushed.json()).toEqual({ success: true, data: { target: 'gist-1', pushedTime: 1 } })
-    expect(pulled.json()).toEqual({ success: true, data: { target: 'gist-1', imported: true } })
+    expect(pushed.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { target: 'gist-1', pushedTime: 1 } })
+    expect(pulled.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { target: 'gist-1', imported: true } })
   })
 })

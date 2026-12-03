@@ -7,7 +7,7 @@ import { closeDatabases, initDatabases } from '../database'
 import { updateSettings } from '../database/settings-store'
 import { getManualModel, setManualModel } from '../proxy/routing/manual-routing'
 import { configureShutdownHandshake } from './core/shutdown-handshake'
-import { runtimeControlRoutes } from './routes/operations/runtime-control'
+import { runtimeControlRoutes } from '@server/server/test-routes'
 
 /**
  * 代理进程本身有 `server-lifecycle.test.ts` 直接用真端口验过；这里只验接口层——
@@ -106,14 +106,14 @@ describe('logical model manual routing', () => {
     const response = await runtimeControlRoutes.request('/api/logical-model/status', { logicalModelId: 'default' })
 
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ success: true, data: { logicalModelId: 'default', manualModelId: null } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { logicalModelId: 'default', manualModelId: null } })
   })
 
   it('locks a model onto a provider model and reports it back', async () => {
     const switched = await runtimeControlRoutes.request('/api/logical-model/switch', { logicalModelId: 'default', modelId: 'model_abc' })
 
     expect(switched.statusCode).toBe(200)
-    expect(switched.json()).toEqual({ success: true, data: { logicalModelId: 'default', modelId: 'model_abc' } })
+    expect(switched.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { logicalModelId: 'default', modelId: 'model_abc' } })
     // 写进去的值必须能被代理侧那套读法读到：两边共用一个键（模型名）。
     expect(getManualModel('default')).toBe('model_abc')
   })
@@ -123,7 +123,7 @@ describe('logical model manual routing', () => {
 
     const switched = await runtimeControlRoutes.request('/api/logical-model/switch', { logicalModelId: 'default', modelId: null })
 
-    expect(switched.json()).toEqual({ success: true, data: { logicalModelId: 'default', modelId: null } })
+    expect(switched.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { logicalModelId: 'default', modelId: null } })
     expect(getManualModel('default')).toBeNull()
   })
 
@@ -139,7 +139,7 @@ describe('health list route', () => {
     // 形状是**数组**（每条都是一行健康记录），不是按 id 索引的对象——
     // 「还没失败过」就是空数组，界面靠它判断「没有任何一个在冷却」。
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ success: true, data: { providers: [], providerModels: [] } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { providers: [], providerModels: [] } })
   })
 })
 
@@ -149,7 +149,7 @@ describe('proxy control routes', () => {
 
     const response = await runtimeControlRoutes.request('/api/proxy/status', {})
 
-    expect(response.json()).toEqual({ success: true, data: { running: true, host: '0.0.0.0', port: 9300 } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { running: true, host: '0.0.0.0', port: 9300 } })
     expect(mocks.starts + mocks.stops + mocks.restarts).toBe(0)
   })
 
@@ -161,7 +161,7 @@ describe('proxy control routes', () => {
 
     expect(mocks.starts).toBe(1)
     expect(mocks.statusReads).toBe(1)
-    expect(response.json()).toEqual({ success: true, data: { running: true, host: '127.0.0.1', port: 9300 } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { running: true, host: '127.0.0.1', port: 9300 } })
   })
 
   it('stops the proxy and answers with the status read after stopping', async () => {
@@ -171,7 +171,7 @@ describe('proxy control routes', () => {
 
     expect(mocks.stops).toBe(1)
     expect(mocks.statusReads).toBe(1)
-    expect(response.json()).toEqual({ success: true, data: { running: false, host: '127.0.0.1', port: 9300 } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { running: false, host: '127.0.0.1', port: 9300 } })
   })
 
   it('restarts on the address saved in settings, so a listen-address change takes effect immediately', async () => {
@@ -183,7 +183,7 @@ describe('proxy control routes', () => {
     expect(mocks.restarts).toBe(1)
     // 不能回落到默认端口：用户在设置里改了地址再点重启，改的就得是新地址。
     expect(mocks.restartOptions).toEqual({ host: '127.0.0.1', port: 9411 })
-    expect(response.json()).toEqual({ success: true, data: { running: true, host: '127.0.0.1', port: 9411 } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { running: true, host: '127.0.0.1', port: 9411 } })
   })
 })
 
@@ -192,7 +192,7 @@ describe('runtime shutdown route', () => {
     const response = await runtimeControlRoutes.request('/api/runtime/shutdown', {})
 
     expect(response.statusCode).toBe(404)
-    expect(response.json()).toMatchObject({ success: false, errorCode: 'RESOURCE_NOT_FOUND' })
+    expect(response.json()).toMatchObject({ status: 'RESOURCE_NOT_FOUND' })
   })
 
   it('accepts the request and only then lets the host start stopping', async () => {

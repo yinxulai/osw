@@ -11,7 +11,7 @@ import type {
 } from '@common/client-config'
 import { closeDatabases, initDatabases } from '../database'
 import { resetClientConfigEnvironment } from '../client-config/environment'
-import { clientConfigRoutes } from './routes/operations/client-config'
+import { clientConfigRoutes } from '@server/server/test-routes'
 
 /**
  * 客户端配置路由。
@@ -63,7 +63,7 @@ describe('client config routes', () => {
     const body = response.json<SuccessBody<ClientConfigFileState>>()
 
     expect(response.statusCode).toBe(200)
-    expect(body).toMatchObject({ success: true, data: { clientKey: 'claude-code', filePath: CLAUDE_FILE, exists: false, autoFill: 'ready' } })
+    expect(body).toMatchObject({ status: 'SUCCESS', data: { clientKey: 'claude-code', filePath: CLAUDE_FILE, exists: false, autoFill: 'ready' } })
   })
 
   it('saves content and reads it back', async () => {
@@ -130,7 +130,7 @@ describe('client config routes', () => {
 
     const missing = await clientConfigRoutes.request('/api/client-config/version/get', { id: 'ccv_nope' })
     // 历史被清空是正常状态：界面要显示「这个版本已经不在了」，不是报错。
-    expect(missing.json<SuccessBody<null>>()).toMatchObject({ success: true, data: null })
+    expect(missing.json<SuccessBody<null>>()).toMatchObject({ status: 'SUCCESS', data: null })
   })
 
   it('restores a version', async () => {

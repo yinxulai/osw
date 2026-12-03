@@ -1,7 +1,7 @@
 /**
  * 入口匹配支持的方法。
  *
- * 取值与 `@server/http-router` 的 `HttpMethod` 完全一致，但契约层是依赖图的最内层，
+ * 取值与 `@server/proxy/routing/path-router` 的 `HttpMethod` 完全一致，但契约层是依赖图的最内层，
  * 不能反向 import server（否则「契约只描述形状」这句话就不成立）。
  * 两边的一致性由 `route-matcher.test.ts` 的双向可赋值断言守住，不靠注释约定。
  */

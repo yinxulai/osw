@@ -8,7 +8,7 @@ import type { TelemetryEventInput } from '@common/telemetry'
 import { closeDatabases, initDatabases } from '../database'
 import { createProvider } from '@server/database/provider-store'
 import { createLogicalModel, getDefaultLogicalModelRecordId } from '@server/database/logical-model-store'
-import { providerModelRoutes } from './routes/catalog/provider-models'
+import { providerModelRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 /**

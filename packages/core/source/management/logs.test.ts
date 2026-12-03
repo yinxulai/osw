@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { logRoutes } from './routes/observability/logs'
+import { logRoutes } from '@server/server/test-routes'
 import { clearLogs, installLogCapture, listLogs, writeRuntimeLog } from './infrastructure/log-buffer'
 import { mockResponse } from './test-support'
 
@@ -36,7 +36,7 @@ describe('log routes', () => {
 
     const clearRes = mockResponse()
     await logRoutes.invoke('/api/logs/clear', clearRes)
-    expect(responseData(clearRes)).toEqual({ success: true, data: { cleared: true } })
+    expect(responseData(clearRes)).toEqual({ status: 'SUCCESS', message: 'ok', data: { cleared: true } })
     expect(listLogs()).toEqual([])
   })
 

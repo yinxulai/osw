@@ -8,8 +8,8 @@ import { UNSAVED_ROUTER_GRAPH_VERSION } from '@common/router/types'
 import type { RuntimeLogicalModel, WorkflowGraph } from '@common/router/types'
 import type { TelemetryEventInput } from '@common/telemetry'
 import { closeDatabases, initDatabases } from '../database'
-import { routerGraphRoutes } from './routes/router/graph'
-import { routerRunRoutes } from './routes/router/run'
+import { routerGraphRoutes } from '@server/server/test-routes'
+import { routerRunRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 /**

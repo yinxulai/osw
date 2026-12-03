@@ -1,5 +1,11 @@
 # 控制台架构：业务逻辑与 React 的分工
 
+> **迁移进行中**：控制台正从 TanStack Router + 自研 `mountShell` 迁移到
+> `@taicode/common-web` 的 `defineWeb` / `defineClient` / `defineService` /
+> `defineStore` / `defineRoute` / `defineWebShell` / `mountWebApp`。
+> 页面路径、语言与主题查询串、实时流与任务行为保持不变。迁移盘点与页面映射见
+> [define-server-web-refactor.md](./define-server-web-refactor.md)。
+
 控制台（`packages/console/source`）只有一条硬约束，其余都从它推出来：
 
 > **业务逻辑不认识 React；React 只是渲染层。**
@@ -14,7 +20,7 @@
 
 | 层 | 位置 | 认识什么 | 不认识什么 |
 | --- | --- | --- | --- |
-| 组装层 | `App.tsx`、`main.tsx`、`routing/`、`pages/*/page.tsx` | 路由、查询客户端、页面拼装、把层与层接起来 | —— |
+| 组装层 | `web/app.ts`、`web/routes.tsx`、`web/shell.tsx`、`main.tsx`、`pages/*/page.tsx` | 路由、查询客户端、页面拼装、把层与层接起来 | —— |
 | 视图层 | `components/`、`pages/*/components/` | React、UI kit、`useTranslation` | `@/api/*`（除类型）、`@tanstack/react-query`（除 `useQueryClient`） |
 | 绑定层 | `data/`、`hooks/`、`store/` | React 的取数与状态原语、`@/api/*` | 布局、组件、样式 |
 | 领域层 | `lib/`、`catalog/`、`platform/`、`pages/*/lib/` | 纯 TS、业务规则、必要时调 `@/api/*` | **React**、`zustand`、`@tanstack/react-query`、`@/components`、`@/hooks`、`@/shell`、`@/routing` |
