@@ -16,6 +16,8 @@
   },
   "dependencies": {
     "@one-switch/contracts": "workspace:*",
+    "@taicode/common-base": "file:../../vendor/taicode-common-base-4.0.0-beta.20.tgz",
+    "@taicode/common-web": "file:../../vendor/taicode-common-web-4.0.0-beta.45.tgz",
     "html-to-image": "^1.11.13",
     "motion": "^14.2.0",
     "qrcode": "^1.5.4"

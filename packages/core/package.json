@@ -14,6 +14,10 @@
   },
   "dependencies": {
     "@one-switch/contracts": "workspace:*",
+    "@taicode/common-base": "file:../../vendor/taicode-common-base-4.0.0-beta.20.tgz",
+    "@taicode/common-server": "file:../../vendor/taicode-common-server-4.0.0-beta.22.tgz",
+    "fastify": "^5.11.0",
+    "zod": "^4.3.6",
     "yaml": "2.9.1"
   }
 }

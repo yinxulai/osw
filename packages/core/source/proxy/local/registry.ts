@@ -1,4 +1,4 @@
-import { HttpRouter } from '@server/http-router'
+import { PathRouter } from '@server/proxy/routing/path-router'
 import type { LocalEndpoint } from './local-endpoint'
 import { modelsEndpoint } from './models-endpoint'
 
@@ -10,7 +10,7 @@ export const localEndpoints: readonly LocalEndpoint[] = [
   modelsEndpoint,
 ]
 
-const localEndpointRouter = new HttpRouter<LocalEndpoint>()
+const localEndpointRouter = new PathRouter<LocalEndpoint>()
 for (const endpoint of localEndpoints) {
   localEndpointRouter.mount({ [endpoint.path]: endpoint }, endpoint.method)
 }

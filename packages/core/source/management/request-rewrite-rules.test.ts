@@ -9,7 +9,7 @@ import { createProvider } from '@server/database/provider-store'
 import { createProviderModelRoute } from '@server/database/model-store'
 import { createRequestRewriteRule, getRequestRewriteRule, listRequestRewriteRules } from '@server/database/request-rewrite-rule-store'
 import { RequestRewriteError } from '@server/proxy/request-rewrite/request-rewrite-engine'
-import { requestRewriteRuleRoutes } from './routes/relations/request-rewrite-rules'
+import { requestRewriteRuleRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 /**
@@ -259,7 +259,7 @@ describe('request rewrite rule routes', () => {
         actions: [{ type: 'body-set', stage: 'response', path: '$.text', value: 'x' }],
         testCases: [],
       })
-      expect(responseData(res)).toMatchObject({ success: false, errorCode: 'RESPONSE_REWRITE_DISABLED' })
+      expect(responseData(res)).toMatchObject({ status: 'RESPONSE_REWRITE_DISABLED', data: null })
       // 被拒绝的写入一个字节都不该落库。
       expect(await listRequestRewriteRules()).toHaveLength(0)
     })
@@ -276,7 +276,7 @@ describe('request rewrite rule routes', () => {
         id: rule.id,
         actions: [{ type: 'body-set', stage: 'response', path: '$.text', value: 'x' }],
       })
-      expect(responseData(res)).toMatchObject({ success: false, errorCode: 'RESPONSE_REWRITE_DISABLED' })
+      expect(responseData(res)).toMatchObject({ status: 'RESPONSE_REWRITE_DISABLED', data: null })
       // 原规则的动作没有被改写——拒绝必须发生在落库之前。
       const stored = await getRequestRewriteRule(rule.id)
       expect(stored?.actions).toEqual([{ type: 'header-set', stage: 'request', name: 'x-a', value: 'a' }])
@@ -293,7 +293,7 @@ describe('request rewrite rule routes', () => {
         },
         testCase: { stage: 'response', body: '{"text":"original"}', headers: '{}', clientProtocol: 'openai-completions', upstreamProtocol: 'openai-completions', transport: 'http' },
       })
-      expect(responseData(res)).toMatchObject({ success: false, errorCode: 'RESPONSE_REWRITE_DISABLED' })
+      expect(responseData(res)).toMatchObject({ status: 'RESPONSE_REWRITE_DISABLED', data: null })
     })
 
     it('rejects a response-stage test case even when the rule itself only touches the request', async () => {
@@ -309,7 +309,7 @@ describe('request rewrite rule routes', () => {
         },
         testCase: { stage: 'response', body: '{"text":"original"}', headers: '{}', clientProtocol: 'openai-completions', upstreamProtocol: 'openai-completions', transport: 'http' },
       })
-      expect(responseData(res)).toMatchObject({ success: false, errorCode: 'RESPONSE_REWRITE_DISABLED' })
+      expect(responseData(res)).toMatchObject({ status: 'RESPONSE_REWRITE_DISABLED', data: null })
     })
   })
 
@@ -318,7 +318,7 @@ describe('request rewrite rule routes', () => {
 
     await requestRewriteRuleRoutes.invoke('/api/request-rewrite-rule/get', res, { id: 'rule_nope' })
 
-    expect(responseData(res)).toMatchObject({ success: false, errorCode: 'NOT_FOUND' })
+    expect(responseData(res)).toMatchObject({ status: 'NOT_FOUND', data: null })
     expect(res.statusCode).toBe(404)
   })
 
@@ -339,7 +339,7 @@ describe('request rewrite rule routes', () => {
       testCase: { stage: 'request', body: '{"a":1}', headers: '{}', clientProtocol: 'openai-completions', upstreamProtocol: 'openai-completions', transport: 'websocket' },
     })
 
-    expect(responseData(res)).toMatchObject({ success: false, errorCode: 'TRANSPORT_NOT_IMPLEMENTED' })
+    expect(responseData(res)).toMatchObject({ status: 'TRANSPORT_NOT_IMPLEMENTED', data: null })
     expect(res.statusCode).toBe(400)
   })
 
@@ -370,6 +370,6 @@ describe('request rewrite rule routes', () => {
       },
     })
     expect(res.statusCode).toBe(400)
-    expect(responseData(res)).toEqual({ success: false, errorCode: 'VALIDATION_ERROR', errorMessage })
+    expect(responseData(res)).toEqual({ status: 'VALIDATION_ERROR', message: errorMessage, data: null })
   })
 })

@@ -5,7 +5,7 @@ import type { ServerResponse } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LIVE_METRICS_STREAM_PROTOCOL_VERSION, type LiveMetricsStreamMessage } from '@common/live-metrics-stream'
 import { closeDatabases, initDatabases } from '../database'
-import { requestLogRoutes } from './routes/observability/request-logs'
+import { requestLogRoutes } from '@server/server/test-routes'
 
 /**
  * 实时指标推送通道（`POST /api/live-metrics/stream`）与历史日志清理（`POST /api/request-log/prune`）。
@@ -121,7 +121,7 @@ describe('request log prune route', () => {
     const response = await requestLogRoutes.request('/api/request-log/prune', {})
 
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ success: true, data: { deletedLogs: 0, deletedContents: 0 } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { deletedLogs: 0, deletedContents: 0 } })
   })
 
   it('treats a missing retention window as "keep everything" instead of deleting everything', async () => {
@@ -131,7 +131,7 @@ describe('request log prune route', () => {
     })
 
     // 0 天 = 永久保留，不是「删掉所有东西」。这一条是清理功能最危险的误读方向。
-    expect(response.json()).toEqual({ success: true, data: { deletedLogs: 0, deletedContents: 0 } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { deletedLogs: 0, deletedContents: 0 } })
   })
 
   it('rejects a negative retention window', async () => {

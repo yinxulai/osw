@@ -1,5 +1,5 @@
 import type { Protocol } from '@common/schemas'
-import { HTTP_METHODS, HttpRouter, normalizePathname, type HttpMethod } from '@server/http-router'
+import { HTTP_METHODS, PathRouter, normalizePathname, type HttpMethod } from '@server/proxy/routing/path-router'
 import type { ProtocolEnvelope } from '@server/proxy/contracts'
 import type { ProtocolAdapter, ProtocolAdapterRegistry } from './shared/types'
 import type { ProtocolDescriptor } from './descriptor'
@@ -39,7 +39,7 @@ const adapters = new Map<string, ProtocolAdapter>()
 const descriptorsById = new Map<Protocol, ProtocolDescriptor>()
 const endpointsByKey = new Map<string, ProtocolEndpointSpec>()
 const routes: DeclaredProtocolRoute[] = []
-const declaredEndpointRouter = new HttpRouter<DeclaredEndpoint>()
+const declaredEndpointRouter = new PathRouter<DeclaredEndpoint>()
 
 for (const descriptor of protocolDescriptors) {
   descriptorsById.set(descriptor.id, descriptor)
@@ -51,7 +51,7 @@ for (const descriptor of protocolDescriptors) {
     if (endpointsByKey.has(key)) throw new Error(`Duplicate protocol endpoint declaration: ${key}`)
     endpointsByKey.set(key, endpoint)
     // 一个接口可以有多条匹配规则（`*` 方法、多个路径别名），先展开成具体的 (方法, 路径)。
-    // 路由键里没有传输形态：`HttpRouter` 一个键只能挂一个 handler，而形态的差异在响应体
+    // 路由键里没有传输形态：`PathRouter` 一个键只能挂一个 handler，而形态的差异在响应体
     // 怎么分帧，不影响「这个请求该交给哪个协议接口」。
     const entries: { method: string, path: string }[] = []
     for (const matcher of endpoint.match) {

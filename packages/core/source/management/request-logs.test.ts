@@ -9,7 +9,7 @@ import { createProviderModelRoute, deleteProviderModelRoute } from '@server/data
 import { createAttemptContent, createRequestAttempt, createRequestContent, createRequestLog } from '@server/database/request-log-store'
 import { createRequestRewriteRule, deleteRequestRewriteRule } from '@server/database/request-rewrite-rule-store'
 import { liveRequestStore } from '@server/proxy/observability/live-request-store'
-import { requestLogRoutes } from './routes/observability/request-logs'
+import { requestLogRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 function responseData(res: ServerResponse): unknown {
@@ -94,7 +94,7 @@ describe('request log management', () => {
 
     expect(res.statusCode).toBe(200)
     expect(responseData(res)).toEqual(expect.objectContaining({
-      success: true,
+      status: 'SUCCESS',
       data: expect.objectContaining({
         total: 1,
         logs: [expect.objectContaining({ id: matched.id })],
@@ -186,7 +186,8 @@ describe('request log management', () => {
 
     expect(res.statusCode).toBe(200)
     expect(responseData(res)).toEqual({
-      success: true,
+      status: 'SUCCESS',
+      message: 'ok',
       data: expect.objectContaining({
         id: log.id,
         attempts: [
@@ -260,7 +261,8 @@ describe('request log management', () => {
 
     expect(res.statusCode).toBe(200)
     expect(responseData(res)).toEqual({
-      success: true,
+      status: 'SUCCESS',
+      message: 'ok',
       data: {
         contents: [expect.objectContaining({ requestBody: '{"model":"detail-model"}', responseBody: '{"ok":true}' })],
         attemptContents: [expect.objectContaining({ attemptId: attempt.id, requestBody: '{"model":"detail-model"}', responseBody: '{"ok":true}' })],
@@ -274,7 +276,7 @@ describe('request log management', () => {
     await requestLogRoutes.invoke('/api/request-log/bodies', res, { id: 'req_missing' })
 
     expect(res.statusCode).toBe(200)
-    expect(responseData(res)).toEqual({ success: true, data: { contents: [], attemptContents: [] } })
+    expect(responseData(res)).toEqual({ status: 'SUCCESS', message: 'ok', data: { contents: [], attemptContents: [] } })
   })
 
   it('returns not found for a missing request log', async () => {
@@ -284,10 +286,9 @@ describe('request log management', () => {
 
     expect(res.statusCode).toBe(404)
     expect(responseData(res)).toEqual({
-      success: false,
-      errorCode: 'RESOURCE_NOT_FOUND',
-      errorMessage: 'Request log not found: req_missing',
-      errorParams: { requestId: 'req_missing' },
+      status: 'RESOURCE_NOT_FOUND',
+      message: 'Request log not found: req_missing',
+      data: null,
     })
   })
 
@@ -306,7 +307,8 @@ describe('request log management', () => {
 
     expect(res.statusCode).toBe(200)
     expect(responseData(res)).toEqual({
-      success: true,
+      status: 'SUCCESS',
+      message: 'ok',
       data: expect.objectContaining({ id: 'diagnostic_detail' }),
     })
   })
@@ -353,7 +355,7 @@ describe('request log management', () => {
     await requestLogRoutes.invoke('/api/request-log/list', listRes, {})
     expect(listRes.statusCode).toBe(200)
     expect(responseData(listRes)).toEqual(expect.objectContaining({
-      success: true,
+      status: 'SUCCESS',
       data: expect.objectContaining({ total: 1, logs: [expect.objectContaining({ id: log.id })] }),
     }))
 
@@ -361,7 +363,7 @@ describe('request log management', () => {
     const filteredRes = mockResponse()
     await requestLogRoutes.invoke('/api/request-log/list', filteredRes, { providerModelId: model.id })
     expect(responseData(filteredRes)).toEqual(expect.objectContaining({
-      success: true,
+      status: 'SUCCESS',
       data: expect.objectContaining({ total: 1, logs: [expect.objectContaining({ id: log.id })] }),
     }))
 
@@ -369,7 +371,8 @@ describe('request log management', () => {
     await requestLogRoutes.invoke('/api/request-log/detail', detailRes, { id: log.id })
     expect(detailRes.statusCode).toBe(200)
     expect(responseData(detailRes)).toEqual({
-      success: true,
+      status: 'SUCCESS',
+      message: 'ok',
       data: expect.objectContaining({
         id: log.id,
         attempts: [expect.objectContaining({ providerId: provider.id, providerName: provider.name, providerModelId: model.id, providerModelName: model.modelName })],

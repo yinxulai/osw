@@ -76,7 +76,7 @@ describe('server lifecycle', () => {
     const proxyUrl = `http://127.0.0.1:${proxyPort}/v1/models`
 
     expect(await post(`${managementUrl}/status`)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { running: true, port: proxyPort },
     })
     const modelsResponse = await fetch(proxyUrl)
@@ -87,24 +87,24 @@ describe('server lifecycle', () => {
     })
 
     expect(await post(`${managementUrl}/stop`)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { running: false, port: proxyPort },
     })
     expect(await post(`${managementUrl}/status`)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { running: false, port: proxyPort },
     })
     await expect(fetch(proxyUrl)).rejects.toThrow()
 
     // The normal UI flow is stop -> start (not only the restart endpoint).
     expect(await post(`${managementUrl}/start`)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { running: true, port: proxyPort },
     })
     expect((await fetch(proxyUrl)).status).toBe(200)
 
     expect(await post(`${managementUrl}/restart`)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { running: true, port: proxyPort },
     })
     expect((await fetch(proxyUrl)).status).toBe(200)
@@ -112,7 +112,7 @@ describe('server lifecycle', () => {
     const newProxyPort = await getAvailablePort()
     await post(`http://127.0.0.1:${managementPort}/api/settings/update`, { listenPort: newProxyPort })
     expect(await post(`${managementUrl}/restart`)).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { running: true, port: newProxyPort },
     })
     expect((await fetch(`http://127.0.0.1:${newProxyPort}/v1/models`)).status).toBe(200)
@@ -135,7 +135,7 @@ describe('server lifecycle', () => {
     const endpoint = `http://127.0.0.1:${managementPort}/api/proxy/status`
     // 带对的凭证：通；带错的：401。这两条合起来才能证明凭证真的在起作用，
     // 只测其中一条的话，一个「什么都不校验」的实现也能过。
-    expect(await post(endpoint)).toMatchObject({ success: true })
+    expect(await post(endpoint)).toMatchObject({ status: 'SUCCESS' })
     const rejected = await fetch(endpoint, {
       method: 'POST',
       // 不带浏览器痕迹也一样是 401：凭证没有例外，`Origin` 与 `Sec-Fetch-*` 不再是判据。
@@ -160,42 +160,42 @@ describe('server lifecycle', () => {
     const logicalModelUrl = `http://127.0.0.1:${managementPort}/api/logical-model`
 
     expect(await post(`${logicalModelUrl}/switch`, { logicalModelId: 'default', modelId: 'model_auto' })).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { logicalModelId: 'default', modelId: 'model_auto' },
     })
     expect(await post(`${logicalModelUrl}/switch`, { logicalModelId: 'secondary', modelId: 'model_secondary' })).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { logicalModelId: 'secondary', modelId: 'model_secondary' },
     })
     expect(await post(`${logicalModelUrl}/status`, { logicalModelId: 'default' })).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { logicalModelId: 'default', manualModelId: 'model_auto' },
     })
     expect(await post(`${logicalModelUrl}/status`, { logicalModelId: 'secondary' })).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { logicalModelId: 'secondary', manualModelId: 'model_secondary' },
     })
 
     await post(`http://127.0.0.1:${managementPort}/api/proxy/restart`)
     expect(await post(`${logicalModelUrl}/status`, { logicalModelId: 'secondary' })).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { logicalModelId: 'secondary', manualModelId: 'model_secondary' },
     })
 
     await post(`${logicalModelUrl}/switch`, { logicalModelId: 'default', modelId: null })
     expect(await post(`${logicalModelUrl}/status`, { logicalModelId: 'secondary' })).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { logicalModelId: 'secondary', manualModelId: 'model_secondary' },
     })
 
     await stopServer()
     await startTestServer(runtimeOptions)
     expect(await post(`${logicalModelUrl}/status`, { logicalModelId: 'default' })).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { logicalModelId: 'default', manualModelId: null },
     })
     expect(await post(`${logicalModelUrl}/status`, { logicalModelId: 'secondary' })).toMatchObject({
-      success: true,
+      status: 'SUCCESS',
       data: { logicalModelId: 'secondary', manualModelId: null },
     })
   })

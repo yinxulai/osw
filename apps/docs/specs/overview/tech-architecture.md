@@ -1,6 +1,6 @@
 # 技术架构与框架选型
 
-> **状态说明：本文描述 v0.3 当前实现与明确的后续边界。** 数据库、关系模型、核心路由、请求观测、管理 API、协议适配器和渲染层分域已经落地；请求链路字段严格区分 `client*`、`upstream*` 与配置实体的 `provider*`。OpenAPI 文档与代码生成尚未接入，不作为当前实现依赖；发布包端到端验证以 [`../roadmap.md`](../roadmap.md) 的剩余发布验收项为准。
+> **状态说明：本文描述 v0.3 当前实现与明确的后续边界。** 数据库、关系模型、核心路由、请求观测、管理 API、协议适配器和渲染层分域已经落地；请求链路字段严格区分 `client*`、`upstream*` 与配置实体的 `provider*`。管理服务与控制台已迁移到 `@taicode/common-server` / `@taicode/common-web` 的 `defineServer` / `defineWeb` 组合根，OpenAPI 由同一份路由声明生成。重构细节见 [define-server-web-refactor.md](./define-server-web-refactor.md)；发布包端到端验证以 [`../roadmap.md`](../roadmap.md) 的剩余发布验收项为准。
 
 ## 整体技术栈
 
@@ -8,28 +8,38 @@
 |------|----------|------|
 | 桌面壳 | Electron | 跨平台桌面应用 |
 | 构建工具 | Vite + Turborepo | 三份 Vite 配置分目标构建；turbo 统一任务编排与依赖顺序 |
-| 主进程 | TypeScript + 原生 Node `http` | 独立的代理服务与管理服务，不引入 HTTP 框架 |
+| 主进程 | TypeScript + 原生 Node `http`（代理）+ Fastify（管理，经 `@taicode/common-server`） | 代理与管理是独立监听器；管理服务用 common 的 `defineServer` 装配 |
 | 代理透传 | 原生 `http.request` + 手动 pipe | 流式可控、依赖最少 |
 | Schema 定义 | Zod | 运行时类型校验、配置声明、API 请求/响应验证 |
-| API 规范 | Zod Schema + 源码路由注册表 | 当前管理契约由 `packages/contracts/source/schemas.ts` 与 `packages/core/source/management/router.ts` 实现；OpenAPI 尚未接入 |
+| API 规范 | Zod Schema + `defineRouter` | 管理契约由 `packages/core/source/server/routes/*` 的 `defineRouter` 声明，`generateOpenApi` 直接投影成 OpenAPI |
 | 代码生成 | 未使用 | 控制台 API client 为 `packages/console/source/api/client.ts` 中的手写轻量 fetch 封装 |
 | 本地存储 | SQLite（`node:sqlite` + Drizzle ORM）+ 系统密钥环 | 配置和日志存 SQLite，密钥存 keychain |
 | 数据库迁移 | 单一首发基线 + 发布后版本迁移 | 首发结构干净，发布后升级可追踪 |
-| 渲染进程 | React 18 + TypeScript | 控制台 UI |
+| 渲染进程 | React 19 + TypeScript | 控制台 UI，`defineWeb` 装配 |
 | UI 组件 | shadcn/ui + Tailwind CSS | 现代、可定制、体积小 |
 | 状态管理 | 轻量外部 Store + React hooks | 共享应用状态、缓存和轮询 |
 
 ## 关键技术决策
 
-### 为什么不用 HTTP 框架
+### 为什么管理服务用 common 的 defineServer
 
-代理服务和管理服务各自使用一个原生 `http.createServer` 实例，不引入 Hono/Fastify/Express：
+代理透传仍然使用原生 `http.request` + 手动 pipe：它需要完全掌控流式请求/响应，
+框架只会增加抽象成本。代理服务是纯 Node 模块，Electron 只是宿主，未来可抽
+CLI / 无头模式（规划见 [packaging.md](../platform/packaging.md)）。
 
-- 管理 API 端点不多（配置 CRUD、日志、健康状态、路由工作台、重写规则），原生路由足够
-- 代理透传层需要完全掌控请求/响应流，框架反而增加抽象成本
-- 两个监听器共享应用级数据库和密钥存储，但生命周期独立；停止或重启代理不会中断管理 API
-- 减少依赖，降低打包体积和安全面
-- 代理服务是纯 Node 模块，Electron 只是宿主，未来可抽 CLI / 无头模式（规划见 [packaging.md](../platform/packaging.md)）
+管理服务不再自研分发，而是用 `@taicode/common-server`：
+
+- **一份定义三处消费**：`startServer` / `createTestServer` / `generateOpenApi`
+  读同一个 `defineServer` 产物，测试、运行、文档不可能分叉。
+- **单元有明确依赖方向**：store / config / client / service / plugin / route
+  的可用视图由 `uses` 推导，拿不到的东西在类型上不存在。
+- **鉴权与错误只有一套**：管理口令网关、CORS、预检、开发路径门、响应信封
+  与错误映射由框架和插件统一执行，路由本身只描述业务。
+- **OpenAPI 免费获得**：路由声明里的 method / path / operationId / schema
+  直接投影成文档，不维护第二份契约。
+
+两个监听器仍共享应用级数据库和密钥存储，但生命周期独立；停止或重启代理不会
+中断管理 API。
 ### 为什么用 Zod 做 Schema
 
 - **单一真相源**：配置模型、API 请求/响应、数据库行都用 Zod schema 定义，TypeScript 类型从中推导
@@ -37,19 +47,24 @@
 - **边界明确**：当前使用 Zod 做运行时校验和共享契约；未来若接入 OpenAPI，必须以现有 Schema/路由为基础，不能反向虚构已生成的类型或接口文件
 - **零依赖膨胀**：Zod 体积小，不引入额外运行时
 
-### 为什么用统一 POST 风格 API
+### 为什么管理 API 仍以 POST 动作路径为主
 
-管理 API 全部使用 POST 方法，路径格式为 `/api/资源/动作`，不依赖 HTTP 方法和状态码语义。以下是当前契约，不提供兼容别名；实际注册路由以 `packages/core/source/management/router.ts` 为准：
+历史与使用习惯决定了绝大多数管理 API 仍是 `POST /api/资源/动作`（109 条中
+108 条是 POST，唯一 GET 是 `/api/telemetry/preview`）。迁移到 `defineRouter`
+后**路径不变**，但路由声明必须显式写出 `method`、`path`、`operationId`、
+`access` 与 `response`，可读性和可文档性都比旧的隐式注册表强。
 
-- **简单一致**：前端调用统一用 POST，不需要区分 GET/POST/PUT/DELETE，不需要处理不同状态码
-- **结构化错误**：错误通过 body 中的 `success`、`errorCode`、`errorMessage` 表达，类型安全，前端可统一处理
-- **便于调试**：所有请求都有 body，日志和抓包一目了然
-- **避免歧义**：HTTP 状态码只表示网络层是否成功，业务结果完全由 body 决定
-- **控制动作明确**：启动、停止、重启代理等管理操作可直接表达为 `/api/proxy/动作`
+- **结构化错误**：统一信封 `{ status, message, data }`，`status` 是稳定错误码，
+  前端按它本地化。
+- **HTTP 状态码有语义**：`UserError → 400`、`SystemError → 500`、zod → `400`、
+  未知 → `500`；不再用 401/404/409 区分业务结果。
+- **控制动作明确**：启动、停止、重启代理等管理操作直接表达为
+  `/api/proxy/动作`。
 
-### OpenAPI 的当前边界
+### OpenAPI
 
-OpenAPI 目前未接入，项目没有 OpenAPI 文档、生成类型或 `openapi-typescript` 依赖。当前契约由 Zod Schema、管理路由注册表和 Render 的手写 API client 共同构成。未来如确有 CLI 或第三方集成需求，再单独引入 OpenAPI，并补充生成与一致性验证。
+OpenAPI 由 `generateOpenApi(server)` 从路由声明直接投影，不需要单独的
+`openapi-typescript` 生成链。`GET /system/openapi` 由 common 内置路由提供。
 ### 为什么用 SQLite 替代 JSON/JSONL
 
 - **查询能力**：日志筛选、分页、统计用 SQL 比遍历 JSONL 高效得多
@@ -170,30 +185,31 @@ osw/
 
 设计原则：
 
-- 统一 `POST`，不依赖 HTTP 方法语义；路径格式为 `/api/资源/动作`
-- HTTP 状态码始终 200，业务结果由 body 表达
+- 路径与动作保持不变；绝大多数是 `POST /api/资源/动作`
+- 统一信封 `{ status, message, data }`；`status === "SUCCESS"` 表示成功
+- 错误码放在 `status`，HTTP 状态码按 `UserError → 400`、`SystemError → 500` 映射
 
 ```ts
 // 成功
-{ success: true, data: { ... } }
+{ status: "SUCCESS", message: "ok", data: { ... } }
 
 // 失败
-{ success: false, errorCode: "PROVIDER_NOT_FOUND", errorMessage: "供应商不存在" }
+{ status: "RESOURCE_NOT_FOUND", message: "Provider not found", data: null }
 ```
 
-接口清单不在文档里维护，按域查阅 `packages/core/source/management/router.ts` 与 `management/routes/`：
+接口清单不在文档里维护，按域查阅 `packages/core/source/server/routes/`（每条路由就是一个 `defineRouter`）：
 
 | 域 | 源码位置 |
 | --- | --- |
-| Provider / ProviderModel / 端点 / 调度关系 | `management/routes/catalog/` |
-| ProviderModel 绑定关系、请求重写规则 | `management/routes/relations/` |
-| 设置、代理生命周期、开发种子 | `management/routes/operations/` |
-| 运行日志、请求日志、统计分析 | `management/routes/observability/` |
-| 路由工作台（策略图与试跑） | `management/routes/router/` |
-| 模型测试、协议发现、出站代理测试 | `management/routes/diagnostics/` |
+| Provider / ProviderModel / 端点 / 调度关系 | `server/routes/catalog/` |
+| ProviderModel 绑定关系、请求重写规则 | `server/routes/relations/` |
+| 设置、代理生命周期、开发种子 | `server/routes/operations/` |
+| 运行日志、请求日志、统计分析 | `server/routes/observability/` |
+| 路由工作台（策略图与试跑） | `server/routes/router/` |
+| 模型测试、协议发现、出站代理测试 | `server/routes/diagnostics/` |
 | 供应商包导入导出 | `management/provider-transfer/` |
 
-所有路由由同一个注册表合并，不提供兼容别名。
+所有路由作为 `defineServer({ routes })` 的数组元素声明，不提供兼容别名。
 
 ### 数据存储
 
@@ -226,7 +242,7 @@ SQLite（`node:sqlite` + Drizzle ORM）承载配置与日志，表结构与字�
 
 ### 渲染进程
 
-React 18 + TypeScript + shadcn/ui + Tailwind。**业务逻辑不认识 React，React 只是渲染层**：`api/` 是传输层，`data/` 是取数与写入的绑定层，`lib/`、`catalog/`、`platform/`、`pages/*/lib/` 是纯领域层，`components/` 只负责画。分层的完整说明、依赖方向与护栏见 [console-architecture.md](./console-architecture.md)。
+React 19 + TypeScript + shadcn/ui + Tailwind。**业务逻辑不认识 React，React 只是渲染层**：`api/` 是传输层，`data/` 是取数与写入的绑定层，`lib/`、`catalog/`、`platform/`、`pages/*/lib/` 是纯领域层，`components/` 只负责画。应用由 `defineWeb` 装配（`web/app.ts`），路由用 `defineRoute` 声明，入口用 `mountWebApp`。分层的完整说明、依赖方向与护栏见 [console-architecture.md](./console-architecture.md)。
 
 侧边栏分组与页面清单以 `packages/console/source/components/app-sidebar.tsx` 为准，各页面职责见 [desktop.md](../platform/desktop.md) 的控制台页面表。
 

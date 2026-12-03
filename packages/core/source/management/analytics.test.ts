@@ -8,7 +8,7 @@ import { closeDatabases, initDatabases } from '../database'
 import { createRequestLog, createRequestAttempt, recordAttemptUsage } from '@server/database/request-log-store'
 import { createProvider, deleteProvider } from '@server/database/provider-store'
 import { createProviderModelRoute, deleteProviderModelRoute } from '@server/database/model-store'
-import { analyticsRoutes } from './routes/observability/analytics'
+import { analyticsRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 function responseData(response: ServerResponse): Record<string, unknown> {
@@ -53,7 +53,7 @@ describe('analytics route', () => {
     await analyticsRoutes.invoke('/api/analytics/summary', res, {})
 
     const payload = responseData(res) as {
-      success: boolean
+      status: string
       data: {
         providerStats: Array<{ percent: number }>
         latencyDistribution: Array<{ count: number; percent: number }>
@@ -61,7 +61,7 @@ describe('analytics route', () => {
       }
     }
 
-    expect(payload.success).toBe(true)
+    expect(payload.status).toBe('SUCCESS')
     expect(payload.data.providerStats).toEqual([])
     expect(payload.data.latencyDistribution).toEqual([])
     expect(payload.data.failureReasons).toEqual([])
@@ -107,11 +107,11 @@ describe('analytics route', () => {
     const monthRes = mockResponse()
     await analyticsRoutes.invoke('/api/analytics/summary', monthRes, { range: '30d' })
 
-    const today = responseData(todayRes) as { success: boolean; data: HeatPayload }
-    const month = responseData(monthRes) as { success: boolean; data: HeatPayload }
+    const today = responseData(todayRes) as { status: string; data: HeatPayload }
+    const month = responseData(monthRes) as { status: string; data: HeatPayload }
 
-    expect(today.success).toBe(true)
-    expect(month.success).toBe(true)
+    expect(today.status).toBe('SUCCESS')
+    expect(month.status).toBe('SUCCESS')
     // 格数与格宽都只由范围决定，与「此刻」是几点无关：今日恒为整天的 144 格（10 分钟一格），
     // 近 30 天恒为 181 格（4 小时一格，首尾各占一个不完整的格）。
     expect(today.data.heatIntervalMs).toBe(10 * 60_000)
@@ -187,7 +187,7 @@ describe('analytics route', () => {
 
     const budget = resolveAnalyticsBuckets('7d')
     const payload = responseData(res) as {
-      success: boolean
+      status: string
       data: {
         summary: { totalRequests: number; failedCount: number; inputTokens: number; outputTokens: number; totalTokens: number; cacheHitRate: number | null }
         trendIntervalMs: number
@@ -197,7 +197,7 @@ describe('analytics route', () => {
       }
     }
 
-    expect(payload.success).toBe(true)
+    expect(payload.status).toBe('SUCCESS')
     // 粒度由查询范围推导后显式回传，前端不再自己猜一个固定值。
     expect(payload.data.trendIntervalMs).toBe(budget.trendIntervalMs)
     expect(payload.data.summary.totalRequests).toBeGreaterThanOrEqual(2)
@@ -225,7 +225,7 @@ describe('analytics route', () => {
     const detailRes = mockResponse()
     await analyticsRoutes.invoke('/api/analytics/provider-detail', detailRes, { providerId: provider.id, range: '7d' })
     const detailPayload = responseData(detailRes) as {
-      success: boolean
+      status: string
       data: {
         summary: { attempts: number; success: number; failed: number; cacheHitRate: number | null; totalTokens: number }
         trendIntervalMs: number
@@ -236,7 +236,7 @@ describe('analytics route', () => {
         failureReasons: Array<{ reason: string; count: number; percent: number }>
       }
     }
-    expect(detailPayload.success).toBe(true)
+    expect(detailPayload.status).toBe('SUCCESS')
     expect(detailPayload.data.trendIntervalMs).toBe(budget.trendIntervalMs)
     expect(detailPayload.data.summary).toEqual(expect.objectContaining({ attempts: 2, success: 1, failed: 1, cacheHitRate: 0.25, totalTokens: 160 }))
     expect(detailPayload.data.requestTrend.reduce((total, point) => total + point.success + point.failed, 0)).toBe(2)
@@ -284,9 +284,9 @@ describe('analytics route', () => {
     await analyticsRoutes.invoke('/api/analytics/summary', res, { range: 'today' })
 
     const buckets = resolveAnalyticsBuckets('today')
-    const payload = responseData(res) as { data: { trend: Array<{ label: string; inputTokens: number }>; trendIntervalMs: number }; success: boolean }
+    const payload = responseData(res) as { data: { trend: Array<{ label: string; inputTokens: number }>; trendIntervalMs: number }; status: string }
 
-    expect(payload.success).toBe(true)
+    expect(payload.status).toBe('SUCCESS')
     // 区间必须是整天能整除的分钟数，否则跨天时增位会错位。
     expect(payload.data.trendIntervalMs).toBe(buckets.trendIntervalMs)
     expect(DAY_MILLISECONDS % payload.data.trendIntervalMs).toBe(0)
@@ -352,9 +352,9 @@ describe('analytics route', () => {
 
     await analyticsRoutes.invoke('/api/analytics/provider-detail', res, { providerId: 'prov_missing', range: '7d' })
 
-    const payload = responseData(res) as { success: boolean; errorCode: string }
-    expect(payload.success).toBe(false)
-    expect(payload.errorCode).toBe('RESOURCE_NOT_FOUND')
+    const payload = responseData(res) as { status: string; data: unknown }
+    expect(payload.status).toBe('RESOURCE_NOT_FOUND')
+    expect(payload.data).toBeNull()
     expect(res.statusCode).toBe(404)
   })
 
@@ -388,9 +388,9 @@ describe('analytics route', () => {
     const res = mockResponse()
     await analyticsRoutes.invoke('/api/analytics/summary', res, { range: '7d' })
 
-    const payload = responseData(res) as { data: { latencyDistribution: Array<{ range: string; count: number }> }; success: boolean }
+    const payload = responseData(res) as { data: { latencyDistribution: Array<{ range: string; count: number }> }; status: string }
 
-    expect(payload.success).toBe(true)
+    expect(payload.status).toBe('SUCCESS')
     // 120ms 的 TTFT 必须落在 100ms 之后的那一档里；如果按 8s 总耗时分桶会落到「>= 5s」。
     // 档宽 10ms：预算留到 16 档之后，同一个 p95 会一路收到最细的一档，至少要切出十档才好看形状。
     // 前面几格是为直方图形状补的零，尾部全空的档则被裁掉。
@@ -437,13 +437,13 @@ describe('analytics route', () => {
     const summaryRes = mockResponse()
     await analyticsRoutes.invoke('/api/analytics/summary', summaryRes, { range: '7d' })
     const summary = responseData(summaryRes) as {
-      success: boolean
+      status: string
       data: {
         providerStats: Array<{ providerId: string; providerName: string; attempts: number; percent: number }>
         modelStats: Array<{ providerModelId: string; providerModelName: string; providerId: string; providerName: string }>
       }
     }
-    expect(summary.success).toBe(true)
+    expect(summary.status).toBe('SUCCESS')
     expect(summary.data.providerStats).toEqual([
       expect.objectContaining({ providerId: provider.id, providerName: provider.name, attempts: 1, percent: 100 }),
     ])
@@ -455,13 +455,13 @@ describe('analytics route', () => {
     const detailRes = mockResponse()
     await analyticsRoutes.invoke('/api/analytics/provider-detail', detailRes, { providerId: provider.id, range: '7d' })
     const detail = responseData(detailRes) as {
-      success: boolean
+      status: string
       data: {
         summary: { providerName: string; attempts: number; success: number; failed: number; cacheHitRate: number | null; totalTokens: number }
         models: Array<{ providerModelId: string; providerModelName: string }>
       }
     }
-    expect(detail.success).toBe(true)
+    expect(detail.status).toBe('SUCCESS')
     expect(detail.data.summary).toEqual(expect.objectContaining({ providerName: provider.name, attempts: 1, success: 1, failed: 0, cacheHitRate: 0.25, totalTokens: 120 }))
     expect(detail.data.models).toEqual([expect.objectContaining({ providerModelId: model.id, providerModelName: model.modelName })])
   })

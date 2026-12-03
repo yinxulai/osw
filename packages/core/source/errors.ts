@@ -10,19 +10,38 @@ import type { ApiErrorCode, Protocol } from '@common/schemas'
  */
 export type ErrorCode = ApiErrorCode
 
-type AppErrorOptions = { expose?: boolean; cause?: unknown; details?: unknown }
+type AppErrorOptions = { expose?: boolean; cause?: unknown; details?: unknown; wire?: boolean }
 
 export class AppError extends Error {
   readonly name = 'AppError'
   readonly expose: boolean
   readonly details?: unknown
+  /**
+   * 由路由层自己抛出的、面向响应的错误（`sendError`）。
+   *
+   * 与业务/依赖层抛出的 `AppError` 区分开：两者在真实传输里都会变成错误信封，但路由单测用
+   * 一个只依赖 `defineRouter` 的 harness 直接调用 handler，需要知道哪些错误是「已经成形的响应」。
+   */
+  readonly wire: boolean
 
   constructor(readonly code: ErrorCode, readonly statusCode: number, message: string, options: AppErrorOptions = {}) {
     super(message, { cause: options.cause })
     this.expose = options.expose ?? true
     this.details = options.details
+    this.wire = options.wire ?? false
+    // common 的响应层用 `UserError.is` / `SystemError.is` 的品牌符号来决定信封状态码；
+    // AppError 是领域错误，边界处把它标记成对应的框架错误，错误码（`code`）原样作为 `status`。
+    Object.defineProperty(this, this.statusCode >= 500 ? SYSTEM_ERROR_BRAND : USER_ERROR_BRAND, { value: true })
+  }
+
+  /** 框架错误处理器读取 `type` 作为信封 `status`。 */
+  get type(): ErrorCode {
+    return this.code
   }
 }
+
+const USER_ERROR_BRAND = Symbol.for('@taicode/common/UserError')
+const SYSTEM_ERROR_BRAND = Symbol.for('@taicode/common/SystemError')
 
 export function normalizeError(error: unknown): AppError {
   if (error instanceof AppError) return error

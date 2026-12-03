@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../errors'
 import { createCoreNetworkClient } from '../infrastructure/network/core-network'
 import { createOutboundConnector, getSystemProxyResolver } from '../infrastructure/network/outbound-connector'
-import { outboundProxyTestRoutes } from './routes/diagnostics/outbound-proxy-test'
+import { outboundProxyTestRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 vi.mock('../infrastructure/network/outbound-connector', () => ({

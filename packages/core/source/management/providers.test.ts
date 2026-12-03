@@ -7,7 +7,7 @@ import type { SecretStore } from '@common/secret-store'
 import { closeDatabases, initDatabases } from '../database'
 import { createProvider, getProvider, listProviders, createProviderEndpoint } from '@server/database/provider-store'
 import { configureSecretStore } from '@server/infrastructure/secrets/secret-store'
-import { deleteProviderAndSecret, providerRoutes } from './routes/catalog/providers'
+import { deleteProviderAndSecret, providerRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 let temporaryDirectory: string
@@ -170,7 +170,7 @@ describe('provider management', () => {
     })
 
     expect(updateRes.statusCode).toBe(404)
-    expect(responseData(updateRes)).toMatchObject({ success: false, errorCode: 'NOT_FOUND' })
+    expect(responseData(updateRes)).toMatchObject({ status: 'NOT_FOUND', data: null })
     expect(await getProvider(providerId)).toMatchObject({
       name: 'OpenAI',
       timeoutMilliseconds: 30_000,

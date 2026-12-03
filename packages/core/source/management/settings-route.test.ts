@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TelemetryEventInput } from '@common/telemetry'
 import { closeDatabases, initDatabases } from '../database'
 import { getSettings } from '@server/database/settings-store'
-import { handleApiError } from './core/error-handler'
-import { settingsRoutes } from './routes/operations/settings'
+import { normalizeError } from '../errors'
+import { settingsRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 /**
@@ -119,8 +119,8 @@ describe('partial update', () => {
    * 就成了静默吞错——写进来一个不认识的后端名，保存看起来成功了，存下的却是默认后端，
    * 用户要到下次备份才发现自己选的不是它。所以这里要的是**报错**。
    *
-   * 断言走 `handleApiError`：路由本身把 zod 的错误直接抛出去，翻译成 `VALIDATION_ERROR`
-   * 是在管理端统一的错误出口做的，绕过它来断言会盯着一个界面永远看不到的形状。
+   * 断言走 `normalizeError`：路由本身把 zod 的错误直接抛出去，由 common 错误映射翻译成
+   * `VALIDATION_ERROR`，绕过它来断言会盯着一个界面永远看不到的形状。
    */
   it('rejects an unknown cloud sync provider instead of resetting it', async () => {
     const res = mockResponse()
@@ -132,8 +132,8 @@ describe('partial update', () => {
       thrown = error
     }
 
-    handleApiError({ method: 'POST', url: '/api/settings/update' } as never, res, thrown)
-
-    expect(res.statusCode).toBe(400)
+    const normalized = normalizeError(thrown)
+    expect(normalized.code).toBe('VALIDATION_ERROR')
+    expect(normalized.statusCode).toBe(400)
   })
 })

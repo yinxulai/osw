@@ -98,6 +98,21 @@ export function getDataDb(): Database {
 }
 
 /**
+ * 同时拿到两个已初始化的句柄。
+ *
+ * 只有连接层与开发种子允许同时持有两个库（见文件头第 3 条）。`defineStore` 生产装配用它在
+ * 启动时注入句柄；`ServerRuntime` 仍然负责初始化和关闭，store 的 `dispose` 不重复关库。
+ */
+export function getInitializedDatabases(): { config: Database; data: Database } {
+  if (!configDatabase || !dataDatabase) throw new Error('Databases not initialized')
+  return { config: configDatabase.database, data: dataDatabase.database }
+}
+
+export function areDatabasesInitialized(): boolean {
+  return configDatabase !== null && dataDatabase !== null
+}
+
+/**
  * 观测库当前在磁盘上占用的字节数——主文件 `data-v<n>.db` 加上尚未 checkpoint 的 `-wal`。
  *
  * 报的是**文件**大小而不是 `PRAGMA page_count * page_size`：两个数在这里本来就不一样，
