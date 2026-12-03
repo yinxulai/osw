@@ -9,7 +9,12 @@ import { alias, nodeBuild, nodeDefine, nodeExternals, serviceEntry } from './vit
 // 一份配置没法同时表达「这里不许有」和「这里必须有」。
 export default defineConfig({
   define: nodeDefine,
-  resolve: { alias },
+  // Vite 默认按浏览器偏好解析依赖（`mainFields` 首选 `browser`）。服务进程跑在 Node 里，
+  // 必须按 Node 的入口解析：Fastify 依赖的 pino 一旦落到 `browser.js`，就没有
+  // `module.exports.symbols`，Fastify 读 `require('pino').symbols` 会在启动时直接崩溃
+  // （`Cannot destructure property 'serializersSym'`）。`platform: 'node'` 只影响 CJS 互操作
+  // 与解析条件，不改变入口字段的优先级，所以这里显式去掉 `browser`。
+  resolve: { alias, mainFields: ['module', 'main'] },
   build: {
     ...nodeBuild,
     rolldownOptions: {
