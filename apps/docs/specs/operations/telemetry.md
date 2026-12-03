@@ -598,11 +598,11 @@ core 是纯 Node 进程，拿不到渲染层的 `__APP_VERSION__`，也没有 `e
 | `packages/core/source/proxy/execution/request-finalizer-handlers.ts` | 请求级统计埋点：处理成功时发一条 `request_completed`（事件次数即处理过的任务数） |
 | `packages/core/source/database/analytics-store.ts` | 控制台图表的取数：延迟分布、模型统计等；**不参与上报**（§3 不再有任何自由文本字段，上报侧也不需要读本地库） |
 | `packages/core/source/runtime/server-runtime.ts` | 启动上报循环、停机清理、启动失败原因分类 |
-| `packages/core/source/management/routes/operations/telemetry.ts` | 预览接口 `/api/telemetry/preview` 与静默接受接口 `/api/telemetry/report` |
+| `packages/core/source/server/routes/operations/telemetry.ts` | 预览接口 `/api/telemetry/preview` 与静默接受接口 `/api/telemetry/report` |
 | `packages/console/source/api/runtime.ts` | `telemetryApi.report`（控制台只负责把界面侧的事实转交给 core；`/telemetry/preview` 仅供 curl 自查，控制台不再包装它） |
 | `packages/console/source/pages/runtime-settings/page.tsx` | 设置页**不涉及统计**：既不渲染开关也不渲染说明 |
 
-网络层的先例是 `packages/core/source/management/routes/diagnostics/outbound-proxy-test.ts`：`createOutboundConnector(直连配置)` + `createCoreNetworkClient(connector)`，用完 `destroy()`。**不要动 `coreNetworkClient` 单例**，它承载的是用户代理语义。
+网络层的先例是 `packages/core/source/server/routes/diagnostics/outbound-proxy-test.ts`：`createOutboundConnector(直连配置)` + `createCoreNetworkClient(connector)`，用完 `destroy()`。**不要动 `coreNetworkClient` 单例**，它承载的是用户代理语义。
 
 端点域名是 `telemetry.ts` 里的一个构建时常量，构建时就是最终值。改动它的门槛比看上去高得多：**已经发出去的客户端里的地址改不了了**（见 §6），所以上线前就该把它当作永久前缀来选。
 

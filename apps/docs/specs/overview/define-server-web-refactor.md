@@ -1,6 +1,6 @@
 # defineServer / defineWeb 重构设计
 
-> 状态：设计定稿，进入实施。
+> 状态：已完成并验证（2026-12-03）。
 > 分支：`codex/define-server-web`。
 > 目标：把 one-switch 的管理服务与控制台整体迁移到 `taicode/common` 的
 > `defineServer` / `defineWeb` 组合根，一次性替换旧的 HTTP 分发与 TanStack
@@ -8,7 +8,7 @@
 
 ## 1. 背景与目标
 
-one-switch 现在的管理服务是一套自研的 `node:http` 分发：
+one-switch 重构前的管理服务是一套自研的 `node:http` 分发：
 
 ```text
 management/server.ts (listen/close)
@@ -17,7 +17,7 @@ management/server.ts (listen/close)
   -> management/routes/<domain>/*.ts (每个 handler 直接 sendSuccess/sendError)
 ```
 
-控制台则使用 TanStack Router + 自研 `mountShell`。
+控制台重构前使用 TanStack Router + 自研 `mountShell`。
 
 本次重构把两端都收敛到共同框架：
 
@@ -39,7 +39,7 @@ management/server.ts (listen/close)
 - 本阶段不做视觉样式重构；样式重构是后续独立阶段，沿用本次留下的页面结构。
 - 不为旧导出、旧响应字段、旧路由文件保留兼容层。
 
-## 2. 当前盘点
+## 2. 重构前盘点（历史）
 
 ### 2.1 管理 API
 
@@ -71,7 +71,7 @@ management/server.ts (listen/close)
 
 ### 2.2 控制台
 
-当前入口：`packages/console/source/main.tsx` 用 TanStack `RouterProvider` +
+重构前入口：`packages/console/source/main.tsx` 用 TanStack `RouterProvider` +
 `mountShell('root', …)`。业务路径（见 `routing/routes.ts`）：
 
 ```text
@@ -100,7 +100,7 @@ management/server.ts (listen/close)
 
 ### 2.3 传输契约
 
-旧的响应信封：
+重构前的响应信封：
 
 ```jsonc
 // success
@@ -109,7 +109,7 @@ management/server.ts (listen/close)
 { "success": false, "errorCode": "NOT_FOUND", "errorMessage": "…", "errorParams": { } }
 ```
 
-目标是 common 的统一信封：
+迁移后使用 common 的统一信封：
 
 ```jsonc
 // success
@@ -120,21 +120,30 @@ management/server.ts (listen/close)
 
 `status` 承载**稳定错误码**（等价于旧 `errorCode`）；HTTP 状态码按 common 规则
 统一为 `UserError → 400`、`SystemError → 500`、zod → `400`、未知 → `500`。
-旧的 401/404/409 细粒度 HTTP 状态不再作为接口契约，调用方只看 `status`。
+路由内部仍可用 `AppError.statusCode` 区分用户错误 / 系统错误，但上线后的响应状态
+固定收敛为 400 / 500。旧的 401/404/409 细粒度 HTTP 状态不再作为接口契约，调用方只看
+`status`。错误信封不再携带插值参数，界面按错误码取本地化模板，模板无法填充时退回
+服务端英文 `message`。
 
 ## 3. 目标结构
 
-### 3.1 服务端
+### 3.1 服务端（当前实现）
 
 ```text
 packages/core/source/server/
 ├── app.ts                 # defineServer 组合根（唯一装配入口）
 ├── index.ts               # 导出 server 定义
+├── entries.ts             # startManagementServer / stopManagementServer 适配
+├── runtime-state.ts       # 宿主写入的进程级运行参数
+├── testing.ts             # 测试服务构造
+├── test-routes.ts         # 仅测试使用的路由
+├── http/
+│   └── envelope.ts        # 静态托管 / hijack 流使用的错误信封
 ├── stores/
 │   └── database.ts        # defineStore，持有已初始化的数据库句柄
 ├── configs/
-│   ├── runtime.ts         # defineConfig.from：进程级运行参数
-│   ├── server.ts          # defineConfig：监听 / 静态根 / 凭证策略
+│   ├── runtime.ts         # 进程级运行参数（环境、静态根、凭证、数据目录）
+│   ├── server.ts          # 框架约定的 cookie / serverUrl / domain 最小配置
 │   └── index.ts
 ├── clients/
 │   ├── outbound.ts        # defineClient：出站连接器
@@ -148,14 +157,14 @@ packages/core/source/server/
 │   ├── client-config.ts
 │   ├── cloud-sync.ts
 │   ├── observability.ts   # logs / analytics / request logs / live streams
-│   ├── diagnostics.ts
 │   ├── tasks.ts
 │   └── index.ts
 ├── plugins/
-│   ├── management-auth.ts # 管理口令网关（fail-closed，开发形态旁路）
+│   ├── body-parser.ts     # 空白正文 `{}` / 非法 JSON / 不设大小上限
 │   ├── console-host.ts    # 静态控制台 + SPA 回退 + token 注入
-│   ├── development.ts     # 生产形态隐藏 /api/development/*
-│   └── request-log.ts     # 请求生命周期日志分级
+│   ├── management-auth.ts # CORS / 预检 / 路径与方法 / 凭证 / 开发种子门
+│   ├── request-log.ts     # 请求生命周期日志分级
+│   └── index.ts
 ├── routes/
 │   ├── catalog/*.ts       # defineRouter 数组
 │   ├── relations/*.ts
@@ -164,13 +173,18 @@ packages/core/source/server/
 │   ├── observability/*.ts
 │   ├── diagnostics/*.ts
 │   ├── tasks.ts
+│   ├── respond.ts         # sendSuccess / sendError 约定
 │   └── index.ts           # 汇总所有路由数组
-└── entries.ts             # startManagementServer / stopManagementServer 适配
 ```
 
 装配顺序由框架固定：`stores → configs → clients → services → plugins → routes`。
 框架内置路由（`/`、`/health`、`/system/health`、`/system/info`、
 `/system/openapi`）**不得**在业务路由里重复声明。
+
+诊断的领域实现仍留在 `management/diagnostics/`，HTTP 声明在
+`server/routes/diagnostics/`；没有为了形式统一再造一个空的 `services/diagnostics.ts`。
+任务队列、实时流、云同步、供应商导入导出等既有领域实现同理留在 `management/`，
+由 `server/services/` 做依赖视图适配。
 
 #### 单元映射
 
@@ -188,11 +202,10 @@ packages/core/source/server/
 | `services.clientConfig` | 包装客户端配置 service | database, settings |
 | `services.cloudSync` | 包装云同步 service | database, settings |
 | `services.observability` | 包装日志缓冲、请求日志、统计、实时流 | database |
-| `services.diagnostics` | 包装连通性测试、出站代理测试、模型拉取 | outbound |
 | `services.tasks` | 包装任务队列 | database |
+| `plugins.bodyParser` | 统一正文解析：空正文为 `{}`，非法 JSON 为 `INVALID_JSON` | — |
 | `plugins.managementAuth` | `/api/*` 凭证门（生产 fail-closed，开发旁路） | config |
 | `plugins.consoleHost` | `GET/HEAD` 静态产物 + SPA 回退，必须排在凭证门之前 | config |
-| `plugins.development` | 生产形态下 `/api/development/*` 返回 404 | config |
 | `plugins.requestLog` | 请求开始/结束日志分级 | — |
 
 #### 访问策略
@@ -201,14 +214,17 @@ packages/core/source/server/
 `access: 'public'`，由 `plugins.managementAuth` 统一守门；这与 common 的
 「路由只声明策略，网关统一执行」一致，也避免了为管理端口伪造角色体系。
 
-守门顺序（与旧 `gateway.ts` 等价，不可重排）：
+守门顺序（与重构前等价，不可重排）：
 
-1. 静态控制台（`GET`/`HEAD` 且非 `/api`）——命中即结束，不经过凭证门。
-2. `OPTIONS`——CORS 预检 204。
-3. 非 `/api/` 或非 `POST`——404/405。
-4. `/api/*` 凭证校验——生产形态 fail-closed，开发形态旁路。
-5. 生产形态 `/api/development/*`——404。
-6. 业务路由。
+1. `body-parser` 解析请求正文（不参与路径鉴权）。
+2. 静态控制台（`GET`/`HEAD` 且非 `/api`）——命中后 `reply.hijack()`，不经过凭证门；
+   `/health` 与 `/system/*` 留给框架。
+3. `OPTIONS`——CORS 预检 204。
+4. 非 `/api/`——框架路径放行，其余 404。
+5. 非 `POST`（唯一例外是 `GET /api/telemetry/preview`）——405。
+6. `/api/*` 凭证校验——生产形态 fail-closed，开发形态旁路。
+7. 生产形态 `/api/development/seed`——404；开发形态才允许进入对应业务路由。
+8. 业务路由与统一响应信封。
 
 #### 生命周期
 
@@ -230,17 +246,15 @@ stopManagementServer()
 
 ```text
 packages/console/source/web/
-├── app.ts                 # defineWeb(browserPlatform, { stores, clients, services, routes, shell, onError })
+├── app.ts                 # defineWeb(browserPlatform, { stores, clients, services, routes, shell })
 ├── clients/
 │   └── management.ts      # defineClient：管理 API fetch + token + base 解析
 ├── services/
 │   ├── app-state.ts       # 语言 / 主题 URL 覆盖
-│   ├── ui.ts              # 侧边栏、测试面板等本机偏好
-│   ├── live.ts            # 实时请求 / 实时指标订阅
-│   └── tasks.ts           # 任务订阅
+│   └── ui.ts              # 侧边栏、测试面板等本机偏好
 ├── stores/
-│   ├── preferences.ts     # localStorage 偏好
-│   └── scratch.ts         # sessionStorage 页面临时数据
+│   └── preferences.ts     # 登记 localStorage 偏好
+├── search.ts              # defineSearch：lang / theme / range / q
 ├── routes.tsx             # defineRoute 路由树
 ├── shell.tsx              # defineWebShell：AppLayout + Providers
 └── main.tsx               # mountWebApp + HMR
@@ -250,6 +264,10 @@ packages/console/source/web/
 `defineRoute` 树；页面内部 `Link` / `useNavigate` 换成 common-web 的
 `Link` / `useNavigate`，面包屑从 `useMatches()` 换成
 `useRouteMatch()?.chain`。
+
+实时请求、实时指标、任务与页面临时数据仍由 `data/`、`store/` 的 React 绑定层承载，
+没有为了凑齐目录把它们搬进 `web/services/`。`web/` 只登记真正由 common-web
+组合根消费的偏好 store、管理客户端和语言 / 外观 service。
 
 #### 页面映射
 
@@ -275,10 +293,11 @@ packages/console/source/web/
   由 `services.app-state` 在导航后同步到 `<html>` 与 `document.lang`。
 - common-web 的 search **不继承父级**，`range` 必须在 overview 的 index 与
   detail 两个节点各自声明。
-- `use-appearance.ts` 里相对的 `to: '.'` 改为基于 `router.current()` 的显式路径。
+- `use-appearance.ts` 通过 `router.current()` 取得当前路径，再与现有 search 合并后
+  `replace`；common-web 没有 TanStack 那种相对 `to: '.'` 语义。
 - 托盘面板单独 `defineWeb` + `mountWebApp`，不复用主窗口 shell。
-- 菜单栏/托盘与主窗口共享的服务（实时指标、任务）走同一份 service 实例，
-  不各自再建连接。
+- 菜单栏/托盘与主窗口共享实时请求、指标、任务等既有数据层实现；托盘不复制一套业务
+  请求逻辑。
 
 #### 控制台 API 客户端
 
@@ -296,7 +315,7 @@ interface ApiResponse<T> {
 `message`；载荷取 `data`。`unwrap.ts` / `errors.ts` / mocks / tests /
 locales 同步更新。
 
-## 4. 旧结构删除清单
+## 4. 重构前结构／删除清单（历史）
 
 服务端：
 
@@ -334,7 +353,8 @@ locales 同步更新。
 - [x] 新建 `server/stores|configs|clients|services|plugins|routes` 骨架。
 - [x] `defineServer` 组合根 + `startManagementServer` 适配 common
   `startServer`。
-- [x] 管理口令插件、静态托管插件、开发路径插件、请求日志插件。
+- [x] 管理口令插件（含开发种子门）、静态托管插件、请求日志插件；正文解析由
+  `body-parser` 插件统一接管。
 - [x] 用 catalog 一组路由打通「defineRouter → service → store」竖切。
 - [x] `pnpm --filter @one-switch/core` 类型检查通过。
 
@@ -348,27 +368,52 @@ locales 同步更新。
 
 ### Phase 3：控制台地基
 
-- [ ] `web/app.ts`、`web/routes.tsx`、`web/shell.tsx`、`web/main.tsx`。
-- [ ] `defineClient` 管理 API 客户端与新信封。
-- [ ] `defineService` / `defineStore` 承载语言、主题、偏好、实时流、任务。
-- [ ] 打通 1 个页面（overview）与 1 个参数页面。
+- [x] `web/app.ts`、`web/routes.tsx`、`web/shell.tsx`；入口使用 `mountWebApp` + HMR
+  `mount.update` / `mount.unmount`。
+- [x] `defineClient` 管理 API 客户端与新信封。
+- [x] `defineService` / `defineStore` 装配语言、主题与偏好；实时请求、实时指标、任务和
+  页面临时数据继续由既有 `data/`、`store/` React 绑定层承载，没有为目录形状重复搬一套。
+- [x] 打通 overview 与 `overview/:providerId` 参数页面。
 
 ### Phase 4：控制台全量页面
 
-- [ ] 13 个页面全部挂到 `defineRoute`。
-- [ ] 替换 23 个文件里的 TanStack 引用。
-- [ ] 面包屑、Search、ErrorBoundary、Toast、Confirm、Tooltip、live 流迁移。
-- [ ] 托盘面板独立装配。
-- [ ] 删除 `mountShell`、TanStack 路由树与依赖。
+- [x] 13 个页面节点全部挂到 `defineRoute`。
+- [x] 替换 23 个文件里的 TanStack 引用。
+- [x] 面包屑、Search、ErrorBoundary、Toast、Confirm、Tooltip、live 流迁移。
+- [x] 托盘面板独立 `defineWeb` + `mountWebApp` 装配。
+- [x] 删除 `mountShell`、TanStack 路由树与直接依赖。
 
 ### Phase 5：文档与验证
 
-- [ ] 更新 `server-architecture.md`、`console-architecture.md`、
+- [x] 更新 `server-architecture.md`、`console-architecture.md`、
   `tech-architecture.md`。
-- [ ] `pnpm typecheck` / `pnpm lint` / `pnpm test` / `pnpm build` /
+- [x] `pnpm typecheck` / `pnpm lint` / `pnpm test` / `pnpm build` /
   `pnpm build:cli` 全绿。
-- [ ] 浏览器与 Electron 冒烟：页面路径、语言、主题、实时流、任务。
-- [ ] 英文 conventional commit、push、开 PR。
+- [x] 浏览器与 Electron 冒烟：页面路径、语言、主题、实时流、任务。
+
+验证记录（2026-12-03）：
+
+- 类型检查：`tsc --noEmit -p packages/toolkit/tsconfig.check.json` 通过。
+- Lint：包边界 518 个文件、版本 10 份清单一致，`Lint passed`。
+- 测试：398 个测试文件，4935 通过、4 跳过。
+- 构建：`pnpm build` 6/6 任务成功（含主进程、preload、服务进程）；
+  `pnpm build:cli` 通过。
+- 浏览器冒烟（`pnpm dev`，控制台 5173、管理 19301、代理 19300）：13 个页面节点
+  全部渲染；`?lang=zh-CN&theme=dark/light` 正确落到 `<html>` 的 `lang` 与
+  `class`；`/overview/:providerId`、`/client-config/:clientKey` 参数页命中；
+  托盘 `tray.html` 独立装配命中并显示实时 TPS/TTFT。
+
+英文 conventional commit、push、开 PR 在交付时完成，PR 描述引用本文件。
+
+### 运行期修复（重构带出的两个非显性点）
+
+- **pino 入口解析**：`defineServer` 引入 Fastify，Fastify 读 `require('pino').symbols`。
+  服务进程此前按 Vite 默认的 `browser` 字段把 pino 解析成 `browser.js`，没有
+  `symbols`，启动即崩。`apps/app/vite.server.config.ts` 改为
+  `resolve.mainFields: ['module', 'main']`，让 Node 服务进程按 Node 入口解析。
+- **托盘 dev 路径**：生产态以 `file://` 加载，common-web 用 hash history，命中 `/`；
+  开发态以 `http://…/tray.html` 加载，用 browser history，pathname 是 `/tray.html`。
+  `tray.tsx` 同时声明 `/` 与 `/tray.html` 两个路由，两种形态都能命中。
 
 ## 6. 安全与行为不变量
 
