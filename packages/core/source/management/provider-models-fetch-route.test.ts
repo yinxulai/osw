@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecretStore } from '@common/secret-store'
 import { configureSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { coreNetworkClient } from '@server/infrastructure/network/core-network'
+import { OutboundProxyConnectionError } from '@server/infrastructure/network/outbound-connector'
 import { createProvider, createProviderEndpoint } from '@server/database/provider-store'
 import { closeDatabases, initDatabases } from '../database'
 import { providerModelFetchRoutes } from './routes/diagnostics/provider-models-fetch'
@@ -156,8 +157,8 @@ describe('fetch provider models route', () => {
     expect(payload(response).errorCode).toBe('UPSTREAM_MODELS_UNAVAILABLE')
   })
 
-  it('网络异常不会被吞成成功', async () => {
-    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('connect ECONNREFUSED'))
+  it('本机断网/DNS 失败时返回 UPSTREAM_UNAVAILABLE，而不是地址配置错误', async () => {
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('getaddrinfo ENOTFOUND api.example.com'))
 
     const response = mockResponse()
     await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
@@ -166,7 +167,35 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('UPSTREAM_MODELS_UNAVAILABLE')
+    expect(payload(response).errorCode).toBe('UPSTREAM_UNAVAILABLE')
+  })
+
+  it('出站代理连不上时返回 OUTBOUND_PROXY_UNREACHABLE', async () => {
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(
+      new OutboundProxyConnectionError(new Error('connect ECONNREFUSED 127.0.0.1:7890')),
+    )
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'openai-completions',
+      baseUrl: 'https://api.example.com/v1/models',
+    })
+
+    expect(response.statusCode).toBe(502)
+    expect(payload(response).errorCode).toBe('OUTBOUND_PROXY_UNREACHABLE')
+  })
+
+  it('连接超时时返回 UPSTREAM_TIMEOUT', async () => {
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('Connection timeout'))
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'openai-completions',
+      baseUrl: 'https://api.example.com/v1/models',
+    })
+
+    expect(response.statusCode).toBe(504)
+    expect(payload(response).errorCode).toBe('UPSTREAM_TIMEOUT')
   })
 
   it('客户端关了页面就停手：不再试下一个候选，也不往已断的响应里写', async () => {

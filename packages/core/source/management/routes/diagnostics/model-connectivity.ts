@@ -3,6 +3,7 @@ import { ModelConnectivityRequestSchema, type ModelConnectivityResult } from '@c
 import type { Protocol, Provider } from '@common/schemas'
 import { PROTOCOL_DISPLAY_NAMES, createProtocolAuthHeaders } from '@common/protocols'
 import { coreNetworkClient } from '@server/infrastructure/network/core-network'
+import { isOutboundProxyConnectionError } from '@server/infrastructure/network/outbound-connector'
 import { getProvider, listProviderEndpoints } from '@server/database/provider-store'
 import { getSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { HttpRouter } from '@server/http-router'
@@ -245,8 +246,11 @@ function classifyProbeError(error: unknown): Pick<ModelConnectivityResult, 'erro
   if (message.includes('CLIENT_REQUEST_ABORTED')) {
     return { errorCode: 'CLIENT_REQUEST_ABORTED', errorMessage: 'The connectivity test was cancelled' }
   }
+  if (isOutboundProxyConnectionError(error)) {
+    return { errorCode: 'OUTBOUND_PROXY_UNREACHABLE', errorMessage: message }
+  }
   if (/timeout/i.test(message)) {
     return { errorCode: 'UPSTREAM_TIMEOUT', errorMessage: message }
   }
-  return { errorCode: 'UPSTREAM_ERROR', errorMessage: message }
+  return { errorCode: 'UPSTREAM_UNAVAILABLE', errorMessage: message }
 }

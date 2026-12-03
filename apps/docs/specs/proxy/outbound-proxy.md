@@ -281,7 +281,7 @@ POST /api/outbound-proxy/test
 | `OUTBOUND_PROXY_UNREACHABLE` | 502 | 无法连接代理服务器 |
 | `OUTBOUND_PROXY_AUTH_REQUIRED` | 502 | 代理要求认证，或填写的账号密码无效 |
 | `OUTBOUND_PROXY_TUNNEL_REJECTED` | 502 | 代理拒绝连接目标地址 |
-| `UPSTREAM_UNAVAILABLE` | 502 | 已连接代理，但目标地址不可达 |
+| `UPSTREAM_UNAVAILABLE` | 502 | 无法连接到上游目标，检查本机网络、DNS 与出站代理设置 |
 | `UPSTREAM_TIMEOUT` | 504 | 代理连接或目标响应超时 |
 | `CLIENT_REQUEST_ABORTED` | 499 | 用户离开页面或取消测试 |
 

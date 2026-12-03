@@ -122,7 +122,8 @@ errors.<CODE>（用户可见文案，进目录）
 | Key | 文案 | 结构 |
 | --- | --- | --- |
 | `errors.UPSTREAM_AUTH_FAILED` | 上游拒绝了认证，**请检查 API Key 是否正确** | 陈述 + 动作 ✅ |
-| `errors.UPSTREAM_MODELS_UNAVAILABLE` | 无法从上游获取模型列表，**请检查地址与协议是否匹配** | 陈述 + 动作 ✅ |
+| `errors.UPSTREAM_UNAVAILABLE` | 无法连接到上游服务，**请检查本机网络、DNS 与出站代理设置** | 陈述 + 动作 ✅ |
+| `errors.UPSTREAM_MODELS_UNAVAILABLE` | 已连接上游，但没有返回可用的模型列表，**请检查地址与协议是否匹配** | 陈述 + 动作 ✅ |
 | `errors.NETWORK_ERROR` | 无法连接到本地服务 | 纯陈述（**用户能做的只有重启应用，不需要写进文案**） |
 | `errors.INTERNAL_ERROR` | 服务内部错误，**请查看运行日志** | 陈述 + 动作（指向日志） ✅ |
 | `errors.NO_AVAILABLE_PROVIDER` | 该逻辑模型没有已启用且可用的供应商模型 | 纯陈述（动作在界面上下文中已有） |

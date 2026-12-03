@@ -250,10 +250,10 @@ describe('model connectivity test route', () => {
     expect(resultsOf(response)[0]).toMatchObject({ success: false, statusCode: 400, errorCode: 'UPSTREAM_ERROR', errorMessage: 'model does not exist' })
   })
 
-  it('网络异常落成 UPSTREAM_ERROR，不会被吞成成功', async () => {
+  it('本机断网/DNS 失败落成 UPSTREAM_UNAVAILABLE，不会被吞成成功', async () => {
     const provider = await createProvider({ name: 'Broken', apiKeyReference: 'key_broken', enabled: true })
     await createProviderEndpoint({ providerId: provider.id, protocol: 'openai-completions', url: 'https://api.example.com/v1/chat/completions' })
-    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('connect ECONNREFUSED'))
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('getaddrinfo ENOTFOUND api.example.com'))
 
     const response = mockResponse()
     await modelConnectivityRoutes.invoke('/api/model/connectivity-test', response, {
@@ -262,7 +262,7 @@ describe('model connectivity test route', () => {
       endpoints: [{ protocol: 'openai-completions', endpointUrl: '' }],
     })
 
-    expect(resultsOf(response)[0]).toMatchObject({ success: false, errorCode: 'UPSTREAM_ERROR' })
+    expect(resultsOf(response)[0]).toMatchObject({ success: false, errorCode: 'UPSTREAM_UNAVAILABLE' })
   })
 
   it('超时按文本判据单列成 UPSTREAM_TIMEOUT', async () => {

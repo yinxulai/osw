@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   fetchPayloads: [] as Array<Record<string, unknown>>,
   // 拉取结果按协议分派；没配就返回空模型列表。
   fetchResults: new Map<string, Array<{ id: string }>>(),
+  fetchFailures: new Map<string, { errorCode: string; errorMessage: string; errorParams?: Record<string, string | number> }>(),
   toasts: [] as Array<{ level: 'success' | 'error'; message: string; params?: unknown }>,
   connectivityPayloads: [] as Array<Record<string, unknown>>,
   // 默认逻辑模型及其调度绑定。模型列表上的 `priority` 是占位 0，创建时的优先级必须从这里取。
@@ -57,6 +58,8 @@ vi.mock('@/api/providers', () => ({
   providerApi: {
     fetchModels: async (payload: Record<string, unknown>) => {
       state.fetchPayloads.push(payload)
+    const failure = state.fetchFailures.get(String(payload.protocol))
+    if (failure) return { success: false, ...failure }
       return { success: true, data: { models: state.fetchResults.get(String(payload.protocol)) ?? [] } }
     },
   },
@@ -147,6 +150,7 @@ beforeEach(() => {
   state.updatePayloads.length = 0
   state.fetchPayloads.length = 0
   state.fetchResults.clear()
+  state.fetchFailures.clear()
   state.toasts.length = 0
   state.connectivityPayloads.length = 0
   state.logicalModels = []
@@ -326,7 +330,7 @@ describe('useModelDialog 拉取模型列表', () => {
     expect(view.result.current.fetchedModels.map(model => model.id)).toEqual(['alpha', 'beta', 'zeta'])
   })
 
-  // 一个都没拉到跟「拉取失败」是两回事，但用户看到的是同一件事：没有可选项。
+  // 一个都没拉到跟「拉取失败」是两回事：只有请求成功但结果为空时才该提示空列表。
   it('一个模型都没拉到时提示「没有拉到模型」，并保留原有列表', async () => {
     const view = open()
     state.fetchResults.set('openai-completions', [{ id: 'kept' }])
@@ -342,6 +346,21 @@ describe('useModelDialog 拉取模型列表', () => {
 
     expect(state.toasts).toEqual([{ level: 'error', message: 'models.toast.fetchEmpty' }])
     expect(view.result.current.fetchedModels.map(model => model.id)).toEqual(['kept'])
+  })
+
+  it('断网时展示真实的上游连接错误，而不是旧的地址/API Key 提示', async () => {
+    const view = open()
+    for (const protocol of PROTOCOLS) {
+      state.fetchFailures.set(protocol, {
+        errorCode: 'UPSTREAM_UNAVAILABLE',
+        errorMessage: 'getaddrinfo ENOTFOUND api.example.com',
+      })
+    }
+
+    await act(async () => { await view.result.current.fetchModels() })
+
+    expect(state.toasts).toEqual([{ level: 'error', message: 'UPSTREAM_UNAVAILABLE' }])
+    expect(view.result.current.fetchedModels).toEqual([])
   })
 
   it('拉取过程中 `fetchingModels` 会亮起再落下', async () => {
