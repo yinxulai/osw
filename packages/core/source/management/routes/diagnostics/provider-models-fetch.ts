@@ -1,9 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
-import { ProtocolSchema, type Protocol } from '@common/schemas'
+import { ProtocolSchema, type ApiErrorCode, type Protocol } from '@common/schemas'
 import { getProvider, listProviderEndpoints } from '@server/database/provider-store'
 import { getSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { coreNetworkClient } from '@server/infrastructure/network/core-network'
+import { classifyInternetConnectivity } from '@server/infrastructure/network/internet-connectivity'
+import { isOutboundProxyConnectionError } from '@server/infrastructure/network/outbound-connector'
 import { createProtocolAuthHeaders, PROTOCOL_DISPLAY_NAMES } from '@common/protocols'
 import { HttpRouter } from '@server/http-router'
 import type { ManagementHandler } from '../../core/response'
@@ -21,7 +23,7 @@ export interface FetchProviderModelsResult {
   /** 命中的 models 接口地址 */
   matchedUrl: string
   /** 尝试过的候选地址及失败原因 */
-  attempts: { url: string; statusCode?: number; error?: string }[]
+  attempts: { url: string; statusCode?: number; error?: string; errorCode?: ApiErrorCode }[]
 }
 
 export const providerModelFetchRoutes = new HttpRouter<ManagementHandler>()
@@ -85,10 +87,31 @@ async function handleFetchProviderModels(req: IncomingMessage, res: ServerRespon
       sendSuccess(res, { models: result.models, matchedUrl: url, attempts })
       return
     }
-    attempts.push({ url, statusCode: result.statusCode, error: result.error })
+    attempts.push({ url, statusCode: result.statusCode, error: result.error, errorCode: result.errorCode })
   }
 
   const authFailed = attempts.some(attempt => attempt.statusCode === 401 || attempt.statusCode === 403)
+  const outboundProxyFailed = attempts.find(attempt => attempt.errorCode === 'OUTBOUND_PROXY_UNREACHABLE')
+  const internetUnavailable = attempts.find(attempt => attempt.errorCode === 'INTERNET_UNAVAILABLE')
+  const upstreamUnavailable = attempts.find(attempt => attempt.errorCode === 'UPSTREAM_UNAVAILABLE')
+  const upstreamTimedOut = attempts.find(attempt => attempt.errorCode === 'UPSTREAM_TIMEOUT')
+
+  if (outboundProxyFailed) {
+    sendError(res, 'OUTBOUND_PROXY_UNREACHABLE', 'Could not reach the upstream through the configured outbound proxy', 502)
+    return
+  }
+  if (internetUnavailable) {
+    sendError(res, 'INTERNET_UNAVAILABLE', 'This device cannot access the internet; check Wi-Fi, Ethernet, or network settings', 502)
+    return
+  }
+  if (upstreamUnavailable) {
+    sendError(res, 'UPSTREAM_UNAVAILABLE', 'Network connectivity failed or the upstream service is unreachable; check host network connectivity, DNS, and outbound proxy settings', 502)
+    return
+  }
+  if (upstreamTimedOut) {
+    sendError(res, 'UPSTREAM_TIMEOUT', 'The upstream model-list request timed out', 504)
+    return
+  }
   sendError(
     res,
     authFailed ? 'UPSTREAM_AUTH_FAILED' : 'UPSTREAM_MODELS_UNAVAILABLE',
@@ -144,6 +167,7 @@ interface ModelListFetchResult {
   ok: boolean
   statusCode?: number
   error?: string
+  errorCode?: ApiErrorCode
   models: FetchedProviderModel[]
 }
 
@@ -165,8 +189,22 @@ async function fetchModelList(urlPath: string, protocol: Protocol, apiKey: strin
     const models = parseModelListResponse(response.body)
     return { ok: models !== null, statusCode: response.statusCode, error: models === null ? 'Response is not a valid model list JSON payload' : undefined, models: models ?? [] }
   } catch (error) {
-    return { ok: false, error: signal.aborted ? 'The client cancelled the request' : (error as Error).message, models: [] }
+    return { ok: false, ...await classifyModelListError(error, signal), models: [] }
   }
+}
+
+async function classifyModelListError(error: unknown, signal: AbortSignal): Promise<Pick<ModelListFetchResult, 'errorCode' | 'error'>> {
+  const message = error instanceof Error ? error.message : String(error)
+  if (signal.aborted) return { errorCode: 'CLIENT_REQUEST_ABORTED', error: 'The client cancelled the request' }
+  if (isOutboundProxyConnectionError(error)) return { errorCode: 'OUTBOUND_PROXY_UNREACHABLE', error: message }
+  if (await classifyInternetConnectivity() === 'offline') {
+    return {
+      errorCode: 'INTERNET_UNAVAILABLE',
+      error: 'This device cannot access the internet; check Wi-Fi, Ethernet, or network settings',
+    }
+  }
+  if (/timeout/i.test(message)) return { errorCode: 'UPSTREAM_TIMEOUT', error: message }
+  return { errorCode: 'UPSTREAM_UNAVAILABLE', error: message }
 }
 
 /** 解析 OpenAI 风格与 Anthropic 风格的 models 响应；无法解析时返回 null */

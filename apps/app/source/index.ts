@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeImage, nativeTheme, ipcMain, dialog, session } from 'electron'
+import { app, BrowserWindow, Menu, nativeImage, nativeTheme, ipcMain, dialog, net, session } from 'electron'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -513,6 +513,7 @@ async function bootstrap(): Promise<void> {
       runtimeConfig,
       secretStore: new ElectronSecretStore(path.join(userDataDir, 'secrets.json')),
       systemProxyResolver: targetUrl => session.defaultSession.resolveProxy(targetUrl),
+      networkOnlineResolver: () => net.isOnline(),
     })
   } catch (error) {
     showStartupError(error)

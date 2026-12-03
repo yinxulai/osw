@@ -4,6 +4,7 @@ import type { SecretStore } from '@common/secret-store'
 import type { ServerEndpoints } from './runtime/server-runtime'
 import type { ShutdownHandshake } from './management/core/shutdown-handshake'
 import type { SystemProxyResolver } from './infrastructure/network/outbound-connector'
+import type { NetworkOnlineResolver } from './infrastructure/network/internet-connectivity'
 
 export type { ServerEndpoints, ShutdownHandshake }
 
@@ -18,6 +19,8 @@ export interface StartServerOptions {
   runtimeConfig: RuntimeConfig
   secretStore: SecretStore
   systemProxyResolver?: SystemProxyResolver
+  /** Electron/OS 的在线状态；命令行没有这个 API 时保持原有错误分类。 */
+  networkOnlineResolver?: NetworkOnlineResolver
   /** 见 `./management/core/shutdown-handshake.ts`。桌面形态不传。 */
   shutdown?: ShutdownHandshake | null
 }

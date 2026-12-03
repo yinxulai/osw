@@ -31,7 +31,7 @@ Run `curl http://127.0.0.1:9300/v1/models` first: if it returns the model list, 
 | `INVALID_MODEL` | The request carried no usable model name | Fill in a non-empty model name in the client (use `default` if unsure). |
 | `MANUAL_MODEL_UNAVAILABLE` | The manually pinned model is not currently applicable to this protocol | Switch to a model applicable to the protocol, or use failover mode. |
 | `ALL_PROVIDERS_FAILED` | Every upstream provider failed | Expand the per-attempt detail in [Request logs](/observability/request-logs) to see the specific error of each. |
-| `UPSTREAM_MODELS_UNAVAILABLE` | Can't fetch the model list | Check whether the endpoint and protocol match ([Providers & models](/upstreams/providers)). |
+| `UPSTREAM_MODELS_UNAVAILABLE` | The upstream was reachable but returned no usable model list | Check whether the endpoint and protocol match ([Providers & models](/upstreams/providers)). |
 
 ## Upstream-related
 
@@ -40,7 +40,8 @@ Run `curl http://127.0.0.1:9300/v1/models` first: if it returns the model list, 
 | `UPSTREAM_AUTH_FAILED` | The upstream rejected authentication | Check whether the API key is correct and not expired. |
 | `UPSTREAM_TIMEOUT` | The upstream request timed out | See whether you should raise the timeout, or whether the provider is wobbling. |
 | `UPSTREAM_STREAM_ERROR` | The streaming response broke unexpectedly | A break after streaming starts aborts rather than stitches; retry and see. |
-| `UPSTREAM_UNAVAILABLE` | Upstream unavailable | Go to [Analytics](/observability/analytics) to see whether it is happening in a cluster. |
+| `INTERNET_UNAVAILABLE` | This device cannot access the internet | Check Wi-Fi, Ethernet, or the system network settings. |
+| `UPSTREAM_UNAVAILABLE` | Network connectivity failed or the upstream target is unreachable | Check the host network, DNS, and [Outbound proxy](/upstreams/outbound-proxy) settings. |
 
 ## Proxy-related
 

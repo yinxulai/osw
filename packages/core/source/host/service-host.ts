@@ -30,12 +30,14 @@ import type { RuntimeConfig } from '@common/runtime-config'
 import type { LiveMetrics } from '@common/live-metrics'
 import type { ProxyServerStatus } from '../proxy/runtime/server'
 import type { SystemProxyResolver } from '../infrastructure/network/outbound-connector'
+import type { NetworkOnlineResolver } from '../infrastructure/network/internet-connectivity'
 
 /** 宿主能提供的、核心拿不到的东西。 */
 export interface ServiceHostOptions {
   runtimeConfig: RuntimeConfig
   secretStore: SecretStore
   systemProxyResolver: SystemProxyResolver
+  networkOnlineResolver?: NetworkOnlineResolver
   /** 服务进程入口产物（`output/command/service-main.mjs`）。 */
   serviceEntry: string
   /**
@@ -351,6 +353,10 @@ export class ServiceHost {
       const { targetUrl } = params as HostCalls['system.resolveProxy']['params']
       return this.options.systemProxyResolver(targetUrl)
     })
+    const networkOnlineResolver = this.options.networkOnlineResolver
+    if (networkOnlineResolver) {
+      endpoint.handle('network.isOnline', () => networkOnlineResolver())
+    }
   }
 
   /**

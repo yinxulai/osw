@@ -3,6 +3,8 @@ import { ModelConnectivityRequestSchema, type ModelConnectivityResult } from '@c
 import type { Protocol, Provider } from '@common/schemas'
 import { PROTOCOL_DISPLAY_NAMES, createProtocolAuthHeaders } from '@common/protocols'
 import { coreNetworkClient } from '@server/infrastructure/network/core-network'
+import { classifyInternetConnectivity } from '@server/infrastructure/network/internet-connectivity'
+import { isOutboundProxyConnectionError } from '@server/infrastructure/network/outbound-connector'
 import { getProvider, listProviderEndpoints } from '@server/database/provider-store'
 import { getSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { HttpRouter } from '@server/http-router'
@@ -160,7 +162,7 @@ async function probeEndpoint(input: ProbeInput): Promise<ModelConnectivityResult
     }
   } catch (error) {
     return fail({
-      ...classifyProbeError(error),
+      ...await classifyProbeError(error),
     })
   }
 }
@@ -240,13 +242,22 @@ function readUpstreamMessage(body: string): string | null {
  * 与传输层同一口径：超时的判据是文本（`transports/http.ts` 的 `Connection timeout`
  * / `Idle timeout` 就是从这里出去的），其余连接失败统一算上游不可达。
  */
-function classifyProbeError(error: unknown): Pick<ModelConnectivityResult, 'errorCode' | 'errorMessage'> {
+async function classifyProbeError(error: unknown): Promise<Pick<ModelConnectivityResult, 'errorCode' | 'errorMessage'>> {
   const message = error instanceof Error ? error.message : String(error)
   if (message.includes('CLIENT_REQUEST_ABORTED')) {
     return { errorCode: 'CLIENT_REQUEST_ABORTED', errorMessage: 'The connectivity test was cancelled' }
   }
+  if (isOutboundProxyConnectionError(error)) {
+    return { errorCode: 'OUTBOUND_PROXY_UNREACHABLE', errorMessage: message }
+  }
+  if (await classifyInternetConnectivity() === 'offline') {
+    return {
+      errorCode: 'INTERNET_UNAVAILABLE',
+      errorMessage: 'This device cannot access the internet; check Wi-Fi, Ethernet, or network settings',
+    }
+  }
   if (/timeout/i.test(message)) {
     return { errorCode: 'UPSTREAM_TIMEOUT', errorMessage: message }
   }
-  return { errorCode: 'UPSTREAM_ERROR', errorMessage: message }
+  return { errorCode: 'UPSTREAM_UNAVAILABLE', errorMessage: message }
 }
