@@ -12,7 +12,7 @@
  * 指向一个注释掉的地址，而且改回来要靠记忆。
  *
  * 为什么用模块级状态而不是把 `environment` 顺着调用链传下去：management 路由的 `handleApiRequest`
- * 收下 `environment` 之后只用于路径白名单，`HttpRouter` 调 handler 时并不会把它递进去
+ * 收下 `environment` 之后只用于路径白名单，路由 handler 并不会把它递进去
  * （`handler(req, res, body)`）。为这一个值去改 router 契约、九个 handler 与十几个 service 函数，
  * 换来的只是「少一个模块级变量」。这里沿用 core 里既有的做法——`configureSettingsDefaults`
  * （`database/settings-store.ts`）就是这么把启动期上下文交给模块的，且同样由 `ServerRuntime.start()`

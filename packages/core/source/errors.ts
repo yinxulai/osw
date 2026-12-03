@@ -5,7 +5,7 @@ import type { ApiErrorCode, Protocol } from '@common/schemas'
 
 /**
  * 服务端错误码就是 §`ApiErrorCodeSchema` 那一套：
- * 渲染进程靠 `errorCode` 做本地化，所以两边不能各维护一份名单，否则新增错误码时
+ * 渲染进程靠响应信封的 `status` 做本地化，所以两边不能各维护一份名单，否则新增错误码时
  * 只有一边知道，用户就会看到一句没翻译的英文原文。
  */
 export type ErrorCode = ApiErrorCode
