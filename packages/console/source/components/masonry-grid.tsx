@@ -3,8 +3,12 @@ import { closestCenter, pointerWithin, type CollisionDetection } from '@dnd-kit/
 import { arrayMove, type SortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
 
-/** 瀑布流用隐式行定位，行越小贴合越紧，但浏览器要维护的隐式行也越多，8px 是常见折中。 */
-const ROW_HEIGHT = 8
+/**
+ * 瀑布流用隐式行定位。轨道固定为 1px，卡片高度就能精确映射到跨度，不会因为向上取整
+ * 在本该只有 16px 的缝隙里多塞 0～7px；卡片自身的下内边距承担纵向间距，避免 `row-gap`
+ * 在每一条微行之间重复计算。
+ */
+const ROW_HEIGHT = 1
 /** 单列最小宽度：卡片里是一张模型表格，再窄就会被挤成两行文字。 */
 const DEFAULT_MIN_COLUMN_WIDTH = 420
 const DEFAULT_MAX_COLUMNS = 3
@@ -24,9 +28,9 @@ interface MasonryGridProps {
   className?: string
 }
 
-function toSpan(element: HTMLElement, gap: number) {
-  // n 行能提供 n * ROW_HEIGHT + (n - 1) * gap 的高度，取刚好放得下卡片的最小 n。
-  return Math.max(1, Math.ceil((element.offsetHeight + gap) / (ROW_HEIGHT + gap)))
+function toSpan(element: HTMLElement) {
+  // 条目的 `offsetHeight` 已包含卡片高度和它的下内边距（也就是与下一行的间距）。
+  return Math.max(1, Math.ceil(element.offsetHeight / ROW_HEIGHT))
 }
 
 /**
@@ -116,7 +120,7 @@ export function MasonryGrid(props: MasonryGridProps) {
         nextSpans[id] = appliedSpansRef.current[id] ?? 1
         continue
       }
-      const span = toSpan(element, gap)
+      const span = toSpan(element)
       nextSpans[id] = span
       if (appliedSpansRef.current[id] !== span) changed = true
     }
@@ -156,11 +160,20 @@ export function MasonryGrid(props: MasonryGridProps) {
         gridAutoRows: `${ROW_HEIGHT}px`,
         // dense 让后面的条目回填前面留下的空洞，否则短卡片下方会空出一大块。
         gridAutoFlow: 'row dense',
-        gap,
+        columnGap: gap,
+        rowGap: 0,
       }}
     >
       {items.map(item => (
-        <div key={item.id} data-masonry-id={item.id} className="min-w-0" style={{ gridRowEnd: `span ${spans[item.id] ?? 1}` }}>
+        <div
+          key={item.id}
+          data-masonry-id={item.id}
+          className="min-w-0"
+          style={{
+            gridRowEnd: `span ${spans[item.id] ?? 1}`,
+            paddingBottom: gap,
+          }}
+        >
           {item.node}
         </div>
       ))}

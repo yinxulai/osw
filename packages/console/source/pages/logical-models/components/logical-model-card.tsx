@@ -9,13 +9,14 @@ import {
 } from '@dnd-kit/core'
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { GripVertical, ListTree, Pencil, Plus, RefreshCw, Target, Trash2 } from 'lucide-react'
+import { GripVertical, ListTree, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslation } from '@/i18n/provider'
 import { cn } from '@/lib/utils'
 import { SortableProviderModel } from './sortable-provider-model'
@@ -110,55 +111,90 @@ export function LogicalModelCard(props: LogicalModelCardProps) {
     ? t('logicalModels.card.builtInDescription')
     : logicalModelDescription
 
-  // 卡片头分两行：上行是身份（名称 + 状态）与调度模式，下行是说明与卡片操作。
-  // 左侧留出与模型行一致的 24px 拖拽轨道，标题、说明和模型名沿同一条竖线对齐；
-  // 操作常驻在说明行右端，不再靠悬浮让位，避免标签页和标题在浮入时横向跳动。
+  // 拖拽、名称、模式切换和卡片操作全部放在同一行。
+  // 说明不是每次扫卡片都要读的数据，收进名称提示；悬停或键盘聚焦名称即可展开。
   const renderHeader = () => (
-    <CardHeader className="border-b border-border/50 pb-3">
-      <div className="flex w-full items-start gap-1.5">
-        <button
-          type="button"
-          className={cn(
-            'flex size-6 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-sm text-text-quaternary outline-none transition-colors hover:text-text-primary focus-visible:bg-accent focus-visible:text-text-primary focus-visible:ring-2 focus-visible:ring-state-accent-solid active:cursor-grabbing motion-reduce:transition-none',
-            dragging && 'text-text-secondary',
-          )}
-          aria-label={t('logicalModels.card.dragAria', { id: modelId })}
-          title={t('logicalModels.card.dragTitle')}
-          {...dragHandleProps}
-        >
-          <GripVertical size={14} />
-        </button>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-            <div className="flex min-w-32 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-              <CardTitle className="truncate font-mono" title={modelId}>{modelId}</CardTitle>
-              {builtIn && <Badge variant="muted" className="shrink-0">{t('logicalModels.card.builtIn')}</Badge>}
-              {coolingCount > 0 && <Badge variant="destructive" className="shrink-0">{t('logicalModels.card.cooling', { count: coolingCount })}</Badge>}
-            </div>
-            <Tabs className="shrink-0" value={mode} onValueChange={value => onModeChange(value as 'auto' | 'manual')}>
-              <TabsList>
-                <TabsTrigger value="auto" disabled={switchingMode} className="px-2.5 system-xs-medium"><RefreshCw size={12} className={switchingMode ? 'motion-safe:animate-spin' : undefined} /> {t('logicalModels.card.mode.auto')}</TabsTrigger>
-                <TabsTrigger value="manual" disabled={switchingMode} className="px-2.5 system-xs-medium"><Target size={12} /> {t('logicalModels.card.mode.manual')}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-          <div className="flex min-h-7 min-w-0 items-center justify-between gap-2">
-            <CardDescription className="min-w-0 flex-1 truncate" title={description || undefined}>
-              {description || '—'}
-            </CardDescription>
-            {(onEdit || onDelete) && (
-              <div className="flex shrink-0 items-center gap-0.5" data-slot="card-header-actions">
-                {onEdit && (
-                  <Button variant="ghost" size="icon-sm" className="text-text-tertiary hover:text-text-primary" onClick={onEdit} aria-label={t('logicalModels.card.editAria', { id: modelId })} title={t('logicalModels.card.editTitle')}><Pencil size={16} /></Button>
-                )}
-                {onDelete && (
-                  <Button variant="ghost" size="icon-sm" className="text-text-tertiary hover:text-text-destructive" onClick={onDelete} aria-label={t('logicalModels.card.deleteAria', { id: modelId })} title={t('logicalModels.card.deleteTitle')}><Trash2 size={16} /></Button>
-                )}
-              </div>
+    <CardHeader className="flex-row items-center gap-1.5 border-b border-border/50 px-2 pb-3">
+      <button
+        type="button"
+        className={cn(
+          'flex size-6 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-sm text-text-quaternary outline-none transition-colors hover:text-text-primary focus-visible:bg-accent focus-visible:text-text-primary focus-visible:ring-2 focus-visible:ring-state-accent-solid active:cursor-grabbing motion-reduce:transition-none',
+          dragging && 'text-text-secondary',
+        )}
+        aria-label={t('logicalModels.card.dragAria', { id: modelId })}
+        title={t('logicalModels.card.dragTitle')}
+        {...dragHandleProps}
+      >
+        <GripVertical size={14} />
+      </button>
+
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <CardTitle className="min-w-0 font-mono">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                className="block truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-state-accent-solid"
+                tabIndex={description ? 0 : undefined}
+              >
+                {modelId}
+              </span>
+            </TooltipTrigger>
+            {description && (
+              <TooltipContent
+                side="bottom"
+                align="start"
+                sideOffset={6}
+                className="max-w-sm whitespace-normal text-left leading-4"
+              >
+                {description}
+              </TooltipContent>
             )}
-          </div>
-        </div>
+          </Tooltip>
+        </CardTitle>
+        {builtIn && <Badge variant="muted" className="shrink-0">{t('logicalModels.card.builtIn')}</Badge>}
+        {coolingCount > 0 && <Badge variant="destructive" className="shrink-0">{t('logicalModels.card.cooling', { count: coolingCount })}</Badge>}
       </div>
+
+      <Tabs
+        className="shrink-0 gap-0"
+        value={mode}
+        onValueChange={value => onModeChange(value as 'auto' | 'manual')}
+      >
+        <TabsList className="relative inline-grid h-7 grid-cols-2 items-stretch overflow-visible rounded-lg bg-inset p-0.5 group-data-horizontal/tabs:h-7">
+          <span
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-card shadow-card transition-transform duration-200 ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none',
+              mode === 'manual' && 'translate-x-full',
+            )}
+          />
+          <TabsTrigger
+            value="auto"
+            disabled={switchingMode}
+            className="relative z-10 h-full min-w-0 px-2 py-0 system-2xs-medium hover:text-text-secondary data-[state=active]:bg-transparent data-[state=active]:text-text-primary data-[state=active]:shadow-none data-active:bg-transparent data-active:shadow-none"
+          >
+            {t('logicalModels.card.mode.auto')}
+          </TabsTrigger>
+          <TabsTrigger
+            value="manual"
+            disabled={switchingMode}
+            className="relative z-10 h-full min-w-0 px-2 py-0 system-2xs-medium hover:text-text-secondary data-[state=active]:bg-transparent data-[state=active]:text-text-primary data-[state=active]:shadow-none data-active:bg-transparent data-active:shadow-none"
+          >
+            {t('logicalModels.card.mode.manual')}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {(onEdit || onDelete) && (
+        <div className="flex shrink-0 items-center gap-0.5" data-slot="card-header-actions">
+          {onEdit && (
+            <Button variant="ghost" size="icon-xs" className="text-text-tertiary hover:text-text-primary" onClick={onEdit} aria-label={t('logicalModels.card.editAria', { id: modelId })} title={t('logicalModels.card.editTitle')}><Pencil className="size-3.5" /></Button>
+          )}
+          {onDelete && (
+            <Button variant="ghost" size="icon-xs" className="text-text-tertiary hover:text-text-destructive" onClick={onDelete} aria-label={t('logicalModels.card.deleteAria', { id: modelId })} title={t('logicalModels.card.deleteTitle')}><Trash2 className="size-3.5" /></Button>
+          )}
+        </div>
+      )}
     </CardHeader>
   )
 

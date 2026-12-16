@@ -224,7 +224,7 @@ export function ProviderModelRow(props: ProviderModelRowProps) {
             「处理中 > 模型停用 > 冷却 > 已选中/待命 > 绑定停用」，两边不可能再各自漂移。 */}
         <Badge
           variant={badge.tone}
-          className="col-start-1 row-start-1 justify-self-end transition-opacity duration-150 group-hover/row:opacity-0 group-focus-within/actions:opacity-0 motion-reduce:transition-none"
+          className="pointer-events-none col-start-1 row-start-1 justify-self-end transition-opacity duration-150 group-hover/row:opacity-0 group-focus-within/actions:opacity-0 motion-reduce:transition-none"
         >
           <span
             className={cn(
@@ -235,7 +235,7 @@ export function ProviderModelRow(props: ProviderModelRowProps) {
           />
           {t(badge.key, badge.count !== undefined ? { count: badge.count } : undefined)}
         </Badge>
-        <div className="pointer-events-none col-start-1 row-start-1 flex items-center justify-end gap-1 justify-self-end opacity-0 transition-opacity duration-150 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none">
+        <div className="pointer-events-none relative z-10 col-start-1 row-start-1 flex items-center justify-end gap-1 justify-self-end opacity-0 transition-opacity duration-150 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none">
           {/* 模型本体被全局停用时，绑定开关置灰：打开的绑定不会被调度（`getAvailableModels`
               要求模型本体也是启用的），所以这里不能只画成「待命」。 */}
           <Switch
