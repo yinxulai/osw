@@ -1,14 +1,19 @@
 import { useState } from 'react'
 import { ReceiptText, RefreshCw } from 'lucide-react'
-import type { AnalyticsRange } from '@common/schemas'
 import { getRouteApi, useNavigate, useParams } from '@tanstack/react-router'
 import { AsyncState } from '@/components/async-state'
+import { DateRangePicker, type DateRangeValue } from '@/components/date-range-picker'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageContent, PageHeader, PageLayout } from '@/components/layout'
 import { useTranslation } from '@/i18n/provider'
 import { cn } from '@/lib/utils'
+import {
+  ANALYTICS_MAX_RANGE_DAYS,
+  analyticsWindowToDateRange,
+  localDateRangeToAnalyticsWindow,
+} from '@/lib/calendar-day'
 import { routePaths } from '@/routing/routes'
+import { analyticsWindowToOverviewSearch, overviewSearchToAnalyticsWindow } from '@/routing/overview-search'
 import { useOverviewService, useProviderAnalyticsDetail } from './service'
 import { OverviewBillDialog } from './components/overview-bill-dialog'
 import { OverviewDashboard } from './components/overview-dashboard'
@@ -25,30 +30,40 @@ import { useOverviewBillContent } from './hooks/use-overview-bill-content'
 const overviewRouteApi = getRouteApi(routePaths.overview)
 
 export function OverviewPage() {
-  const { range } = overviewRouteApi.useSearch()
+  const search = overviewRouteApi.useSearch()
+  const window = overviewSearchToAnalyticsWindow(search)
+  const dateRange = analyticsWindowToDateRange(window)
+  const rangeSearch = search.range ? { range: search.range } : { from: search.from, to: search.to }
   // `/overview` 索引页没有该参数，`strict: false` 拿到整个路由树的参数并集。
   const { providerId } = useParams({ strict: false })
-  // `from` 固定到父路由：切 range 时保持当前层级（列表页或某个供应商下钻页）。
+  // `from` 固定到父路由：切范围时保持当前层级（列表页或某个供应商下钻页）。
   const navigate = useNavigate({ from: routePaths.overview })
-  const { data, loading, refreshing, error, refresh } = useOverviewService(range)
-  const providerDetail = useProviderAnalyticsDetail(providerId ?? null, range)
+  const { data, loading, refreshing, error, refresh } = useOverviewService(window)
+  const providerDetail = useProviderAnalyticsDetail(providerId ?? null, window)
   const t = useTranslation()
   // 「用量分布」的画法记在页面这一层，而不是那张卡片里：切 range 时数据未到会先走骨架，
   // 卡片本身会被卸载，状态留在里面会被打回默认值（用户切到柱状图再换范围就丢了）。
-  const [distributionMode, setDistributionMode] = useState<UsageDistributionMode>('heatmap')
+  const [distributionMode, setDistributionMode] = useState<UsageDistributionMode>('bars')
   const [billOpen, setBillOpen] = useState(false)
-  const receipt = useBillReceipt({ open: billOpen, range })
+  const receipt = useBillReceipt({ open: billOpen, window })
   const selectedProviderName = providerDetail.data?.summary.providerName
     ?? data?.providerStats.find(provider => provider.providerId === providerId)?.providerName
 
   const { statusLabel: billStatusLabel, contentProps: billContentProps } = useOverviewBillContent({
     providerId,
-    range,
+    window,
     data,
     providerDetail: providerDetail.data,
     selectedProviderName,
     receipt,
   })
+
+  function applyDateRange(next: DateRangeValue) {
+    if (next.from === null || next.to === null) return
+    const nextWindow = localDateRangeToAnalyticsWindow(next.from, next.to)
+    if (!nextWindow) return
+    void navigate({ search: analyticsWindowToOverviewSearch(nextWindow) })
+  }
 
   const renderProviderBody = () => (
     <AsyncState
@@ -78,7 +93,7 @@ export function OverviewPage() {
           onSelectProvider={provider => void navigate({
             to: routePaths.overviewProvider,
             params: { providerId: provider.providerId },
-            search: { range },
+            search: rangeSearch,
           })}
         />
       ) : null}
@@ -100,13 +115,14 @@ export function OverviewPage() {
               <ReceiptText size={13} />
               {t('overview.bill.action')}
             </Button>
-            <Tabs value={range} onValueChange={value => void navigate({ search: { range: value as AnalyticsRange } })}>
-              <TabsList>
-                <TabsTrigger value="today" className="px-2.5 text-xs">{t('overview.range.today')}</TabsTrigger>
-                <TabsTrigger value="7d" className="px-2.5 text-xs">{t('overview.range.7d')}</TabsTrigger>
-                <TabsTrigger value="30d" className="px-2.5 text-xs">{t('overview.range.30d')}</TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <DateRangePicker
+              value={dateRange}
+              onChange={applyDateRange}
+              label={t('overview.range.label')}
+              className="w-60"
+              maxDays={ANALYTICS_MAX_RANGE_DAYS}
+              allowClear={false}
+            />
             <Button variant="outline" size="icon" title={t('overview.refresh')} aria-label={t('overview.refresh')} disabled={activeRefreshing} onClick={() => void refreshActiveView()}>
               <RefreshCw size={14} className={cn(activeRefreshing && 'animate-spin')} />
             </Button>

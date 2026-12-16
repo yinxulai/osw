@@ -69,6 +69,28 @@ describe('路由路径契约', () => {
     expect(leafMatch('/overview/demo', { range: '30d' })?.search.range).toBe('30d')
   })
 
+  it('概览页支持严格的自定义日期范围，非法组合统一回退到 7d', () => {
+    expect(leafMatch(routePaths.overview, { from: '2026-01-01', to: '2026-01-15' })?.search).toEqual({
+      from: '2026-01-01',
+      to: '2026-01-15',
+      lang: undefined,
+      theme: undefined,
+    })
+    for (const search of [
+      { from: '2026-02-30', to: '2026-03-01' },
+      { from: '2026-01-15', to: '2026-01-01' },
+      { from: '2024-01-01', to: '2025-01-01' },
+      { from: '2026-01-01' },
+      { range: '7d', from: '2026-01-01', to: '2026-01-02' },
+    ]) {
+      expect(leafMatch(routePaths.overview, search)?.search.range, JSON.stringify(search)).toBe('7d')
+    }
+    expect(leafMatch(routePaths.overview, { from: '2024-01-01', to: '2024-12-31' })?.search).toMatchObject({
+      from: '2024-01-01',
+      to: '2024-12-31',
+    })
+  })
+
   it('运行日志的关键词会被裁剪，空值直接丢弃', () => {
     expect(leafMatch(routePaths.logs, { q: '  abc  ' })?.search.q).toBe('abc')
     expect(leafMatch(routePaths.logs, { q: '   ' })?.search.q).toBeUndefined()
@@ -93,6 +115,13 @@ describe('路由路径契约', () => {
       search: { range: 'today' },
     }).href
     expect(href).toBe('/overview/abc?range=today')
+
+    const customHref = router.buildLocation({
+      to: routePaths.overviewProvider,
+      params: { providerId: 'abc' },
+      search: { from: '2026-01-01', to: '2026-01-15' },
+    }).href
+    expect(customHref).toBe('/overview/abc?from=2026-01-01&to=2026-01-15')
   })
 
   it('客户端详情的链接会把客户端 key 写进路径', () => {

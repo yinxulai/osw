@@ -355,7 +355,7 @@ function AttemptHeader(props: AttemptHeaderProps) {
         <span className="flex h-4 shrink-0 items-center justify-center">
           <span
             className={cn(
-              'relative flex size-4 shrink-0 items-center justify-center rounded-[5px] border font-mono system-2xs-medium tabular-nums',
+              'relative flex size-4 shrink-0 items-center justify-center rounded-md border font-mono system-2xs-medium tabular-nums',
               OUTCOME_GROUP_CLASS[group.outcome],
             )}
           >

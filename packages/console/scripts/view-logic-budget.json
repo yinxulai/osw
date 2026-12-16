@@ -1,7 +1,7 @@
 {
   "$comment": "视图逻辑账本：每个 .tsx 允许有几个模块作用域纯函数。只准降不准升；新文件不在表里，按 0 起算。由 packages/console/scripts/check-console-view-purity.mjs 读取。",
   "components/app-sidebar.tsx": 1,
-  "components/date-range-picker.tsx": 3,
+  "components/date-range-picker.tsx": 0,
   "components/error-boundary.tsx": 1,
   "components/masonry-grid.tsx": 1,
   "components/ui/animated-theme-toggler.tsx": 1,

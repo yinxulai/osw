@@ -19,7 +19,9 @@ import {
   findAgentClientApplyConfig,
   type AgentClientApplyConfig,
   type AgentClientFieldRole,
+  type AgentClientModelCatalogConfig,
   type AgentClientTemplateContext,
+  type AgentClientTemplateValue,
 } from '@common/clients'
 import { currentLocalProviderIdentity } from './environment'
 
@@ -55,6 +57,8 @@ export interface ClientApplyRule {
   }
   /** 模型字段的值前缀**模板**（如 `{{providerId}}/`）；展开时按身份替换。 */
   modelPrefix?: string
+  /** 模型选择器所需的目录配方，与注册表里的声明保持同一份数据。 */
+  modelCatalog?: AgentClientModelCatalogConfig
 }
 
 /** 模板展开用的实值：配方里的占位符与它一一对应。 */
@@ -80,6 +84,7 @@ function toRule(config: AgentClientApplyConfig): ClientApplyRule {
       build: (context, identity) => expandAgentClientTemplate(template, templateContext(context, identity)) as Record<string, unknown>,
     }
   }
+  if (config.modelCatalog) rule.modelCatalog = config.modelCatalog
   return rule
 }
 
@@ -158,4 +163,75 @@ export function stripModelPrefix(rule: ClientApplyRule, value: string, identity:
 /** 直接把注册表里的配置取出来（测试用：校验模板本身，而不是展开之后的函数）。 */
 export function getClientApplyConfig(clientKey: string): AgentClientApplyConfig | null {
   return findAgentClientApplyConfig(clientKey)
+}
+
+/** 生成模型目录时需要的逻辑模型字段。未启用或已删除的模型不应传进来。 */
+export interface ClientModelCatalogSource {
+  modelId: string
+  description: string
+  enabled: boolean
+}
+
+const MODEL_CATALOG_PLACEHOLDER = /\{\{(\w+)\}\}/g
+
+interface ClientModelCatalogTemplateContext {
+  modelId: string
+  modelDisplayName: string
+  modelDescription: string
+  modelPriority: number
+}
+
+function modelCatalogPlaceholderValue(context: ClientModelCatalogTemplateContext, name: string): string | number {
+  switch (name) {
+    case 'modelId':
+      return context.modelId
+    case 'modelDisplayName':
+      return context.modelDisplayName
+    case 'modelDescription':
+      return context.modelDescription
+    case 'modelPriority':
+      return context.modelPriority
+    default:
+      throw new Error(`Unknown agent client model catalog placeholder: {{${name}}}`)
+  }
+}
+
+function expandModelCatalogTemplate(value: AgentClientTemplateValue, context: ClientModelCatalogTemplateContext): AgentClientTemplateValue {
+  if (typeof value === 'string') {
+    // Priority is a numeric field in Codex's catalog schema. Preserve that type when the
+    // placeholder is the whole value, while still allowing it inside a larger string.
+    if (/^\{\{modelPriority\}\}$/.test(value)) return context.modelPriority
+    return value.replace(MODEL_CATALOG_PLACEHOLDER, (_match, name: string) => String(modelCatalogPlaceholderValue(context, name)))
+  }
+  if (Array.isArray(value)) return value.map(item => expandModelCatalogTemplate(item, context))
+  if (value !== null && typeof value === 'object') {
+    const expanded: Record<string, AgentClientTemplateValue> = {}
+    for (const [key, item] of Object.entries(value)) {
+      const expandedKey = expandModelCatalogTemplate(key, context)
+      expanded[String(expandedKey)] = expandModelCatalogTemplate(item, context)
+    }
+    return expanded
+  }
+  return value
+}
+
+/**
+ * 把逻辑模型展开成客户端的模型目录项。
+ *
+ * 顺序沿用 `listLogicalModels()`，只保留启用项；优先级从零开始，保证同一份模型清单每次
+ * 生成的结果完全一致。描述为空时使用注册表里的兜底说明。
+ */
+export function expandAgentClientModelCatalog(config: AgentClientModelCatalogConfig, models: readonly ClientModelCatalogSource[]): Record<string, unknown>[] {
+  return models
+    .filter(model => model.enabled)
+    .map((model, modelPriority) => {
+      const description = model.description.trim()
+      const context: ClientModelCatalogTemplateContext = {
+        modelId: model.modelId,
+        modelDisplayName: `${config.displayNamePrefix}${model.modelId}`,
+        modelDescription: description || config.fallbackDescription,
+        modelPriority,
+      }
+      return expandModelCatalogTemplate(config.itemTemplate, context) as Record<string, unknown>
+    })
 }

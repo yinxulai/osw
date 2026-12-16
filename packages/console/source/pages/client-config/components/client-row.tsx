@@ -6,19 +6,18 @@ import { AGENT_CLIENT_DEFINITION_BY_KEY } from '@/catalog/clients'
 import { routePaths } from '@/routing/routes'
 import { cn } from '@/lib/utils'
 import { ClientIcon } from './client-icon'
-import { CoverageBadge } from './coverage-badge'
 import { formatVersionTime } from '../lib/relative-time'
 
 /**
  * 列表的列模板。**表头与每一行共用同一份**，列才会落在同一条竖线上。
  *
- * 三列事实（配置状态 / 最近更新 / 历史版本）给固定宽：它们的内容长度不随客户端变化，
+ * 两列事实（最近更新 / 历史版本）给固定宽：它们的内容长度不随客户端变化，
  * 定死之后每行的徽标、时间、版本数才会对齐；名字列吃掉剩下的宽度。
  * 窄屏（< md）只留「名字 + 箭头」两列——注册表里最长的路径有 33 个字符，
- * 再加三列事实在这个宽度里只会挤成一团，整块消失比压扁了更好读。
+ * 再加两列事实在这个宽度里只会挤成一团，整块消失比压扁了更好读。
  */
 export const CLIENT_ROW_COLUMNS =
-  'grid grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-3 md:grid-cols-[minmax(0,1fr)_9rem_7.5rem_5rem_1.5rem]'
+  'grid grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-3 md:grid-cols-[minmax(0,1fr)_7.5rem_5rem_1.5rem]'
 
 interface ClientRowProps {
   item: ClientConfigOverviewItem
@@ -32,8 +31,8 @@ interface ClientRowProps {
  * 逐行再来一颗，同一件事就有两种入口，而这一页真正要下钻的是「这一行到底改了什么」。
  * 单个客户端的生效在详情页里，那里能看到它要改的那几行。
  *
- * 三列事实**不带标签**：标签已经收进表头（`ClientListHeader`）只说一次。
- * 如果逐行再印一遍，七行就等于把同一句话重复 21 遍，每一行真正要看的「这一行改了什么」
+ * 两列事实**不带标签**：标签已经收进表头（`ClientListHeader`）只说一次。
+ * 如果逐行再印一遍，七行就等于把同一句话重复 14 遍，每一行真正要看的「这一行改了什么」
  * 反而被标签满屏的重复噪声盖住。
  */
 export function ClientRow(props: ClientRowProps) {
@@ -56,9 +55,6 @@ export function ClientRow(props: ClientRowProps) {
           </div>
         </div>
 
-        <div className="hidden md:block">
-          <CoverageBadge autoFill={item.autoFill} coverage={item.coverage} pendingChanges={item.pendingChanges} />
-        </div>
         {/* 空值一律 `—`：布局不随数据有无而变，有值的行也不该重排。 */}
         <div className="hidden system-xs-regular text-text-secondary md:block">
           {item.modifiedTime === null
@@ -93,7 +89,6 @@ export function ClientListHeader() {
       <div className={cn('min-w-0 px-4 py-2', CLIENT_ROW_COLUMNS)}>
         {/* 名字列没有标签：图标 + 名字自己就说明了这一列是什么。 */}
         <span />
-        <span className={labelClass}>{t('clientConfig.list.coverage')}</span>
         <span className={labelClass}>{t('clientConfig.list.modified')}</span>
         <span className={labelClass}>{t('clientConfig.list.versions')}</span>
         <span />

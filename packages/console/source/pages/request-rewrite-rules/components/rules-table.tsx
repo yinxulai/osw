@@ -95,7 +95,7 @@ export function RulesTable(props: RulesTableProps) {
 
       <div className="min-h-0 flex-1 overflow-auto">
         <Table className={cn('w-full text-left text-xs', !showEmpty && 'min-w-205')}>
-          <TableHeader className={cn(tableHeaderClass, 'sticky top-0 z-10')}>
+          <TableHeader className={cn(tableHeaderClass, 'sticky top-0 z-sticky')}>
             <TableRow>
               <TableHead className="px-4 py-2">{t('rules.table.column.rule')}</TableHead>
               <TableHead className="w-28 px-3 py-2">{t('rules.table.column.scope')}</TableHead>

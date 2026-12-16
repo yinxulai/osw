@@ -6,11 +6,11 @@ import { cn } from '@/lib/utils'
 /** 浮层面板外观，复制自上游 UI 包的 `overlay-shared.ts` 的 `menuPopupSurfaceClassName`。
    *  `workflow-ui-surface` 用于在浮层（被 portal 到 body）内还原上游的圆角刻度。 */
   export const PANEL_POPUP_SURFACE_CLASSNAME =
-    'workflow-ui-surface rounded-xl border-[0.5px] border-components-panel-border bg-components-panel-bg-blur p-1 ring-0 shadow-none backdrop-blur-[5px] focus:ring-0 focus:shadow-none'
+    'workflow-ui-surface rounded-xl border-[0.5px] border-components-panel-border bg-components-panel-bg-blur p-1 ring-0 shadow-none backdrop-blur-panel focus:ring-0 focus:shadow-none'
 
 /** 浮层菜单项，复制自上游 `overlay-shared.ts` 的 `menuItemClassName`。 */
 export const PANEL_POPUP_ITEM_CLASSNAME =
-  'mx-1 h-8 gap-1 rounded-lg px-2 text-[13px] leading-4 text-text-secondary focus:bg-state-base-hover focus:text-text-primary not-data-[variant=destructive]:focus:**:text-text-primary'
+  'mx-1 h-8 gap-1 rounded-lg px-2 text-compact text-text-secondary focus:bg-state-base-hover focus:text-text-primary not-data-[variant=destructive]:focus:**:text-text-primary'
 
 type NodePanelHintProps = {
   children: ReactNode

@@ -15,6 +15,7 @@ import {
   type ClientApplyIdentity,
   type ClientApplyRule,
   concreteProviderEntryPath,
+  expandAgentClientModelCatalog,
   getClientApplyConfig,
   getClientApplyRule,
   getClientApplyRuleKeys,
@@ -412,5 +413,61 @@ describe('model slots', () => {
     const opencode = getClientApplyConfig('opencode')!
 
     expect(resolveAgentClientSlotValue(opencode, { model: 'osw/gpt-5' }, 'model')).toBe('gpt-5')
+  })
+})
+
+describe('model catalogs', () => {
+  it('expands enabled logical models in queue order with numeric priority', () => {
+    const catalog = getClientApplyConfig('codex')!.modelCatalog!
+    const items = expandAgentClientModelCatalog(catalog, [
+      { modelId: 'primary', description: 'Primary queue', enabled: true },
+      { modelId: 'disabled', description: 'Disabled queue', enabled: false },
+      { modelId: 'fallback', description: '   ', enabled: true },
+    ])
+
+    expect(items).toHaveLength(2)
+    expect(items[0]).toMatchObject({
+      slug: 'primary',
+      display_name: 'OSW/primary',
+      description: 'Primary queue',
+      priority: 0,
+    })
+    expect(items[1]).toMatchObject({
+      slug: 'fallback',
+      display_name: 'OSW/fallback',
+      description: 'Routed through One Switch',
+      priority: 1,
+    })
+    expect(typeof (items[0] as { priority?: unknown }).priority).toBe('number')
+  })
+
+  it('interpolates catalog placeholders and refuses unknown ones', () => {
+    const catalog = getClientApplyConfig('codex')!.modelCatalog!
+    const custom = {
+      ...catalog,
+      itemTemplate: {
+        id: '{{modelId}}',
+        label: '{{modelDisplayName}}',
+        description: '{{modelDescription}}',
+        priority: '{{modelPriority}}',
+        combined: '{{modelId}}-{{modelPriority}}',
+      },
+    }
+
+    expect(expandAgentClientModelCatalog(custom, [{ modelId: 'chat', description: '', enabled: true }])).toEqual([
+      {
+        id: 'chat',
+        label: 'OSW/chat',
+        description: 'Routed through One Switch',
+        priority: 0,
+        combined: 'chat-0',
+      },
+    ])
+    expect(() =>
+      expandAgentClientModelCatalog(
+        { ...catalog, itemTemplate: { bad: '{{baseUrl}}' } },
+        [{ modelId: 'chat', description: '', enabled: true }],
+      ),
+    ).toThrow(/baseUrl/)
   })
 })

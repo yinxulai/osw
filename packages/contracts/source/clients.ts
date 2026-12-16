@@ -102,6 +102,7 @@ export type {
   AgentClientFieldRole,
   AgentClientFileDefinition,
   AgentClientFileShape,
+  AgentClientModelCatalogConfig,
   AgentClientModelSlot,
   AgentClientProtocol,
   AgentClientPlatform,

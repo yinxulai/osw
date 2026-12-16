@@ -49,7 +49,7 @@ function renderIcons(endpoints: ProviderModelRouteEndpoint[]) {
 /** 每个图标都是一个带 `aria-label` 的 span。 */
 function iconLabels(): string[] {
   return screen.queryAllByLabelText(/.+/)
-    .filter(el => el.tagName === 'SPAN' && el.className.includes('size-5'))
+    .filter(el => el.tagName === 'SPAN')
     .map(el => el.getAttribute('aria-label') ?? '')
 }
 

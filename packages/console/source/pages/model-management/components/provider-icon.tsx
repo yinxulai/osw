@@ -42,6 +42,7 @@ function BrandMark(props: BrandMarkProps) {
       aria-hidden="true"
     >
       <defs>
+        {/* 品牌标志渐变色属于品牌资产，不映射到应用语义色。 */}
         <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="41" y1="16" x2="215" y2="241">
           <stop offset="0" stopColor="#FFE066" />
           <stop offset="0.38" stopColor="#FF9500" />

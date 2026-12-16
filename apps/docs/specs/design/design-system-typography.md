@@ -6,7 +6,7 @@
 > 上游数值的出处与横向对照在 [`design-token-mapping.md`](./design-token-mapping.md) §2、§5；
 > 本文只讲**怎么用**：字重、行高、字距、数字与等宽、截断与换行。
 >
-> **本文不改代码**：现状一律标注，缺口登记为待办。
+> 本轮已将排版 token 拆到 `styles/tokens/typography.css` 并完成字号归位；下文按当前源码记录。
 
 ## 0. 现状摘要
 
@@ -14,11 +14,11 @@ osw 有**两套并存的字阶**，这是本文最重要的一件事——它们
 
 | 体系 | 定义在哪 | `2xs` | `xs` | `sm` | `md` | `xl` |
 | --- | --- | --- | --- | --- | --- | --- |
-| **`system-*` 实用类** | `styles/index.css:394-539`（`@utility`） | **11px** | **12px** | **13px** | **14px** | **16px** |
-| **Tailwind `text-*`** | Tailwind 内置刻度 | 由 `--text-2xs` 定义 = **11px** | 12px | **14px** | — | — |
+| **`system-*` 实用类** | `styles/tokens/typography.css`（`@utility`） | **11px** | **12px** | **13px** | **14px** | **16px** |
+| **Tailwind `text-*`** | Tailwind 内置刻度 + 本仓补格 | `text-2xs` = **11px** | 12px | `text-compact` = **13px** | **14px** | — |
 
 > ⚠️ **`sm` 在两套里不是一个字号**：`system-sm-*` = **13px**，`text-sm` = **14px**。
-> `xs`（12px）与 `2xs`（11px）两边一致，只有 `sm` 撞车。
+> `xs`（12px）与 `2xs`（11px）两边一致；13px 另用明确的 `text-compact`，不要拿 `text-sm` 猜。
 > 把 `text-sm` 换成 `system-sm-medium` 会**同时**改掉字号（14→13）和字重（继承→500）。
 > 这是本仓库最容易写错的一处，改之前先确认要的是哪个 `sm`。
 
@@ -26,43 +26,42 @@ osw 有**两套并存的字阶**，这是本文最重要的一件事——它们
 
 ## 1. `system-*` 是主要字阶
 
-排版的主体是 `styles/index.css:394-539` 的 `@utility` 块——**24 个**已定义，**16 个在用**。
+排版的主体是 `styles/tokens/typography.css` 的 `@utility` 块——**23 个**已定义，**全部在用**。
 
-### 1.1 完整阶梯（`[源码]`，逐条抄自 `styles/index.css`）
+### 1.1 完整阶梯（`[源码]`，逐条抄自 `styles/tokens/typography.css`）
 
 | 实用类 | 字号 | 字重 | 行高 | 大小写 | 使用次数 |
 | --- | --- | --- | --- | --- | --- |
-| `system-2xs-regular` | 11px | 400 | 16px | — | **119** |
-| `system-2xs-medium` | 11px | 500 | 16px | — | **52** |
-| `system-2xs-medium-uppercase` | 11px | 500 | 16px | UPPER | **10** |
-| `system-2xs-semibold` | 11px | 600 | 16px | — | 1 |
-| `system-2xs-semibold-uppercase` | 11px | 600 | 16px | UPPER | 1 |
-| `system-2xs-regular-uppercase` | 11px | 400 | 16px | UPPER | **0（未用）** |
-| `system-xs-regular` | 12px | 400 | 16px | — | **135** |
-| `system-xs-medium` | 12px | 500 | 16px | — | **87** |
-| `system-xs-semibold` | 12px | 600 | 16px | — | 4 |
-| `system-xs-regular-uppercase` | 12px | 400 | 16px | UPPER | **0（未用）** |
-| `system-xs-medium-uppercase` | 12px | 500 | 16px | UPPER | **0（未用）** |
-| `system-xs-semibold-uppercase` | 12px | 600 | 16px | UPPER | **0（未用）** |
-| `system-sm-regular` | 13px | 400 | 16px | — | 1 |
-| `system-sm-medium` | 13px | 500 | 16px | — | **31** |
-| `system-sm-semibold` | 13px | 600 | 16px | — | 4 |
-| `system-sm-medium-uppercase` | 13px | 500 | 16px | UPPER | **0（未用）** |
-| `system-sm-semibold-uppercase` | 13px | 600 | 16px | UPPER | 1 |
-| `system-md-regular` | 14px | 400 | 20px | — | **0（未用）** |
-| `system-md-medium` | 14px | 500 | 20px | — | 4 |
-| `system-md-semibold` | 14px | 600 | 20px | — | 3 |
-| `system-md-semibold-uppercase` | 14px | 600 | 20px | UPPER | **0（未用）** |
-| `system-xl-medium` | 16px | 500 | 24px | — | 1 |
-| `system-xl-semibold` | 16px | 600 | 24px | — | 8 |
-| `system-kbd` | 12px | 500 | 16px | — | **0（未用）** |
+| `system-2xs-regular` | 11px | 400 | 16px | — | **126** |
+| `system-2xs-medium` | 11px | 500 | 16px | — | **47** |
+| `system-2xs-medium-uppercase` | 11px | 500 | 16px | UPPER | **11** |
+| `system-2xs-semibold-uppercase` | 11px | 600 | 16px | UPPER | 2 |
+| `system-2xs-regular-uppercase` | 11px | 400 | 16px | UPPER | 1 |
+| `system-xs-regular` | 12px | 400 | 16px | — | **137** |
+| `system-xs-medium` | 12px | 500 | 16px | — | **93** |
+| `system-xs-semibold` | 12px | 600 | 16px | — | 7 |
+| `system-xs-regular-uppercase` | 12px | 400 | 16px | UPPER | 1 |
+| `system-xs-medium-uppercase` | 12px | 500 | 16px | UPPER | 1 |
+| `system-xs-semibold-uppercase` | 12px | 600 | 16px | UPPER | 1 |
+| `system-sm-regular` | 13px | 400 | 16px | — | 3 |
+| `system-sm-medium` | 13px | 500 | 16px | — | **35** |
+| `system-sm-semibold` | 13px | 600 | 16px | — | 3 |
+| `system-sm-medium-uppercase` | 13px | 500 | 16px | UPPER | 1 |
+| `system-sm-semibold-uppercase` | 13px | 600 | 16px | UPPER | 2 |
+| `system-md-regular` | 14px | 400 | 20px | — | 1 |
+| `system-md-medium` | 14px | 500 | 20px | — | 5 |
+| `system-md-semibold` | 14px | 600 | 20px | — | 4 |
+| `system-md-semibold-uppercase` | 14px | 600 | 20px | UPPER | 1 |
+| `system-xl-medium` | 16px | 500 | 24px | — | 2 |
+| `system-xl-semibold` | 16px | 600 | 24px | — | 9 |
+| `system-kbd` | 12px | 500 | 16px | — | 1 |
 
 **复现命令**：
 
 ```bash
 cd packages/console/source
-rg -o --no-filename '^@utility (system-[a-z0-9-]+)' -r '$1' styles/index.css   # 定义
-rg -o --no-filename '\bsystem-[a-z0-9-]+\b' --glob '*.tsx' . | sort | uniq -c   # 使用
+rg -o --no-filename '^@utility (system-[a-z0-9-]+)' -r '$1' styles/tokens/typography.css   # 定义
+rg -o --no-filename '\bsystem-[a-z0-9-]+\b' --glob '*.{ts,tsx}' . | sort | uniq -c               # 使用
 ```
 
 ### 1.2 从这张表读出的三条规则
@@ -71,30 +70,24 @@ rg -o --no-filename '\bsystem-[a-z0-9-]+\b' --glob '*.tsx' . | sort | uniq -c   
 | --- | --- | --- |
 | 1 | **字号只有 5 档：11 / 12 / 13 / 14 / 16px** | 表里只有这五个值。**没有 10、15、18px** |
 | 2 | **行高只有 3 档：16 / 20 / 24px**，且 **≤13px 一律 16px** | 11、12、13px 三档共用 16px 行高——这是本系统的排版基线 |
-| 3 | **"字号 + 字重 + 大小写"是一个整体**，不是三个独立旋钮 | 24 个实用类是这三者的组合。**不要**写成 `system-xs-regular font-medium`——那是在拆开一个已封装的组合 |
+| 3 | **"字号 + 字重 + 大小写"是一个整体**，不是三个独立旋钮 | 23 个实用类是这三者的组合。**不要**写成 `system-xs-regular font-medium`——那是在拆开一个已封装的组合 |
 
 **关于第 3 条的例外**：`font-medium` 单独出现 **52 次**、`font-normal` **22 次**、`font-semibold` **5 次**。
 它们多数落在**不用 `system-*` 的地方**（`text-sm` / `text-xs` 的调用点、`<body>` 默认）。
 **规则**：用 `system-*` 时字重由它给；不用 `system-*` 时才单独写 `font-*`。
 
-### 1.3 未使用的 8 个：要不要删
+### 1.3 23 个 utility 已全部接入
 
-`system-2xs-regular-uppercase`、`system-xs-regular-uppercase`、`system-xs-medium-uppercase`、
-`system-xs-semibold-uppercase`、`system-sm-medium-uppercase`、`system-md-regular`、
-`system-md-semibold-uppercase`、`system-kbd`。
-
-**本文不建议删**（删除是代码改动，不在范围内）。但登记一条**倾向**：
-
-> 下一档字号（`md` = 14px）里只有 `medium` / `semibold` 在用，`regular` **从未被用过**——
-> 说明 14px 的正文需求实际由 `text-sm` 承担。选字阶时优先用**已经被大量使用**的档
-> （`system-xs-regular` 135 次、`system-2xs-regular` 119 次、`system-xs-medium` 87 次），
-> 新增用法的优先级最低的是那 8 个 0 使用的组合。
+原先 0 使用的 `system-2xs-regular-uppercase`、`system-xs-regular-uppercase`、
+`system-xs-medium-uppercase`、`system-xs-semibold-uppercase`、`system-sm-medium-uppercase`、
+`system-md-regular`、`system-md-semibold-uppercase` 与 `system-kbd` 都已有调用点。
+当前没有再声明但无人使用的 `system-*` 类。
 
 ---
 
 ## 2. 11px 是下限，但有两处越线
 
-`styles/index.css:139-141` 的注释把规则写死了：
+`styles/tokens/typography.css` 的注释把规则写死了：
 
 ```
 /* 排版基准：上游在 styles.css 里额外声明的小号字阶。
@@ -114,27 +107,25 @@ rg -o --no-filename '\bsystem-[a-z0-9-]+\b' --glob '*.tsx' . | sort | uniq -c   
 **结论**：界面层已无任何小于 11px 的字号——**1 处真缺陷（`questionnaire.tsx` 的快捷键徽标）已随死代码清理一并消失**。
 剩下 3 处全部在导出物里，不要动它们，也不要把下限降到 10px。
 
-### 2.2 其余任意字号
+### 2.2 当前剩余字号
 
-| 任意值 | 处数 | 折算 | 位置 | 处置 |
-| --- | --- | --- | --- | --- |
-| `text-[13px]` | **24** | 13px | 主要在 `components/ui/`（`dropdown-menu` `select` `command` `tabs` 等） | → **`system-sm-*`**（同为 13px/16px）。**但 24 处里 19 处同行带 `leading-4`**，说明作者是"13px + 16px 行高"手写出来的 `system-sm-*` |
-| `text-[12px]` | 4 | 12px | `button.tsx` `command.tsx` `workflow-run-drawer.tsx` `rules-run-drawer.tsx` | → `system-xs-*` / `text-xs`（都是 12px） |
-| `text-[14px]` | 1 | 14px | `card.tsx:41` | → `text-sm` 或 `system-md-*` |
-| `text-[0.8rem]` | 2 | 12.8px | `calendar.tsx:93,102` | ⚠️ **不在任何刻度上**（12.8px）。→ `system-xs-*`（12px）或 `system-sm-*`（13px） |
-| `text-[0.7rem]` | 1 | 11.2px | `bill-content.tsx:41` | 导出场景例外 |
-| `text-[0.5rem]` | 1 | 8px | `bill-content.tsx:98` | 导出场景例外 |
-| `text-[2.3rem]` | 1 | 36.8px | `bill-content.tsx:93` | 导出场景例外 |
-| `text-[0.625rem]` | 4 | 10px | 见 §2.1 | 3 处导出例外 + **1 处越线** |
+`text-[Npx]` 在生产代码中已经是 **0 处**。原来散落在控件与浮层里的 `text-[13px]`
+已收敛到 `text-compact`（30 处）或 `system-sm-*`。
 
-**合计**：字号任意值 **40 处**（px 底 30 + rem 底 10），其中 **25 处（62%）是 13px**
-——正好对应 [`design-token-mapping.md`](./design-token-mapping.md) §7.4 登记的候选 token
-`--text-compact`（13px/16px）。**13px 这一格三家成熟系统都没有**（Carbon 12→14 直跳），
-是 osw 自己的品牌层取值，所以它值得一个 token 而不是 25 处任意值。
+剩余字面字号全部在票据导出内容 `pages/overview/components/bill-content.tsx`：
 
-> **口径说明**（不制造矛盾）：本文只统计**字号**。全属性任意像素的总数见
-> [`design-token-mapping.md`](./design-token-mapping.md) §1.1（78 处）。
-> 两者的 glob 与是否含 `0.5px` 描边类不同 → 见 §9 未核实项。
+| 任意值 | 处数 | 折算 | 用途 |
+| --- | ---: | --- | --- |
+| `text-[0.625rem]` | 3 | 10px | 账单品牌行、表头与页脚，属于导出产物 |
+| `text-[0.7rem]` | 1 | 11.2px | 票据明细，属于导出产物 |
+| `text-[0.5rem]` | 1 | 8px | 票据小标，属于导出产物 |
+| `text-[2.3rem]` | 1 | 36.8px | 账单大数字，属于导出产物 |
+
+`text-sm`、`text-xs`、`text-base`、`text-2xs` 与 `text-compact` 都可直接对应到刻度；
+导出场景之外不再需要任意字号。
+
+> **口径说明**：`scripts/design-system/extract-tokens.mjs` 的 `literalFontSites` 只统计
+> `text-[Npx]`，当前为 0；上表 6 处使用 rem，作为账单导出例外单独登记。
 
 ---
 
@@ -190,7 +181,7 @@ rg -o --no-filename '\bsystem-[a-z0-9-]+\b' --glob '*.tsx' . | sort | uniq -c   
 
 ### 5.1 事实
 
-`html`/`body` 上写了 `letter-spacing: 0`（`styles/index.css:671`）——**基准是"不加字距"**。
+`html`/`body` 上写了 `letter-spacing: 0`（`styles/index.css` 的 base 层）——**基准是"不加字距"**。
 在此之上手写的 `tracking-*`：
 
 | 类名 | 次数 | 数值 | 用途 |
@@ -223,7 +214,7 @@ rg -o --no-filename '\bsystem-[a-z0-9-]+\b' --glob '*.tsx' . | sort | uniq -c   
 | `font-mono` | **149** | 代码、ID、URL、端口、模型名 |
 | `font-sans` | 1 | 显式复位（几乎不需要） |
 
-字体族（`styles/index.css:64-68`）：
+字体族（`styles/tokens/typography.css`）：
 
 ```css
 --font-sans: 'Geist Variable', sans-serif;
@@ -288,6 +279,7 @@ rg -o --no-filename '\bsystem-[a-z0-9-]+\b' --glob '*.tsx' . | sort | uniq -c   
 
 - [ ] 用的是 `system-*` 而不是手拼"字号 + 字重 + 行高"
 - [ ] 没有把 `text-sm`（14px）当成 `system-sm-*`（13px）
+- [ ] 13px 紧凑控件文本用 `text-compact`（13px / 16px），不要写 `text-[13px]`
 - [ ] 字号落在 **11 / 12 / 13 / 14 / 16px** 五档之内，没有 12.8px 这类中间值
 - [ ] 没有低于 **11px**（唯一例外是导出场景，须注释）
 - [ ] 行高是 **16 / 20 / 24px** 之一，没用 `leading-snug` 这类相对值
@@ -304,9 +296,6 @@ rg -o --no-filename '\bsystem-[a-z0-9-]+\b' --glob '*.tsx' . | sort | uniq -c   
 
 | 项 | 状态 | 为什么 |
 | --- | --- | --- |
-| **任意像素总数的口径差异（78 vs 104）** | `[未核实]` | 本文与 [`design-token-mapping.md`](./design-token-mapping.md) §1.1 的计数命令与 glob **没有记录在同一处**，本次以 `--glob '*.tsx'` 全量复测得 **104** 处（含 `border-[0.5px]` 等描边类），排除 `0.5px`/`1.5px` 后得 **81**，仍与 78 差 3。**差异原因未核实**。本文的结论只依赖**字号**这一子集（40 处，其中 `text-[13px]` 25 处与映射文档 §2.3 逐字一致），不受该差异影响 |
-| **`--text-2xs` 没有配行高** | `[未核实]` | `styles/index.css:141` 只声明了 `--text-2xs: 0.6875rem`，**没有** `--text-2xs--line-height`。所以 `text-2xs` 只设字号不设行高（4 处使用各自带 `leading-4`）。这是有意（让调用方自选行高）还是遗漏，无法从代码判定 |
-| **`text-[13px]` 的 25 处是否都该换成 `system-sm-*`** | `[未核实]` | 19 处同行带 `leading-4`（与 `system-sm-*` 的 16px 行高一致），但**另外 6 处没有**——那 6 处的行高来自父级或 Tailwind 默认（`text-[13px]` 不带行高，会继承）。**逐处核对才能判定**，本文只登记方向 |
 | **`leading-snug`/`leading-normal` 等相对值在中文下的实际行距** | `[未核实]` | 相对行高乘以字号后得到非整数像素，中文基线位置与拉丁文不同。**需要真机看**，本文只按"不落在刻度上"登记 |
 | **`title` 属性和 Tooltip 对截断内容的覆盖完整性** | `[未核实]` | 需要逐个判断 101 处 `truncate` 的内容是不是用户数据。**未统计** |
-| **`system-kbd` 的定位** | 待删 | 它定义于 `styles/index.css:535-539`，**0 处使用**；原先的 `components/ui/kbd.tsx` 同样是 0 引用，**已随死代码清理删除**。两者都没有真实调用方，建议下一步把 `system-kbd` 类也删掉（纯 CSS，无风险） |
+| **导出票据字号在真实打印 / 下载链路上的表现** | 已登记例外 | `bill-content.tsx` 的 6 处 rem 字号固定服务导出产物，后续改版需实际导出一次复核，不参与界面字号统计 |

@@ -6,6 +6,7 @@ import { ReceiptPaper } from './paper'
 import type { ReceiptPrinterPreviewProps } from './types'
 import { clampReceiptOffset, clampReceiptTranslate } from '../../lib/receipt-metrics'
 
+/** 打印机是独立插图场景：这里的 z-30/40/50 只服务于机身、纸张与出纸口的前后关系。 */
 export function ReceiptPrinterPreview(params: ReceiptPrinterPreviewProps) {
   const {
     children,

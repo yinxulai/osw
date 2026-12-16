@@ -12,6 +12,7 @@ import {
   startProxyServer,
   stopProxyServer,
 } from '../../../proxy/runtime/server'
+import { classifyInternetConnectivity } from '@server/infrastructure/network/internet-connectivity'
 import type { ManagementHandler } from '../../core/response'
 import { sendError, sendSuccess } from '../../core/response'
 import { getShutdownHandshake } from '../../core/shutdown-handshake'
@@ -25,6 +26,7 @@ export const runtimeControlRoutes = new HttpRouter<ManagementHandler>()
   .post('/api/proxy/start', handleProxyStart)
   .post('/api/proxy/stop', handleProxyStop)
   .post('/api/proxy/restart', handleProxyRestart)
+  .post('/api/network/status', handleNetworkStatus)
   .post('/api/runtime/shutdown', handleRuntimeShutdown)
 
 const LogicalModelStatusSchema = z.object({ logicalModelId: z.string().min(1) })
@@ -80,6 +82,10 @@ async function handleProxyRestart(_req: IncomingMessage, res: ServerResponse): P
   const status = await getProxyServerStatus()
   console.info(`[management] proxy restart completed host=${status.host} port=${status.port} running=${status.running}`)
   sendSuccess(res, status)
+}
+
+async function handleNetworkStatus(_req: IncomingMessage, res: ServerResponse): Promise<void> {
+  sendSuccess(res, { connectivity: await classifyInternetConnectivity() })
 }
 
 /**

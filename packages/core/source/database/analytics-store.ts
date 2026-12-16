@@ -1,8 +1,8 @@
-import { and, eq, gte, sql, type SQL } from 'drizzle-orm'
+import { and, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { DAY_MILLISECONDS, formatLatencyBinLabel, formatTrendBucketLabel, resolveHeatBuckets, resolveLatencyBinEdges, resolveTrendBuckets, type AnalyticsBuckets } from '@common/analytics-buckets'
 import { cacheHitRate } from '@common/metrics'
-import type { FailureReasonCategory, RequestSourceStat, RequestStatus, UsageTrendPoint } from '@common/schemas'
+import type { AnalyticsWindow, FailureReasonCategory, RequestSourceStat, RequestStatus, UsageTrendPoint } from '@common/schemas'
 import { getDataDb } from './index'
 import { attemptUsages, requestAttempts, requestAttributes, requestLogs, requestUsages } from './data-schema'
 
@@ -16,12 +16,14 @@ const USAGE_TOKEN_TYPES = ['inputTokens', 'outputTokens', 'cachedInputTokens', '
 
 type UsageTokenType = typeof USAGE_TOKEN_TYPES[number]
 
-/**
- * 「请求级总 token」的求和项：输入 + 输出。
- *
- * `raw` 行存的是上游原始报文（数值列为 NULL），`in (...)` 天然把它排除。
- */
-const TOTAL_REQUEST_TOKENS = sql<number>`case when ${requestUsages.type} in ('inputTokens', 'outputTokens') then ${requestUsages.value} else 0 end`
+const REQUEST_SUMMARY_USAGE_TYPES = ['inputTokens', 'outputTokens', 'cachedInputTokens'] as const
+const REQUEST_TOTAL_USAGE_TYPES = ['inputTokens', 'outputTokens'] as const
+
+const MINUTES_PER_DAY = 24 * 60
+
+function withinWindow(column: AnySQLiteColumn, window: AnalyticsWindow): SQL {
+  return and(gte(column, window.sinceMs), lt(column, window.untilMs))!
+}
 
 /** 用量透视的列集合：一列对应一种数值用量类型。 */
 type UsageTokenSums<T> = Record<UsageTokenType, T>
@@ -48,7 +50,7 @@ export interface StatsSummary {
   cacheHitRate: number | null
 }
 
-export async function getStatsSummary(sinceMs: number): Promise<StatsSummary> {
+export async function getStatsSummary(window: AnalyticsWindow): Promise<StatsSummary> {
   const db = getDataDb()
   const result = db
     .select({
@@ -57,16 +59,11 @@ export async function getStatsSummary(sinceMs: number): Promise<StatsSummary> {
       failed: sql<number>`sum(case when ${requestLogs.status} = 'failed' then 1 else 0 end)`.as('failed'),
     })
     .from(requestLogs)
-    .where(sql`${requestLogs.createdTime} >= ${sinceMs}`)
+    .where(withinWindow(requestLogs.createdTime, window))
     .get()
-  // 用量按类型各取一个合计值，而不是先合再分：命中率要的是缓存读取 ÷ **输入总量**，
-  // 分子与分母必须是**同一批样本**的两个总量，同一次扫描同时取出才不会各写一份筛选条件。
-  //
-  // 逐类型取值意味着 `raw` 行（上游原始报文，数值列为 NULL）不会进入任何一列。
-  //
-  // 这里不再连 `request_logs`：`request_usages` 本来就是请求级视角
-  // （服务该请求的那次尝试写入时把它镜像过来），它的 `createdTime` 必然不早于
-  // 请求的创建时间，所以按同一时间窗过滤得到的就是同一批行，少一次 join 就少一次全表扫描。
+  // 用量与请求各扫一次，最后按类型求和。用量表是请求级视角，按它自己的时间窗
+  // 可以直接命中覆盖索引；在主表上对每个请求做三次点查，会把一次顺序扫描放大成
+  // 几十万次随机回表。
   const usageResult = db
     .select({
       inputTokens: sql<number>`coalesce(sum(case when ${requestUsages.type} = 'inputTokens' then ${requestUsages.value} else 0 end), 0)`.as('inputTokens'),
@@ -74,7 +71,10 @@ export async function getStatsSummary(sinceMs: number): Promise<StatsSummary> {
       cachedInputTokens: sql<number>`coalesce(sum(case when ${requestUsages.type} = 'cachedInputTokens' then ${requestUsages.value} else 0 end), 0)`.as('cachedInputTokens'),
     })
     .from(requestUsages)
-    .where(gte(requestUsages.createdTime, sinceMs))
+    .where(and(
+      withinWindow(requestUsages.createdTime, window),
+      inArray(requestUsages.type, [...REQUEST_SUMMARY_USAGE_TYPES]),
+    ))
     .get()
   const total = result?.total ?? 0
   const success = result?.success ?? 0
@@ -98,25 +98,28 @@ type TrendUsageRow = {
 
 type TrendPointRow = TrendUsageRow & { label: string }
 
-// 请求级用量透视。
-//
-// 用量表是「一种类型一行」，分析页要的是「一列一种类型」。**先在用量表里按请求聚好**
-// （聚合后每个请求只剩一行），再左连接回请求表：分组时的中间结果因此是「请求」而不是
-// 「请求 × 用量行」，扫描的行数比在请求表上现算 `case when` 少一个量级。
-//
-// 逐类型取值意味着 `raw` 行（上游原始报文，数值列为 NULL）不会进入任何一列。
-function buildRequestUsagePivot(sinceMs: number) {
+/**
+ * 请求级用量透视：先在窄表里按请求聚合，再连接回请求表。
+ *
+ * 用量表是「一种类型一行」，直接在请求表上按类型反复连接会把扫描放大成
+ * 「请求 × 用量行」。显式透视后每个请求只剩一行，连接时不再回表。
+ * 过滤 `raw` 行只跳过无用的原始报文，不改变任何数值合计。
+ */
+function buildRequestUsagePivot(window: AnalyticsWindow) {
   return getDataDb()
     .select({ requestId: requestUsages.requestId, ...usagePivotColumns(requestUsages.type, requestUsages.value) })
     .from(requestUsages)
-    .where(gte(requestUsages.createdTime, sinceMs))
+    .where(and(
+      withinWindow(requestUsages.createdTime, window),
+      inArray(requestUsages.type, [...USAGE_TOKEN_TYPES]),
+    ))
     .groupBy(requestUsages.requestId)
     .as('request_usage_pivot')
 }
 
 type RequestUsagePivot = ReturnType<typeof buildRequestUsagePivot>
 
-/** 透视结果按行求和：`sum(coalesce(x, 0))` 与「每行先 coalesce 再相加」等价。 */
+/** 透视结果按行求和（未命中透视的请求按 0 算）。 */
 function usageTrendSelect(pivot: RequestUsagePivot): UsageTokenSums<SQL.Aliased<number>> {
   const sumOf = (type: UsageTokenType) => sql<number>`coalesce(sum(${pivot[type]}), 0)`.as(type)
   return { inputTokens: sumOf('inputTokens'), outputTokens: sumOf('outputTokens'), cachedInputTokens: sumOf('cachedInputTokens'), cacheCreationInputTokens: sumOf('cacheCreationInputTokens'), reasoningTokens: sumOf('reasoningTokens') }
@@ -132,11 +135,11 @@ function usageTrendSelect(pivot: RequestUsagePivot): UsageTokenSums<SQL.Aliased<
  * 空桶由 JS 补齐：SQL 的 `group by` 只返回出现过的桶，而图表要靠空桶保持时间轴连续。
  */
 export async function getUsageTrend(buckets: AnalyticsBuckets): Promise<UsageTrendPoint[]> {
-  const pivot = buildRequestUsagePivot(buckets.sinceMs)
+  const pivot = buildRequestUsagePivot(buckets)
   const rows = getDataDb().select({ bucket: trendBucketIndex(requestLogs.createdTime, buckets).as('bucket'), ...usageTrendSelect(pivot) })
     .from(requestLogs)
     .leftJoin(pivot, eq(pivot.requestId, requestLogs.id))
-    .where(gte(requestLogs.createdTime, buckets.sinceMs))
+    .where(withinWindow(requestLogs.createdTime, buckets))
     .groupBy(sql`bucket`)
     .all()
   return fillTrendBuckets(buckets, rows)
@@ -153,11 +156,11 @@ export async function getUsageTrend(buckets: AnalyticsBuckets): Promise<UsageTre
  */
 function bucketIndex(column: AnySQLiteColumn, anchorDayMs: number, intervalMs: number): SQL<number> {
   const anchorDay = formatTrendBucketLabel(anchorDayMs, DAY_MILLISECONDS)
-  const slotsPerDay = DAY_MILLISECONDS / intervalMs
   const intervalMinutes = intervalMs / 60_000
   const localDate = localDateExpression(column)
   const localMinuteOfDay = sql`(cast(strftime('%H', ${column} / 1000, 'unixepoch', 'localtime') as integer) * 60 + cast(strftime('%M', ${column} / 1000, 'unixepoch', 'localtime') as integer))`
-  return sql<number>`(cast(julianday(${localDate}) - julianday(${anchorDay}) as integer) * ${slotsPerDay} + cast(${localMinuteOfDay} / ${intervalMinutes} as integer))`
+  const totalMinutes = sql`(cast(julianday(${localDate}) - julianday(${anchorDay}) as integer) * ${MINUTES_PER_DAY} + ${localMinuteOfDay})`
+  return sql<number>`cast(${totalMinutes} / ${intervalMinutes} as integer)`
 }
 
 /** 趋势图的桶号：走趋势桶宽（与图上的柱子一一对应）。 */
@@ -226,19 +229,19 @@ export interface UsageHeatBucketRow {
  * 热力图的格数按范围的完整时长规划（今日恒为 144 格），空着的时段就是空格子。
  */
 export async function getUsageHeat(buckets: AnalyticsBuckets): Promise<UsageHeatBucketRow[]> {
-  const pivot = buildRequestUsagePivot(buckets.sinceMs)
+  const pivot = buildRequestUsagePivot(buckets)
   const rows = getDataDb()
     .select({
       bucket: heatBucketIndex(requestLogs.createdTime, buckets).as('bucket'),
       requests: sql<number>`count(*)`.as('requests'),
       success: sql<number>`sum(case when ${requestLogs.status} = 'success' then 1 else 0 end)`.as('success'),
       failed: sql<number>`sum(case when ${requestLogs.status} = 'failed' then 1 else 0 end)`.as('failed'),
-      // 请求级总 token = 输入 + 输出，与统计卡的口径一致（`raw` 行不参与，见 `TOTAL_REQUEST_TOKENS`）。
+      // 请求级总 token = 输入 + 输出，与统计卡的口径一致（`raw` 行不参与）。
       totalTokens: sql<number>`coalesce(sum(${pivot.inputTokens}), 0) + coalesce(sum(${pivot.outputTokens}), 0)`.as('totalTokens'),
     })
     .from(requestLogs)
     .leftJoin(pivot, eq(pivot.requestId, requestLogs.id))
-    .where(gte(requestLogs.createdTime, buckets.sinceMs))
+    .where(withinWindow(requestLogs.createdTime, buckets))
     .groupBy(sql`bucket`)
     .all()
   return fillHeatBuckets(buckets, rows)
@@ -247,22 +250,32 @@ export async function getUsageHeat(buckets: AnalyticsBuckets): Promise<UsageHeat
 /**
  * 请求来源统计。
  *
- * 属性与用量都存在「一请求多行」的表里。两张表各自**先按请求聚合好**（各带自己的
- * 时间窗），再左连接回请求表：回查次数因此是常数（两次分组），不随请求数增长。
- *
- * `request_attributes` 的主键是 `(requestId, key)`，所以同一个 key 最多只有一行，
- * `max(case when key = ... end)` 取到的就是那一行。
+ * 属性与用量都存在「一请求多行」的表里。两张窄表各自先按 `requestId` 聚好，
+ * 再左连接回请求表：连接次数固定为两次，不会随请求数放大成逐请求回表。
+ * 属性只读两个来源 key，用量只读输入与输出两列，因此可以命中各自的覆盖索引。
  */
-export async function getRequestSourceStats(sinceMs: number, limit = 20): Promise<RequestSourceStat[]> {
+export async function getRequestSourceStats(window: AnalyticsWindow, limit = 20): Promise<RequestSourceStat[]> {
   const attributes = getDataDb().select({
     requestId: requestAttributes.requestId,
     source: sql<string>`max(case when ${requestAttributes.key} = 'request.source' then ${requestAttributes.value} end)`.as('source'),
     category: sql<string>`max(case when ${requestAttributes.key} = 'client.category' then ${requestAttributes.value} end)`.as('category'),
-  }).from(requestAttributes).where(gte(requestAttributes.createdTime, sinceMs)).groupBy(requestAttributes.requestId).as('request_attribute_pivot')
+  }).from(requestAttributes)
+    .where(and(
+      withinWindow(requestAttributes.createdTime, window),
+      inArray(requestAttributes.key, ['request.source', 'client.category']),
+    ))
+    .groupBy(requestAttributes.requestId)
+    .as('request_attribute_pivot')
   const usages = getDataDb().select({
     requestId: requestUsages.requestId,
-    tokens: sql<number>`sum(${TOTAL_REQUEST_TOKENS})`.as('tokens'),
-  }).from(requestUsages).where(gte(requestUsages.createdTime, sinceMs)).groupBy(requestUsages.requestId).as('request_usage_pivot')
+    tokens: sql<number>`sum(${requestUsages.value})`.as('tokens'),
+  }).from(requestUsages)
+    .where(and(
+      withinWindow(requestUsages.createdTime, window),
+      inArray(requestUsages.type, [...REQUEST_TOTAL_USAGE_TYPES]),
+    ))
+    .groupBy(requestUsages.requestId)
+    .as('request_usage_pivot')
   const rows = getDataDb().select({
     source: sql<string>`coalesce(${attributes.source}, 'unknown')`.as('source'),
     category: sql<string>`coalesce(${attributes.category}, 'unknown')`.as('category'),
@@ -275,7 +288,7 @@ export async function getRequestSourceStats(sinceMs: number, limit = 20): Promis
   }).from(requestLogs)
     .leftJoin(attributes, eq(attributes.requestId, requestLogs.id))
     .leftJoin(usages, eq(usages.requestId, requestLogs.id))
-    .where(gte(requestLogs.createdTime, sinceMs))
+    .where(withinWindow(requestLogs.createdTime, window))
     .groupBy(sql`source`, sql`category`)
     .orderBy(sql`requests desc`)
     .limit(limit)
@@ -283,12 +296,29 @@ export async function getRequestSourceStats(sinceMs: number, limit = 20): Promis
   return rows.map(row => ({ source: row.source, category: row.category, requests: row.requests ?? 0, success: row.success ?? 0, failed: row.failed ?? 0, totalTokens: row.totalTokens ?? 0, avgLatencyMs: row.avgLatency ?? 0 }))
 }
 
+/**
+ * 尝试级用量透视：先在用量表里按尝试聚合，再连接回尝试表。
+ *
+ * 过滤 `raw` 行只跳过无用的原始报文；五种数值类型的求和口径保持不变。
+ */
+function buildAttemptUsagePivot(window: AnalyticsWindow) {
+  return getDataDb()
+    .select({ attemptId: attemptUsages.attemptId, ...usagePivotColumns(attemptUsages.type, attemptUsages.value) })
+    .from(attemptUsages)
+    .where(and(
+      withinWindow(attemptUsages.createdTime, window),
+      inArray(attemptUsages.type, [...USAGE_TOKEN_TYPES]),
+    ))
+    .groupBy(attemptUsages.attemptId)
+    .as('attempt_usage_pivot')
+}
+
+type AttemptUsagePivot = ReturnType<typeof buildAttemptUsagePivot>
+
 // 提供方统计的时间窗一律用「尝试表自己的 `createdTime`」。
 //
-// 尝试行的写入时间必然不早于它所属请求的创建时间，所以「请求落在窗口内」与
-// 「尝试落在窗口内」是同一批尝试；而按尝试表过滤才能用上
-// `(providerId, createdTime)` 索引——按请求表过滤时，SQLite 只能先按 providerId
-// 把该提供方的全部历史尝试捞出来，再逐行回查请求与时间窗比对，代价与时间窗无关。
+// 尝试的写入时间必然不早于它所属请求的创建时间，所以按尝试表过滤拿到的是同一批
+// 落在窗口内的尝试；而只有这一列的时间索引能让不带供应商条件的全量排行先收窄时间窗。
 
 /**
  * 提供方统计的「一次调用」以「一次上游尝试」为单位，字段名因此叫 attempts。
@@ -330,22 +360,22 @@ function mapProviderStat(row: ProviderStatRow): ProviderStat {
   }
 }
 
-export async function getProviderStats(sinceMs: number): Promise<ProviderStat[]> {
-  const pivot = buildAttemptUsagePivot(sinceMs)
+export async function getProviderStats(window: AnalyticsWindow): Promise<ProviderStat[]> {
+  const pivot = buildAttemptUsagePivot(window)
   const rows = getDataDb().select(providerStatSelect(pivot)).from(requestAttempts)
     .leftJoin(pivot, eq(pivot.attemptId, requestAttempts.id))
-    .where(gte(requestAttempts.createdTime, sinceMs))
+    .where(withinWindow(requestAttempts.createdTime, window))
     .groupBy(requestAttempts.providerId)
     .orderBy(sql`attempts desc`)
     .all()
   return rows.map(mapProviderStat)
 }
 
-export async function getProviderStat(providerId: string, sinceMs: number): Promise<ProviderStat | null> {
-  const pivot = buildAttemptUsagePivot(sinceMs)
+export async function getProviderStat(providerId: string, window: AnalyticsWindow): Promise<ProviderStat | null> {
+  const pivot = buildAttemptUsagePivot(window)
   const row = getDataDb().select(providerStatSelect(pivot)).from(requestAttempts)
     .leftJoin(pivot, eq(pivot.attemptId, requestAttempts.id))
-    .where(and(eq(requestAttempts.providerId, providerId), gte(requestAttempts.createdTime, sinceMs)))
+    .where(and(eq(requestAttempts.providerId, providerId), withinWindow(requestAttempts.createdTime, window)))
     .groupBy(requestAttempts.providerId)
     .get()
   return row ? mapProviderStat(row) : null
@@ -363,25 +393,6 @@ type ProviderTrendRow = TrendPointRow & {
   totalTokens?: number | null
 }
 
-/**
- * 尝试级用量透视：把「一种类型一行」拧成「一列一种类型」，**先按尝试聚合、再左连接**。
- *
- * 用一条透视聚合，而不是为每一条尝试各回扫一次用量表的五个相关子查询：
- * 后者在分组时的代价是「尝试数 × 5 次索引查找」，前者一次分组即可。
- *
- * 逐类型取值意味着 `raw` 行（上游原始报文，数值列为 NULL）不会进入任何一列。
- */
-function buildAttemptUsagePivot(sinceMs: number) {
-  return getDataDb()
-    .select({ attemptId: attemptUsages.attemptId, ...usagePivotColumns(attemptUsages.type, attemptUsages.value) })
-    .from(attemptUsages)
-    .where(gte(attemptUsages.createdTime, sinceMs))
-    .groupBy(attemptUsages.attemptId)
-    .as('attempt_usage_pivot')
-}
-
-type AttemptUsagePivot = ReturnType<typeof buildAttemptUsagePivot>
-
 /** 透视结果按行求和（未命中透视的尝试按 0 算），并额外给出「输入 + 输出」的派生总值。 */
 function providerTrendSelect(pivot: AttemptUsagePivot) {
   const sumOf = (type: UsageTokenType) => sql<number>`coalesce(sum(${pivot[type]}), 0)`
@@ -398,15 +409,15 @@ function providerTrendSelect(pivot: AttemptUsagePivot) {
 }
 
 export async function getProviderAnalyticsTrend(providerId: string, buckets: AnalyticsBuckets): Promise<ProviderAnalyticsTrend> {
-  // 时间窗按尝试表自己的 `createdTime` 收窄（与请求窗口等价，见 `getProviderStats` 上方注释），
-  // 但分桶标签仍然取请求的创建时间：一次请求属于哪一天、哪个时段，是请求自己的属性。
+  // 时间窗按尝试表自己的 `createdTime` 收窄，分桶标签仍取请求的创建时间：
+  // 一次请求属于哪一天、哪个时段，是请求自己的属性。
   const bucket = trendBucketIndex(requestLogs.createdTime, buckets)
-  const pivot = buildAttemptUsagePivot(buckets.sinceMs)
+  const pivot = buildAttemptUsagePivot(buckets)
   const rows = getDataDb().select({ bucket: bucket.as('bucket'), ...providerTrendSelect(pivot) })
     .from(requestAttempts)
     .innerJoin(requestLogs, eq(requestAttempts.requestId, requestLogs.id))
     .leftJoin(pivot, eq(pivot.attemptId, requestAttempts.id))
-    .where(and(gte(requestAttempts.createdTime, buckets.sinceMs), eq(requestAttempts.providerId, providerId)))
+    .where(and(withinWindow(requestAttempts.createdTime, buckets), eq(requestAttempts.providerId, providerId)))
     .groupBy(sql`bucket`)
     .all()
   const byIndex = new Map(rows.map(row => [row.bucket, row]))
@@ -439,12 +450,11 @@ function normalizeProviderRequestTrendPoint(row: ProviderTrendRow): ProviderRequ
  */
 export interface ModelStat { providerModelId: string; providerModelName: string; providerId: string; providerName: string; attempts: number; success: number; avgTtftMs: number | null; cachedInputTokens: number; inputTokens: number; outputTokens: number; speedOutputTokens: number; speedDurationMs: number }
 
-export async function getModelStats(sinceMs: number, limit = 10, providerId?: string): Promise<ModelStat[]> {
-  // 时间窗同样按尝试表自己的 `createdTime` 收窄（等价性见 `getProviderStats` 上方注释）：
-  // 这里除了用量，没有任何指标来自请求表，因此整个连接都可以去掉。
-  const filters = [gte(requestAttempts.createdTime, sinceMs)]
+export async function getModelStats(window: AnalyticsWindow, limit = 10, providerId?: string): Promise<ModelStat[]> {
+  // 这里除用量外没有任何指标来自请求表，时间窗直接落在尝试表即可去掉整个 JOIN。
+  const filters: SQL[] = [withinWindow(requestAttempts.createdTime, window)]
   if (providerId) filters.push(eq(requestAttempts.providerId, providerId))
-  const pivot = buildAttemptUsagePivot(sinceMs)
+  const pivot = buildAttemptUsagePivot(window)
   // 失败尝试的用量不算进这些列；未命中透视的尝试以 0 参与。
   const successOnly = (type: UsageTokenType) => sql<number>`coalesce(sum(case when ${requestAttempts.status} = 'success' then ${pivot[type]} else 0 end), 0)`
   // 参与速度计算的尝试：成功、有输出，且耗时为正。
@@ -533,8 +543,8 @@ function getTtftP95(filters: SQL[]): number | null {
 // 只画出现过的档会让横轴被压缩成等距的几根柱子，读起来像另一个分布。
 // 尾部全空的档则要去掉：p95 之上留的余量与开口桶都可能是 0，
 // 留着它们只会让图的最右边多出两根永远为零的柱子。
-export async function getLatencyDistribution(sinceMs: number, targetBins: number, providerId?: string): Promise<LatencyBucket[]> {
-  const filters = [sql`${requestLogs.createdTime} >= ${sinceMs}`, eq(requestLogs.status, 'success'), sql`${requestAttempts.ttftMilliseconds} is not null`]
+export async function getLatencyDistribution(window: AnalyticsWindow, targetBins: number, providerId?: string): Promise<LatencyBucket[]> {
+  const filters = [withinWindow(requestLogs.createdTime, window), eq(requestLogs.status, 'success'), sql`${requestAttempts.ttftMilliseconds} is not null`]
   if (providerId) filters.push(eq(requestAttempts.providerId, providerId))
   const p95 = getTtftP95(filters)
   if (p95 === null) return []
@@ -557,9 +567,9 @@ export async function getLatencyDistribution(sinceMs: number, targetBins: number
 
 export interface FailureReasonStat { reason: FailureReasonCategory; count: number }
 
-export async function getFailureReasons(sinceMs: number, providerId?: string): Promise<FailureReasonStat[]> {
+export async function getFailureReasons(window: AnalyticsWindow, providerId?: string): Promise<FailureReasonStat[]> {
   const finalFailedAttempt = sql`${requestAttempts.attemptIndex} = (SELECT max(final_attempt.attemptIndex) FROM request_attempts AS final_attempt WHERE final_attempt.requestId = ${requestAttempts.requestId} AND final_attempt.status = 'failed')`
-  const filters = [sql`${requestLogs.createdTime} >= ${sinceMs}`, eq(requestLogs.status, 'failed'), eq(requestAttempts.status, 'failed' as RequestStatus), finalFailedAttempt]
+  const filters = [withinWindow(requestLogs.createdTime, window), eq(requestLogs.status, 'failed'), eq(requestAttempts.status, 'failed' as RequestStatus), finalFailedAttempt]
   if (providerId) filters.push(eq(requestAttempts.providerId, providerId))
   const rows = getDataDb().select({ errorCode: requestAttempts.errorCode, count: sql<number>`count(distinct ${requestAttempts.requestId})`.as('count') }).from(requestAttempts).innerJoin(requestLogs, eq(requestAttempts.requestId, requestLogs.id)).where(and(...filters)).groupBy(requestAttempts.errorCode).orderBy(sql`count desc`).all()
   // 桶名是机器码，界面自己翻：服务端不该决定标签长什么样（见 `FAILURE_REASON_CATEGORIES`）。

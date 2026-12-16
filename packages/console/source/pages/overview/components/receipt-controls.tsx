@@ -75,6 +75,7 @@ export function ReceiptControls(params: ReceiptControlsProps) {
   const ready = stage === 'complete'
 
   return (
+    // 打印机场景内的局部堆叠：机器 40 / 纸张 50 / 控件 70，不进入全局 z-index token。
     <div className="absolute right-4 bottom-4 z-70 sm:right-6 sm:bottom-6">
       <div className="flex items-center gap-0.5 rounded-full border border-white/12 bg-[#0b0f16]/70 p-1 backdrop-blur-xl">
         <ControlKey icon={Printer} label={t('overview.bill.printAgain')} onClick={onPrint} />
@@ -117,7 +118,7 @@ export function ReceiptPullHint(params: ReceiptPullHintProps) {
     <div
       aria-hidden={!visible}
       className={cn(
-        'pointer-events-none absolute bottom-4 left-4 z-70 flex items-center gap-1.5 text-2xs tracking-wide transition-opacity duration-300 sm:bottom-6 sm:left-6',
+        'pointer-events-none absolute bottom-4 left-4 z-70 flex items-center gap-1.5 text-2xs transition-opacity duration-300 sm:bottom-6 sm:left-6',
         visible ? 'opacity-100' : 'opacity-0',
       )}
     >

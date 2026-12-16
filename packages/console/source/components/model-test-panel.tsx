@@ -195,7 +195,7 @@ function ProtocolSegment(props: ProtocolSegmentProps) {
       title={props.title}
       disabled={props.disabled}
       className={cn(
-        'inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 system-2xs-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 system-2xs-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         getProtocolSegmentClassName({ converted: props.converted, selected: props.selected }),
       )}
       onClick={props.onToggle}
@@ -724,7 +724,7 @@ function TestPanelBadge(props: TestPanelBadgeProps) {
   const round = getCurrentRoundLabel(props.rows)
   const total = props.rows.length
   return (
-    <div className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-lg border border-module-border bg-popover px-3 py-2 shadow-lg">
+    <div className="fixed right-4 bottom-4 z-floating flex items-center gap-3 rounded-lg border border-module-border bg-popover px-3 py-2 shadow-card-hover">
       <FlaskConical size={14} aria-hidden className="shrink-0 text-primary" />
       {round ? (
         <>
@@ -1045,11 +1045,12 @@ export function ModelTestPanel() {
     /*
      * 非模态浮窗：`fixed` 在右下角，没有遮罩、不铺灰、不抢焦点。页面照旧可交互、可滚动，
      * 面板只是浮在上面——这正是「边看日志边等结果」需要的形态。
+     * 层级用 `z-floating`：高于侧栏与内容、低于 Portal 管理的模态浮层。
      */
     <div
       ref={panelRef}
       className={cn(
-        'flex flex-col gap-0 overflow-hidden rounded-xl border border-module-border bg-popover text-sm text-popover-foreground shadow-2xl fixed right-4 bottom-4 z-50',
+        'flex flex-col gap-0 overflow-hidden rounded-xl border border-module-border bg-popover text-sm text-popover-foreground shadow-card-hover fixed right-4 bottom-4 z-floating',
         panelRect === null && 'h-[min(780px,92vh)] w-[calc(100vw-2rem)] max-w-6xl',
       )}
       style={panelRect === null ? undefined : { left: panelRect.left, top: panelRect.top, width: panelRect.width, height: panelRect.height }}

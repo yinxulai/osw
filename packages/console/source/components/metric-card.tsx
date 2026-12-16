@@ -36,7 +36,7 @@ export function MetricCard(props: MetricCardProps) {
 
   return (
     <div data-slot="metric-card" className="rounded-lg border border-module-border px-3 py-2.5">
-      <div className="system-2xs-medium-uppercase tracking-wider text-text-tertiary">{props.label}</div>
+      <div className="system-2xs-medium-uppercase text-text-tertiary">{props.label}</div>
       <div
         className={cn(
           'mt-1 truncate font-mono system-md-medium tabular-nums',

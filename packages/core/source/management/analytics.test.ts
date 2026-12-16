@@ -112,15 +112,17 @@ describe('analytics route', () => {
 
     expect(today.success).toBe(true)
     expect(month.success).toBe(true)
-    // 格数与格宽都只由范围决定，与「此刻」是几点无关：今日恒为整天的 144 格（10 分钟一格），
-    // 近 30 天恒为 181 格（4 小时一格，首尾各占一个不完整的格）。
+    // 格数与格宽都只由完整自然日窗口决定，与「此刻」是几点无关：今日恒为整天的 144 格（10 分钟一格），
+    // 近 30 天恒为 180 格（4 小时一格）。
     expect(today.data.heatIntervalMs).toBe(10 * 60_000)
     expect(today.data.heat.length).toBe(144)
     expect(month.data.heatIntervalMs).toBe(4 * HOUR_MILLISECONDS)
-    expect(month.data.heat.length).toBe(181)
-    // 唯一的请求落在最后一个格里（窗口的终点就是此刻），其余全是零值格。
-    expect(month.data.heat[month.data.heat.length - 1]).toMatchObject({ requests: 1, success: 1, failed: 0, totalTokens: 120 })
-    expect(month.data.heat.slice(0, -1).every(bucket => bucket.requests === 0 && bucket.success === 0 && bucket.failed === 0 && bucket.totalTokens === 0)).toBe(true)
+    expect(month.data.heat.length).toBe(180)
+    // 唯一的请求落在它实际发生的那一格，其余全是零值格。
+    const activeBuckets = month.data.heat.filter(bucket => bucket.requests > 0)
+    expect(activeBuckets).toHaveLength(1)
+    expect(activeBuckets[0]).toMatchObject({ requests: 1, success: 1, failed: 0, totalTokens: 120 })
+    expect(month.data.heat.filter(bucket => bucket.requests === 0).every(bucket => bucket.success === 0 && bucket.failed === 0 && bucket.totalTokens === 0)).toBe(true)
   })
 
   it('returns summary, trend, provider stats and failure reasons for a time range', async () => {

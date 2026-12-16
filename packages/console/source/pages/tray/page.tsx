@@ -95,7 +95,7 @@ export function TrayPanelPage() {
             身份与实时运行状态（圆点 + `nav.status.running`，带端口）压到同一行右端，再接启停开关。
             不再用两行把头部撑到 56px——面板是浮层，头越矮，下面的模型列表能一次露出的行越多。 */}
         <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border/50 px-3">
-          <img src="icon.svg" alt="" className="size-5 shrink-0 rounded-[5px]" />
+          <img src="icon.svg" alt="" className="size-5 shrink-0 rounded-md" />
           <strong className="font-heading system-xs-semibold text-text-primary">OSW</strong>
           <span className="ml-auto flex min-w-0 items-center gap-1.5" aria-live="polite">
             <span

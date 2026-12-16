@@ -186,7 +186,7 @@ interface ConfirmDialogProps {
 | # | 规则 | 说明 |
 | --- | --- | --- |
 | 1 | **一个前缀只服务一个组件** | `components-button-*` 只允许 `components/ui/button.tsx` 使用。别的组件想要按钮外观，就**渲染一个 `<Button>`**，不要借用 token |
-| 2 | **通道后缀固定五个** | `-bg` / `-bg-hover` / `-text` / `-border` / `-border-hover`。新增通道必须沿用其中之一 |
+| 2 | **状态后缀写进 token 名** | `-bg` / `-bg-hover` / `-bg-active` / `-text` / `-border` / `-border-hover`；禁用态使用五个变体共享的 `components-button-disabled-{bg,text,border}` |
 | 3 | **变体名进 token 名** | `components-button-{primary,secondary,tertiary,ghost,destructive-ghost}-*`。变体是 token 名的一部分，所以**改 variant 名就是改 token 名**，两处必须同步 |
 
 ### 5.2 组件名 ↔ token 前缀 ↔ variant 名（现况对照）
@@ -199,31 +199,28 @@ interface ConfirmDialogProps {
 | `outline` | `secondary-*` | Primer `default` / `outline` |
 | `secondary` | `tertiary-*` | Primer 的次级填充 |
 | `ghost` | `ghost-*` | Primer `invisible` |
-| `destructive` | `destructive-ghost-*`（**例外**：bg 走 `bg-destructive/10`，不是 components token） | Primer `danger` |
+| `destructive` | `destructive-ghost-*` | Primer `danger` |
 | `link` | `text-primary` + `underline`（**无 components token**） | Primer 的 link 按钮 |
 
-**这张表的三个已知缺口**（[`design-token-mapping.md`](./design-token-mapping.md) §6.3 已详列）：
+**这张表仍保留两条边界**（[`design-token-mapping.md`](./design-token-mapping.md) §6.3 已详列）：
 
-1. **`destructive` 变体没有 components token**——它的底色是 `bg-destructive/10`，用 alpha 叠语义色。
-   这意味着它**只有一个通道走 token**，其余走 alpha，明暗两套无法各自校正。
-2. **`link` 变体完全没有 components token**——直接写 `text-primary`。它也**不在**
+1. **`link` 变体没有 components token**——直接写 `text-primary`。它也**不在**
    [`design-token-mapping.md`](./design-token-mapping.md) §6.2 的状态矩阵里（那张表只列了 5 个变体）。
-3. **focus 环不随变体语义走**——五个变体统一 `focus-visible:ring-state-accent-solid`，
-   只有 `destructive` 例外写 `focus-visible:ring-destructive/20`。
+2. **focus 环没有独立的 button token**——但五个变体已统一 2px 环 + 2px offset：常规按钮用
+   `state-accent-solid`，`destructive` 用 `state-destructive-solid`，与共享语义层保持一致。
 
-### 5.3 状态矩阵缺口的组件侧对应
+### 5.3 状态矩阵的组件侧现状
 
-[`design-token-mapping.md`](./design-token-mapping.md) §6.3 列了约 23 个缺失格子，
-组件侧要补的是这些（**不在此执行，仅登记**）：
+`active`、`disabled` 与焦点三组已经落到 Button 和 token 层；剩余状态继续登记：
 
-| 缺的格子 | 组件侧现状 | 要改的位置 |
+| 状态 | 组件侧现状 | 位置 |
 | --- | --- | --- |
-| `-bg-active`（按下态，5 变体） | 用 `active:not-aria-[haspopup]:translate-y-px` 的**几何位移**代替 | `button.tsx:8` 根类 |
-| `-{bg,text,border}-disabled` | 用 `disabled:opacity-50` 全局压暗 | `button.tsx:8` 根类 |
-| `focus-ring`（按变体） | 统一 `ring-state-accent-solid`；**宽度还与 4 处 `ring-[3px]` 冲突** | `button.tsx:8,20` |
-| `loading` | **无 loading 契约**（`Spinner` 组件存在但 Button 不接） | `button.tsx` props |
-| `selected` / `aria-pressed` | 无选中态 token | `button.tsx` variants |
-| `icon-color`（独立于 text） | 图标继承 `text` | `button.tsx` |
+| `active`（5 变体） | ✅ 使用 `components-button-*-bg-active`；不再用位移代替颜色反馈 | `button.tsx` + `tokens/colors.css` |
+| `disabled`（bg / text / border） | ✅ 五个变体共用 `components-button-disabled-*`；不再用 `opacity-50` 压暗 | `button.tsx` + `tokens/colors.css` |
+| `focus-visible` | ✅ 统一 2px 环 + 2px offset；常规用 `state-accent-solid`，危险态用 `state-destructive-solid` | `button.tsx` 根类与 destructive 变体 |
+| `loading` | ❌ 仍无 loading prop；`Spinner` 存在但 Button 不接，也没有 `aria-busy` 约定 | `button.tsx` props |
+| `selected` / `aria-pressed` | ❌ 仍无选中态 token | `button.tsx` variants |
+| `icon-color`（独立于 text） | ❌ 图标仍继承 `text` | `button.tsx` |
 
 **补格子时必须同时满足**：① 走 [`design-system-tokens.md`](./design-system-tokens.md) §6 的
 新增 token 门槛；② 在 `.dark` 给出覆盖；③ 更新

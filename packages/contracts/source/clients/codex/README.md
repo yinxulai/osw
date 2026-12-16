@@ -19,3 +19,5 @@ OpenAI 的终端编码 agent。
 - 配置是 TOML；`apply.providerEntry` 写 `model_providers.<id>` 表项。
 - 不写 `env_key`：本地服务不校验鉴权，而 `env_key` 一旦写了，Codex 会要求这个环境变量
   必须存在，等于凭空给用户加一个必须导出的变量。
+- 模型选择器读取 `~/.codex/model-catalog.json`。自动填充会按当前逻辑模型顺序生成启用项，
+  写入完整的 Codex 目录字段，并在 `config.toml` 的 `model_catalog_json` 写入展开后的绝对路径。

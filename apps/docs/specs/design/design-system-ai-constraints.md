@@ -53,8 +53,8 @@
 
 | 允许 | 说明 |
 | --- | --- |
-| **`system-*` 排版实用类** | 24 个已定义（[`design-system-typography.md`](./design-system-typography.md) §1.1）。**优先用这 16 个在用的** |
-| **语义色 token 类** | `bg-background` `text-foreground` `bg-card` `bg-inset` `border-module-border` `border-panel-border` `bg-state-base-hover` `text-text-{primary,secondary,tertiary,quaternary}` `text-text-{destructive,success,warning}` `bg-util-colors-*`（仅节点图标色块）…完整清单见 [`design-system-tokens.md`](./design-system-tokens.md) §2 |
+| **`system-*` 排版实用类** | **23 个已定义且全部在用**（[`design-system-typography.md`](./design-system-typography.md) §1.1）。优先用它们，不再用 `text-[Npx]` |
+| **语义色 token 类** | `bg-sidebar` `bg-inset` `bg-canvas` `bg-card` `bg-background` `text-foreground` `border-module-border` `border-panel-border` `bg-state-base-hover` `text-text-{primary,secondary,tertiary,quaternary}` `text-text-{destructive,success,warning}` `bg-util-colors-*`（分类条、节点图标与高亮）…完整清单见 [`design-system-tokens.md`](./design-system-tokens.md) §2 |
 | **圆角** | `rounded-sm` / `rounded-md` / `rounded-lg` / `rounded-xl` / `rounded-2xl` / `rounded-3xl` / `rounded-4xl`（派生自 `--radius`）；浮层内用 `workflow-ui-surface` 作用域 |
 | **间距** | Tailwind 默认刻度 + `gap-*` / `p-*` / `m-*`。**任意值只在 [`design-token-mapping.md`](./design-token-mapping.md) §2.2 列出的例外场合** |
 | **布局** | `flex` / `grid` / `min-w-0` / `truncate` / `line-clamp-*` / `tabular-nums` / `font-mono` |
@@ -77,29 +77,32 @@
 
 ### 2.1 视觉命名（铁律 1）
 
-| ❌ 禁止 | ✅ 正确 | 现状（待改） |
+| ❌ 禁止 | ✅ 正确 | 现状（2026-12） |
 | --- | --- | --- |
-| `text-zinc-900` | `text-text-primary` | `bill-content.tsx:92` |
-| `bg-red-500` / `bg-orange-500` / `bg-amber-500` … | `bg-util-colors-*` 或登记分类色板 token | `pages/overview/lib/format.ts:85-94`（8 处）、`failure-reasons.tsx:15-24`（8 处）、`node-meta.ts:140` |
-| `border-amber-300/70` `bg-amber-50/80` | 登记 `workflow-node-note-*` | `workflow-node.tsx:66` |
-| `text-quaternary` ❌ / `text-quaternary` ✅ | 语义命名是对的，**保持** | — |
+| `text-zinc-900` | `text-text-primary` | 已清零 |
+| `bg-red-500` / `bg-orange-500` / `bg-amber-500` … | `bg-util-colors-*` 或登记语义分类色 | 已清零；9 个 `util-colors-*` 全部在用 |
+| `border-amber-300/70` `bg-amber-50/80` `dark:...` | `workflow-node-note-*` / `search-match-bg` | 已清零，明暗值写入 token 覆盖 |
 
 **判据**：类名里出现 Tailwind 调色板名（`slate` `gray` `zinc` `red` `orange` `amber` `yellow` `green` `blue` `indigo` `violet` `pink` `rose` …）+ 数字色阶 → **违规**。
-共 **34 处**（生产 29 / 测试 5），见 [`design-system-tokens.md`](./design-system-tokens.md) §3.4。
+当前生产代码 **0 处**（`extract-tokens.mjs` 的 `paletteClassSites: 0`）；重构前曾有 34 处，形态记录见 [`design-system-tokens.md`](./design-system-tokens.md) §3.2。
 
 ### 2.2 字面值与任意值（铁律 2）
 
 | ❌ 禁止 | ✅ 正确 |
 | --- | --- |
 | `#fff` `#101828` `rgb(16 24 40)` | 用一个 `--color-*` token |
-| `text-[13px]` | `system-sm-medium`（13px/16px）——[`design-system-typography.md`](./design-system-typography.md) §2.2 |
-| `text-[0.8rem]`（12.8px） | `system-xs-*` 或 `system-sm-*` |
+| `text-[13px]` | `text-compact`（13px/16px）；需要固定字重时用 `system-sm-*`——[`design-system-typography.md`](./design-system-typography.md) §2.2 |
+| `text-[0.8rem]`（12.8px） | `system-xs-*` 或 `text-compact` |
 | `rounded-[5px]` `rounded-[7px]` | `rounded-sm` / `rounded-md` / `rounded-lg` |
 | `!important` 覆盖 token | 改 token，或加一层语义 |
 | `dark:bg-amber-400/25` | 一组 token，明暗值都写进 `.dark` |
 
 **例外**（可以字面值，但**必须注释属于哪一类**，[`design-system-tokens.md`](./design-system-tokens.md) §3.3）：
-① 导出场景层（账单 PNG）② 插图场景（纸张、打印机预览）③ 品牌资产（标志渐变）④ 库内部约定（Recharts 的 attribute 选择器）。
+① 导出场景层（账单 PNG）② 插图场景（纸张、打印机预览）③ 品牌资产（标志渐变）④ 二维码固定黑白
+⑤ 库内部约定（Recharts 的 attribute 选择器）⑥ 注释与测试夹具。
+
+当前 `text-[Npx]` 与 `backdrop-blur-[Npx]` 均为 **0 处**；仍有 6 处 `text-[…rem]`，
+全部在账单导出内容 `bill-content.tsx`，属于例外 ①。
 
 ### 2.3 手写交互（铁律 3 —— Radix 红线）
 
@@ -136,7 +139,7 @@
 | 硬编码 CJK 文案 | `no-hardcoded-cjk` ESLint 规则会拦（`packages/console/scripts/eslint-plugin-i18n.mjs`） | [`design-system-copy.md`](./design-system-copy.md) |
 | `aria-labelledby` / `aria-describedby` 缺失的表单错误 | **当前全仓 0 处**，违反 WCAG 3.3.1（A 级） | [`design-system-accessibility.md`](./design-system-accessibility.md) §8.3 |
 | 触控目标 < 24×24px | WCAG 2.5.8（AA），**无例外** | 同上 §2 |
-| `dark:` + 调色板 / `dark:` + 任意值 | 违规两次 | [`design-system-theming.md`](./design-system-theming.md) §2.3 |
+| `dark:` + 调色板 / `dark:` + 任意值 | 违规两次；当前仅剩 22 处 utility 级 `dark:` / 9 个文件，新增不得扩大 | [`design-system-theming.md`](./design-system-theming.md) §2.3 |
 | 引入第二个图标库 | 图标库只有 `lucide-react` | [`design-system-icons.md`](./design-system-icons.md) §1 |
 | 引入虚拟滚动 | 分页已把 DOM 行数控制住 | [`design-system-data-display.md`](./design-system-data-display.md) §7 |
 | 引入密度档位 | 单窗口桌面工具，一套密度够用 | 同上 §2 |
@@ -305,7 +308,7 @@ toast.error(t('errors.SAVE_FAILED', { name }))
 <span className="bg-amber-300/70 dark:bg-amber-400/25">命中</span>
 
 // ✅ 一组 token，明暗值写进 .dark
-<span className="bg-search-hit-bg">命中</span>
+<span className="bg-search-match-bg">命中</span>
 ```
 
 | 规则 | 依据 |
@@ -367,39 +370,37 @@ toast.error(t('errors.SAVE_FAILED', { name }))
 ## 5. 提交前自检
 
 ```bash
-cd packages/console/source
+# 从仓库根运行：全量 token 守卫 + 生成物
+node scripts/design-system/extract-tokens.mjs --check
+# 期望：colorTokens 158 / typographyUtilities 23 / literalColorSites 39 /
+#       paletteClassSites 0 / literalFontSites 0 / arbitraryBlurSites 0
 
-# 视觉命名（期望：只剩已登记的 34 处，不增加）
-rg -o --no-filename '\b(bg|text|border|ring|from|to|via|fill|stroke)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3}' --glob '*.ts' --glob '*.tsx' . | wc -l
+# 视觉命名（期望：0）
+rg -o --no-filename '\b(bg|text|border|ring|from|to|via|fill|stroke)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3}' --glob '*.ts' --glob '*.tsx' packages/console/source | wc -l
 
-# 字面色值（期望：44）
-rg -o --no-filename '#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)' --glob '*.tsx' . | wc -l
+# 剩余任意像素（期望：31；0.5px 发丝线、导出/插图例外仍在）
+rg -o --no-filename '\[[0-9.]+px\]' --glob '*.tsx' packages/console/source | wc -l
 
-# 任意像素（口径见 typography §9）
-rg -o --no-filename '\[[0-9.]+px\]' --glob '*.tsx' . | wc -l
+# 任意字号：px 期望 0；rem 期望 6，全部在 bill-content.tsx 导出场景
+rg -o --no-filename '\btext-\[[0-9.]+px\]' --glob '*.tsx' packages/console/source | wc -l
+rg -o --no-filename '\btext-\[[0-9.]+rem\]' --glob '*.tsx' packages/console/source | wc -l
 
-# 字号任意值（期望：40，其中 25 个是 13px）
-rg -o --no-filename '\btext-\[[0-9.]+(px|rem|em)\]' --glob '*.tsx' . | wc -l
-
-# dark: 数量（期望：≤56，且无调色板）
-rg -o --no-filename '\bdark:' --glob '*.tsx' . | wc -l
-rg -n 'dark:(bg|text|border|ring)-(slate|gray|zinc|red|orange|amber|yellow|green|blue|indigo|violet|pink|rose)' --glob '*.tsx' .   # 必须为空
-
-# 明暗覆盖（B 层 key 必须一致，期望：无输出）
-diff <(sed -n '541,595p' styles/index.css | rg -o '^\s*--([a-z0-9-]+):' -r '$1' | sort) \
-     <(sed -n '597,641p' styles/index.css | rg -o '^\s*--([a-z0-9-]+):' -r '$1' | sort)
+# dark: 数量（期望：utility 级 22 处 / 9 个文件，且无调色板）
+rg -o --no-filename '\bdark:[a-zA-Z0-9_\-\[\]:/]+' --glob '*.tsx' packages/console/source | wc -l
+rg -l 'dark:[a-zA-Z0-9_\-\[\]:/]+' --glob '*.tsx' packages/console/source | wc -l
+rg -n 'dark:(bg|text|border|ring)-(slate|gray|zinc|red|orange|amber|yellow|green|blue|indigo|violet|pink|rose)' --glob '*.tsx' packages/console/source   # 必须为空
 
 # 焦点环宽度（期望：只有 ring-2 一种）
-rg -o --no-filename 'focus-visible:ring-(\[3px\]|[0-9])' --glob '*.tsx' . | sort | uniq -c
+rg -o --no-filename 'focus-visible:ring-(\[3px\]|[0-9])' --glob '*.tsx' packages/console/source | sort | uniq -c
 
 # 手写键盘逻辑（期望：只有已登记的 8 个文件）
-rg -n 'onKeyDown|addEventListener\(.keydown' --glob '*.tsx' --glob '*.ts' . | grep -v components/ui/
+rg -n 'onKeyDown|addEventListener\(.keydown' --glob '*.tsx' --glob '*.ts' packages/console/source | grep -v components/ui/
 
 # 无障碍关联（期望：不再是 0）
-rg -c 'aria-labelledby|aria-describedby' --glob '*.tsx' . | wc -l
+rg -c 'aria-labelledby|aria-describedby' --glob '*.tsx' packages/console/source | wc -l
 
 # 目标尺寸（期望：新增的都不小于 24px）
-rg -o --no-filename '\bsize-(5|6|7|8|9|10|11)\b' --glob '*.tsx' . | sort | uniq -c
+rg -o --no-filename '\bsize-(5|6|7|8|9|10|11)\b' --glob '*.tsx' packages/console/source | sort | uniq -c
 ```
 
 **约束**：跑 `pnpm lint`。`no-hardcoded-cjk` 会拦住硬编码中文。
@@ -427,15 +428,15 @@ rg -o --no-filename '\bsize-(5|6|7|8|9|10|11)\b' --glob '*.tsx' . | sort | uniq 
 
 | 数字 | 出处 |
 | --- | --- |
-| 调色板类名 34 处 | [`design-system-tokens.md`](./design-system-tokens.md) §3.4 |
-| 字面色值 44 处 | 同上 §3.1 |
-| 任意像素 78 / 104 的口径差异 | [`design-system-typography.md`](./design-system-typography.md) §9 |
-| 字号任意值 40 处 | 同上 §2.2 |
-| `dark:` 56 处 / 22 个文件 | [`design-system-theming.md`](./design-system-theming.md) §1.4 |
-| B 层 39 / C 层 104 / D 层 82 / 未覆盖 22 | 同上 §1.2、§1.3 |
+| 颜色 token 158 个 / 调色板类名 0 处 | [`design-system-tokens.md`](./design-system-tokens.md) §2、§3.2；`extract-tokens.mjs` |
+| 字面色值 39 处（生成器分类，含例外） | [`design-system-colors.md`](./design-system-colors.md) §8；[`design-system-tokens.md`](./design-system-tokens.md) §3.3 |
+| 任意像素 31 处 | [`design-system-tokens.md`](./design-system-tokens.md) §3.4 |
+| 任意字号：`text-[Npx]` 0 / `text-[…rem]` 6 处导出例外 | [`design-system-typography.md`](./design-system-typography.md) §2.2 |
+| `dark:` utility 22 处 / 9 个文件 | [`design-system-theming.md`](./design-system-theming.md) §1.4 |
+| B 层 40 / C 层 118 / D 层 94 / 未覆盖 24 | 同上 §1.2、§1.3 |
 | 手写键盘逻辑 8 个文件 | [`design-system-accessibility.md`](./design-system-accessibility.md) §4.3 |
 | `aria-labelledby` / `aria-describedby` 0 处 | 同上 §8.2 |
-| `system-*` 24 定义 / 16 在用 | [`design-system-typography.md`](./design-system-typography.md) §1.1 |
+| `system-*` 23 定义 / 23 在用 | [`design-system-typography.md`](./design-system-typography.md) §1.1 |
 | 图标 14 档 | [`design-system-icons.md`](./design-system-icons.md) §0 |
 | 5 张表 / 三种实现 | [`design-system-data-display.md`](./design-system-data-display.md) §0 |
 

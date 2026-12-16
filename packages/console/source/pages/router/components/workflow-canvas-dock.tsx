@@ -34,8 +34,8 @@ export function WorkflowCanvasDock(props: WorkflowCanvasDockProps) {
   )
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
-      <div className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 rounded-lg border-[0.5px] border-components-actionbar-border bg-components-actionbar-bg p-0.5 text-text-tertiary backdrop-blur-[5px]">
+    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-floating flex justify-center px-3">
+      <div className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 rounded-lg border-[0.5px] border-components-actionbar-border bg-components-actionbar-bg p-0.5 text-text-tertiary backdrop-blur-panel">
         <NodeSelector
           placement="top"
           onSelect={props.onAppendNode}

@@ -55,8 +55,6 @@ function overviewItem(overrides: Partial<ClientConfigOverviewItem> = {}): Client
     sizeBytes: 2,
     modifiedTime: 1,
     autoFill: 'ready',
-    coverage: 'pending',
-    pendingChanges: 2,
     versionCount: 3,
     lastVersionTime: 1,
     ...overrides,
@@ -295,13 +293,14 @@ describe('useClientConfigGenerate', () => {
 
 describe('useClientConfigOverview', () => {
   it('给出每个客户端的状态行；没数据时是空数组', async () => {
-    state.overview = [overviewItem({ clientKey: 'codex', coverage: 'applied', pendingChanges: 0 })]
+    state.overview = [overviewItem({ clientKey: 'codex' })]
     const { wrapper } = createQueryFixture()
     const { result } = renderHook(() => useClientConfigOverview(), { wrapper })
 
     await waitFor(() => expect(result.current).toHaveLength(1))
     expect(result.current[0].clientKey).toBe('codex')
-    expect(result.current[0].pendingChanges).toBe(0)
+    expect(result.current[0]).not.toHaveProperty('coverage')
+    expect(result.current[0]).not.toHaveProperty('pendingChanges')
   })
 
   it('加载态与错误态出自同一次查询', async () => {

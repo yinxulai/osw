@@ -11,6 +11,7 @@ import { createProviderModelRoute, deleteProviderModelRoute, listProviderModelRo
 import { getLatencyDistribution, getModelStats, getProviderStat, getProviderStats } from './analytics-store'
 
 const EMPTY_USAGE = { inputTokens: null, outputTokens: null, cachedInputTokens: null, cacheCreationInputTokens: null, reasoningTokens: null, rawUsage: null }
+const ALL_TIME = { sinceMs: 0, untilMs: Number.MAX_SAFE_INTEGER }
 
 let temporaryDirectory: string
 
@@ -75,7 +76,7 @@ describe('getLatencyDistribution', () => {
     await createLogWithTtft(100)
     await createLogWithTtft(120)
 
-    expect(await getLatencyDistribution(0, 6)).toEqual([
+    expect(await getLatencyDistribution(ALL_TIME, 6)).toEqual([
       { range: '< 25ms', count: 0 },
       { range: '25ms-50ms', count: 0 },
       { range: '50ms-75ms', count: 0 },
@@ -90,7 +91,7 @@ describe('getLatencyDistribution', () => {
     }
 
     // 7 个样本的 p95 是 200ms：50ms 一档，慢尾（5s）只占最后一个开口桶。
-    expect(await getLatencyDistribution(0, 6)).toEqual([
+    expect(await getLatencyDistribution(ALL_TIME, 6)).toEqual([
       { range: '< 50ms', count: 1 },
       { range: '50ms-100ms', count: 2 },
       { range: '100ms-150ms', count: 1 },
@@ -105,7 +106,7 @@ describe('getLatencyDistribution', () => {
       await createLogWithTtft(100 + index * 250)
     }
 
-    const buckets = await getLatencyDistribution(0, 6)
+    const buckets = await getLatencyDistribution(ALL_TIME, 6)
     expect(buckets.length).toBeLessThanOrEqual(6)
     expect(buckets.reduce((total, bucket) => total + bucket.count, 0)).toBe(40)
     // 最右边那一段永远是真实样本：p95 之上留的余量不该以两根空柱收尾。
@@ -116,7 +117,7 @@ describe('getLatencyDistribution', () => {
     // 总耗时 8s 但首字很快：必须落在 TTFT 的早档，而不是「>= 5s」。
     await createLogWithTtft(120, 8_000)
 
-    const nonEmpty = (await getLatencyDistribution(0, 6)).filter(bucket => bucket.count > 0)
+    const nonEmpty = (await getLatencyDistribution(ALL_TIME, 6)).filter(bucket => bucket.count > 0)
     expect(nonEmpty).toEqual([{ range: '100ms-150ms', count: 1 }])
   })
 
@@ -129,7 +130,7 @@ describe('getLatencyDistribution', () => {
       totalDurationMilliseconds: 10,
     })
 
-    expect(await getLatencyDistribution(0, 6)).toEqual([])
+    expect(await getLatencyDistribution(ALL_TIME, 6)).toEqual([])
   })
 
   it('excludes samples created before the requested time window', async () => {
@@ -138,7 +139,7 @@ describe('getLatencyDistribution', () => {
     const staleId = getDataDb().select({ id: requestLogs.id }).from(requestLogs).all()[0].id
     getDataDb().$client.prepare('UPDATE request_logs SET createdTime = ? WHERE id = ?').run(100, staleId)
 
-    const nonEmpty = (await getLatencyDistribution(1_000, 6)).filter(bucket => bucket.count > 0)
+    const nonEmpty = (await getLatencyDistribution({ sinceMs: 1_000, untilMs: Number.MAX_SAFE_INTEGER }, 6)).filter(bucket => bucket.count > 0)
     expect(nonEmpty).toEqual([{ range: '100ms-150ms', count: 1 }])
   })
 
@@ -148,8 +149,8 @@ describe('getLatencyDistribution', () => {
     await createAttemptWithTtft({ requestId, ttftMilliseconds: 120, providerId: 'prov_first', attemptIndex: 0 })
     await createAttemptWithTtft({ requestId, ttftMilliseconds: 300, providerId: 'prov_second', attemptIndex: 1 })
 
-    expect((await getLatencyDistribution(0, 6, 'prov_first')).filter(bucket => bucket.count > 0)).toEqual([{ range: '100ms-150ms', count: 1 }])
-    expect((await getLatencyDistribution(0, 6, 'prov_second')).filter(bucket => bucket.count > 0)).toEqual([{ range: '300ms-400ms', count: 1 }])
+    expect((await getLatencyDistribution(ALL_TIME, 6, 'prov_first')).filter(bucket => bucket.count > 0)).toEqual([{ range: '100ms-150ms', count: 1 }])
+    expect((await getLatencyDistribution(ALL_TIME, 6, 'prov_second')).filter(bucket => bucket.count > 0)).toEqual([{ range: '300ms-400ms', count: 1 }])
   })
 })
 
@@ -195,7 +196,7 @@ describe('getModelStats', () => {
     await createRankedAttempt({ providerId: 'prov_stale', providerName: '旧提供方' })
     await createRankedAttempt({ providerId: 'prov_current', providerName: '现提供方' })
 
-    const stats = await getModelStats(0)
+    const stats = await getModelStats(ALL_TIME)
     expect(stats).toHaveLength(1)
     expect(stats[0]).toMatchObject({ providerModelId: 'model_ranking', attempts: 2 })
   })
@@ -207,7 +208,7 @@ describe('getModelStats', () => {
     const staleAttemptId = getDataDb().select({ id: requestAttempts.id }).from(requestAttempts).where(eq(requestAttempts.requestId, staleRequestId)).all()[0].id
     getDataDb().$client.prepare('UPDATE request_attempts SET createdTime = ? WHERE id = ?').run(1, staleAttemptId)
 
-    expect(await getModelStats(0)).toEqual([
+    expect(await getModelStats(ALL_TIME)).toEqual([
       expect.objectContaining({ providerId: 'prov_current', providerName: '现提供方', providerModelName: 'ranking-model', attempts: 2 }),
     ])
   })
@@ -232,8 +233,8 @@ describe('getModelStats', () => {
       durationMilliseconds: 10,
     })
 
-    const first = await getModelStats(0)
-    const second = await getModelStats(0)
+    const first = await getModelStats(ALL_TIME)
+    const second = await getModelStats(ALL_TIME)
     expect(first.map(stat => stat.providerModelId)).toEqual(['model_ranking', 'model_ranking_b'])
     expect(second.map(stat => stat.providerModelId)).toEqual(first.map(stat => stat.providerModelId))
   })
@@ -253,7 +254,7 @@ describe('getModelStats', () => {
     await recordAttemptUsage({ attemptId: attemptIdOf(emptyId), servesRequest: true, ...EMPTY_USAGE, inputTokens: 100, outputTokens: null })
     await recordAttemptUsage({ attemptId: attemptIdOf(failedId), servesRequest: false, ...EMPTY_USAGE, inputTokens: 100, outputTokens: 999 })
 
-    const [stats] = await getModelStats(0)
+    const [stats] = await getModelStats(ALL_TIME)
     // 分母是 2000 + 800，不是扣首字之后的 1500 + 0，也不是四次尝试相加。
     expect(stats.speedOutputTokens).toBe(44)
     expect(stats.speedDurationMs).toBe(2800)
@@ -319,9 +320,9 @@ describe('analytics is unaffected by deleted configuration', () => {
   it('keeps provider and model statistics intact after the provider row is soft-deleted', async () => {
     const fixture = await createAttributedTraffic()
     const before = {
-      providerStats: await getProviderStats(0),
-      providerStat: await getProviderStat(fixture.providerId, 0),
-      modelStats: await getModelStats(0),
+      providerStats: await getProviderStats(ALL_TIME),
+      providerStat: await getProviderStat(fixture.providerId, ALL_TIME),
+      modelStats: await getModelStats(ALL_TIME),
     }
 
     await deleteProvider(fixture.providerId)
@@ -330,36 +331,36 @@ describe('analytics is unaffected by deleted configuration', () => {
     expect((await listProviders()).map(provider => provider.id)).not.toContain(fixture.providerId)
     expect(await listProviderModelRoutes(false)).toEqual([])
     // 观测侧：三项统计一字不差。
-    expect(await getProviderStats(0)).toEqual(before.providerStats)
-    expect(await getProviderStat(fixture.providerId, 0)).toEqual(before.providerStat)
-    expect(await getModelStats(0)).toEqual(before.modelStats)
+    expect(await getProviderStats(ALL_TIME)).toEqual(before.providerStats)
+    expect(await getProviderStat(fixture.providerId, ALL_TIME)).toEqual(before.providerStat)
+    expect(await getModelStats(ALL_TIME)).toEqual(before.modelStats)
     // 连名字都还在：它们来自尝试行的快照，不来自那张被删掉的配置行。
-    expect(await getProviderStat(fixture.providerId, 0)).toEqual(expect.objectContaining({ providerName: fixture.providerName, attempts: 1, success: 1 }))
-    expect(await getModelStats(0)).toEqual([expect.objectContaining({ providerModelId: fixture.providerModelId, providerModelName: fixture.providerModelName, providerId: fixture.providerId, providerName: fixture.providerName })])
+    expect(await getProviderStat(fixture.providerId, ALL_TIME)).toEqual(expect.objectContaining({ providerName: fixture.providerName, attempts: 1, success: 1 }))
+    expect(await getModelStats(ALL_TIME)).toEqual([expect.objectContaining({ providerModelId: fixture.providerModelId, providerModelName: fixture.providerModelName, providerId: fixture.providerId, providerName: fixture.providerName })])
   })
 
   it('keeps provider and model statistics intact after only the provider model row is soft-deleted', async () => {
     const fixture = await createAttributedTraffic()
-    const before = { providerStats: await getProviderStats(0), modelStats: await getModelStats(0) }
+    const before = { providerStats: await getProviderStats(ALL_TIME), modelStats: await getModelStats(ALL_TIME) }
 
     // 只删模型、保留供应商：两条统计路径的独立性分别被钉住。
     await deleteProviderModelRoute(fixture.providerModelId)
 
     expect(await listProviderModelRoutes(false)).toEqual([])
     expect(await listProviders()).toEqual([expect.objectContaining({ id: fixture.providerId })])
-    expect(await getProviderStats(0)).toEqual(before.providerStats)
-    expect(await getModelStats(0)).toEqual(before.modelStats)
+    expect(await getProviderStats(ALL_TIME)).toEqual(before.providerStats)
+    expect(await getModelStats(ALL_TIME)).toEqual(before.modelStats)
   })
 
   it('still reports deleted providers in the per-provider latency distribution', async () => {
     const fixture = await createAttributedTraffic()
-    const before = await getLatencyDistribution(0, 6, fixture.providerId)
+    const before = await getLatencyDistribution(ALL_TIME, 6, fixture.providerId)
 
     await deleteProvider(fixture.providerId)
 
-    expect(await getLatencyDistribution(0, 6, fixture.providerId)).toEqual(before)
+    expect(await getLatencyDistribution(ALL_TIME, 6, fixture.providerId)).toEqual(before)
     // 120ms 的样本仍然落在 `100ms-150ms` 那一档：分布本身没变，只是别的档为 0。
-    expect((await getLatencyDistribution(0, 6, fixture.providerId)).filter(bucket => bucket.count > 0)).toEqual([
+    expect((await getLatencyDistribution(ALL_TIME, 6, fixture.providerId)).filter(bucket => bucket.count > 0)).toEqual([
       expect.objectContaining({ range: '100ms-150ms', count: 1 }),
     ])
   })
@@ -390,11 +391,11 @@ describe('analytics is unaffected by deleted configuration', () => {
 
     await deleteProvider(deleted.providerId)
 
-    const stats = await getProviderStats(0)
+    const stats = await getProviderStats(ALL_TIME)
     expect(stats.map(stat => stat.providerId)).toEqual(expect.arrayContaining([deleted.providerId, survivingProvider.id]))
     expect(stats).toHaveLength(2)
     // `providerModelId` 由 `createProviderModelRoute` 生成，这里只需要它出现在榜上。
-    expect((await getModelStats(0)).map(stat => stat.providerModelId)).toEqual(expect.arrayContaining([deleted.providerModelId, survivingModel.id]))
+    expect((await getModelStats(ALL_TIME)).map(stat => stat.providerModelId)).toEqual(expect.arrayContaining([deleted.providerModelId, survivingModel.id]))
   })
 
   it('keeps the deleted record visible to the raw attempt snapshot it wrote', async () => {

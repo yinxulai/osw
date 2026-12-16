@@ -279,6 +279,9 @@ function applyPragmas(role: DatabaseRole, client: DatabaseSync): void {
   // 默认页缓存只有 2MB，150k 行的日志表随便扫一遍就把它冲干净了，而分析查询又会连着访问
   // 同样的页。64MB 上限对桌面应用是可接受的开销。
   client.exec('PRAGMA cache_size = -64000')
+  // 观测库可能增长到数十 GB；按 256MB 映射文件后，分析查询反复扫描的索引页
+  // 不用在用户态与页缓存之间来回复制。只给 data 库设，配置库保持默认。
+  client.exec('PRAGMA mmap_size = 268435456')
 }
 
 function finishRoleSpecificInitialization(role: DatabaseRole, client: DatabaseSync): void {

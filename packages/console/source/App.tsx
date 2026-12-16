@@ -18,6 +18,7 @@ import { LiveRequestsProvider } from '@/data/live-requests'
 import { LiveMetricsProvider } from '@/data/live-metrics'
 import { TasksProvider } from '@/data/tasks'
 import { useProxyStatus } from '@/data/proxy'
+import { useNetworkStatus } from '@/data/network'
 import { useSettings } from '@/data/settings'
 import { findCurrentNavigationItem } from '@/routing/navigation'
 import { routePaths } from '@/routing/routes'
@@ -61,6 +62,7 @@ function App() {
   // 主题落到 `<html>` 上这件事与托盘面板共用同一份（见 hook 内部注释）。
   const theme = useDocumentTheme()
   const proxyStatus = useProxyStatus()
+  const networkConnectivity = useNetworkStatus()
   const settings = useSettings()
   const t = useTranslation()
   const isElectron = getPlatformCapabilities().name === 'electron'
@@ -108,7 +110,7 @@ function App() {
               <div className="relative min-h-0 flex-1">
                 {isOnboarding ? (
                   <div className="h-full overflow-auto bg-background text-foreground">
-                    <div className={isElectron ? 'fixed right-4 top-13 z-50' : 'fixed right-4 top-4 z-50'}>
+                    <div className={isElectron ? 'fixed right-4 top-13 z-sticky' : 'fixed right-4 top-4 z-sticky'}>
                       <OnboardingTopbar theme={theme} onToggleTheme={toggleTheme} />
                     </div>
                     <RouteOutlet pathname={pathname} />
@@ -124,6 +126,7 @@ function App() {
                           onToggleTheme={toggleTheme}
                           proxyPort={proxyStatus?.port}
                           proxyRunning={proxyStatus?.running ?? false}
+                          networkConnectivity={networkConnectivity}
                           expanded={sidebarExpanded}
                           onHoverChange={setSidebarHovered}
                           pinned={sidebarPinned}

@@ -12,7 +12,7 @@ export function ModelManagementPage() {
   const service = useModelManagementService()
   const t = useTranslation()
   // 面板是外壳级的（见 `App.tsx`），这里只负责把开关拨过去——不再持有任何面板状态。
-  const openTestPanel = useAppUiStore(state => state.setTestPanelOpen)
+  const showTestPanel = useAppUiStore(state => state.showTestPanel)
   const hasProviders = service.providers.length > 0
 
   return (
@@ -25,7 +25,7 @@ export function ModelManagementPage() {
             providerCount={service.providers.length}
             onImport={service.openImportFilePicker}
             onExportAll={() => service.openExportDialog({ kind: 'all' })}
-            onOpenTestPanel={() => openTestPanel(true)}
+            onOpenTestPanel={showTestPanel}
             onCreate={() => service.openProviderDialog()}
           />
         )}

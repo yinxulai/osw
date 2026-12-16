@@ -48,6 +48,7 @@ function defaultEncodeQr(target: string): Promise<string> {
   return QRCode.toDataURL(target, {
     margin: 1,
     width: 132,
+    // 二维码必须固定为高对比二值色，否则扫码率会随主题变化；属于功能例外。
     color: { dark: '#20252f', light: '#fffefc' },
   })
 }

@@ -50,7 +50,7 @@ equivalent size for **Chinese, Japanese and Korean (CJK) fonts**"。
 | 1 | 所有正文文字 ≥ **4.5:1**（对实际背景色，不是对"设计稿上的那个白"） | 因为 osw 字号全部 ≤16px，**没有大号文字的豁免** |
 | 2 | 控件的**边界**与**状态** ≥ **3:1** | 勾选框描边、输入框边界、开关轨道、滑杆手柄都算 |
 | 3 | 对比度必须在**明暗两套**下分别满足 | 见 [`design-system-theming.md`](./design-system-theming.md) |
-| 4 | **不要用 alpha 叠色来表达禁用态** | alpha 会同时改变前景与背景，明暗两套无法各自校正——`disabled:opacity-50` 属此类，见 [`design-token-mapping.md`](./design-token-mapping.md) §6.3 第 2 条 |
+| 4 | **不要用 alpha 叠色来表达禁用态** | alpha 会同时改变前景与背景，明暗两套无法各自校正。`Button` 已改用 `components-button-disabled-{bg,text,border}`；其余仍使用 `disabled:opacity-50` 的控件见 §1.4 |
 
 ### 1.3 仓库里已有的正确做法（可作范例）
 
@@ -72,7 +72,7 @@ equivalent size for **Chinese, Japanese and Korean (CJK) fonts**"。
 
 | 缺口 | 位置 | 说明 |
 | --- | --- | --- |
-| **`disabled:opacity-50` 全局压暗** | `button.tsx:8` 等 | 违反规则 4。alpha 压暗后前景/背景对比度同时变化，暗色下无法保证 4.5:1。`design-token-mapping.md` §6.3 已列为缺失格子 |
+| **`disabled:opacity-50` 仍用于部分非 Button 控件** | `select.tsx:128`、`checkbox.tsx:27`、`switch.tsx:20`、`tabs.tsx:66`、`command.tsx:78` 等 | `Button` 已改为显式 disabled token，不再通过 alpha 压暗；其他控件仍违反规则 4，需逐族迁移到各自的禁用色 token |
 
 ---
 
@@ -158,9 +158,9 @@ equivalent size for **Chinese, Japanese and Korean (CJK) fonts**"。
 
 | 颜色 | 出现在 |
 | --- | --- |
-| `ring-state-accent-solid` | 主用（与 token 一致 ✅） |
+| `ring-state-accent-solid` | 主用；`Button` 常规变体也使用它，`destructive` 变体改用 `ring-state-destructive-solid` |
 | `ring-ring/50` | `checkbox` `accordion` `radio-group` `item` `toggle` `native-select` `navigation-menu` `scroll-area` `interactive-hover-button` |
-| `ring-destructive/20` | `button` 的 `destructive` 变体；以及各组件 `aria-invalid` |
+| `ring-destructive/20` | 各组件 `aria-invalid`（Button 的 `destructive` 变体已改为实心语义色焦点环） |
 | `ring-primary/40` | `pages/onboarding/steps/add-model-step.tsx:33,47` |
 | `ring-white/35` | `pages/overview/components/receipt-controls.tsx:47` |
 
@@ -186,7 +186,7 @@ select:focus-visible {
 
 | # | 规则 | 说明 |
 | --- | --- | --- |
-| 1 | **宽度统一 2px** | 与 [`design-token-mapping.md`](./design-token-mapping.md) §6.1 的 Primer `focus.json5` 原文一致：`outline: 2px`。新增 token `--focus-ring-width: 2px`（映射文档 §7.4 已登记） |
+| 1 | **宽度统一 2px** | `Button` 已统一为 `ring-2` + 2px offset；若继续推广到其余控件，再抽 `--focus-ring-width` 统一引用 |
 | 2 | **颜色统一走一个 token**，且按语义分档 | 通用 `state-accent-solid`；危险操作 `destructive`。**不要**用 `/20`、`/40`、`/50` 这类 alpha 后缀——它们让同一件事有五种写法 |
 | 3 | **禁用任意值写法** | `ring-[3px]`（3 处）→ `ring-2` |
 | 4 | **不要靠全局 `outline` 兜底** | 组件必须自带 `focus-visible:`。全局规则是**保险**，不是实现 |

@@ -110,87 +110,55 @@ export function LogicalModelCard(props: LogicalModelCardProps) {
     ? t('logicalModels.card.builtInDescription')
     : logicalModelDescription
 
-  // 卡片头分两行：上行是身份（名称 + 状态）与调度模式，下行是说明。
-  // 单行放不下「标题 + 模式切换」——瀑布流最窄 420px，标题会被挤断。
+  // 卡片头分两行：上行是身份（名称 + 状态）与调度模式，下行是说明与卡片操作。
+  // 左侧留出与模型行一致的 24px 拖拽轨道，标题、说明和模型名沿同一条竖线对齐；
+  // 操作常驻在说明行右端，不再靠悬浮让位，避免标签页和标题在浮入时横向跳动。
   const renderHeader = () => (
-    <CardHeader className="group/header relative border-b border-border/50 pb-3">
-      {/* 手柄跟着标题所在的那一行：拆成「手柄列 + 两行文字」时它会按整块高度居中，
-          而这一行被右侧的模式标签页撑高了，图标就比标题低半个字。 */}
-      <div className="flex w-full items-center">
+    <CardHeader className="border-b border-border/50 pb-3">
+      <div className="flex w-full items-start gap-1.5">
         <button
           type="button"
           className={cn(
-            // 静止时宽度收成 0（图标被裁掉），浮入卡片头才撑开，所以不显示时它完全不占位置。
-            'flex h-5 w-0 shrink-0 cursor-grab touch-none select-none items-center justify-center overflow-hidden rounded text-text-quaternary transition-[width,color] hover:text-text-primary focus-visible:w-7 focus-visible:bg-accent focus-visible:text-text-primary focus-visible:outline-none active:cursor-grabbing',
-            // 静态画面里它只是一个没有文字的图标，浮入卡片头才出现（20px + 8px 间距）。
-            dragging ? 'w-7' : 'group-hover/header:w-7',
+            'flex size-6 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-sm text-text-quaternary outline-none transition-colors hover:text-text-primary focus-visible:bg-accent focus-visible:text-text-primary focus-visible:ring-2 focus-visible:ring-state-accent-solid active:cursor-grabbing motion-reduce:transition-none',
+            dragging && 'text-text-secondary',
           )}
           aria-label={t('logicalModels.card.dragAria', { id: modelId })}
           title={t('logicalModels.card.dragTitle')}
           {...dragHandleProps}
         >
-          <GripVertical size={16} />
+          <GripVertical size={14} />
         </button>
-        <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <CardTitle className="truncate">{modelId}</CardTitle>
-            {builtIn && <Badge variant="muted" className="shrink-0">{t('logicalModels.card.builtIn')}</Badge>}
-            {coolingCount > 0 && <Badge variant="destructive" className="shrink-0">{t('logicalModels.card.cooling', { count: coolingCount })}</Badge>}
-          </div>
-          <div className={cn(
-            'flex shrink-0 items-center gap-2 transition-[padding] duration-150',
-            // 空位只在浮入期间存在：编辑、删除静止时不显示，也就不该预先占着地方。
-            // 宽度也只按真正存在的按钮算——图标 28px + 彼此 4px 间距 + 左缘 8px 淡出边
-            // （遮罩的 pl-2）→ 一个按钮 36px、两个 68px。内建默认没有删除入口，
-            // 就只留编辑那一格，不留它本该在的空位，否则图标左边会多出一块看着像占位的空白。
-            // 让路而不是让遮罩压住标签页，是因为遮罩的触发区是整个卡片头——盖到谁，谁在浮入
-            // 期间就点不动；所以标签页必须待在遮罩左边，而空位只在浮入时才出现。
-            // 键盘不走 hover：焦点落进遮罩里的按钮时（has-…）同样让开。
-            (onEdit || onDelete) && (onDelete
-              ? 'group-hover/header:pr-17 has-[[data-slot=card-header-actions]:focus-within]:pr-17'
-              : 'group-hover/header:pr-9 has-[[data-slot=card-header-actions]:focus-within]:pr-9'),
-          )}>
-            <Tabs value={mode} onValueChange={value => onModeChange(value as 'auto' | 'manual')}>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+            <div className="flex min-w-32 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <CardTitle className="truncate font-mono" title={modelId}>{modelId}</CardTitle>
+              {builtIn && <Badge variant="muted" className="shrink-0">{t('logicalModels.card.builtIn')}</Badge>}
+              {coolingCount > 0 && <Badge variant="destructive" className="shrink-0">{t('logicalModels.card.cooling', { count: coolingCount })}</Badge>}
+            </div>
+            <Tabs className="shrink-0" value={mode} onValueChange={value => onModeChange(value as 'auto' | 'manual')}>
               <TabsList>
-                <TabsTrigger value="auto" disabled={switchingMode} className="px-2.5 system-xs-medium"><RefreshCw size={12} className={switchingMode ? 'animate-spin' : undefined} /> {t('logicalModels.card.mode.auto')}</TabsTrigger>
+                <TabsTrigger value="auto" disabled={switchingMode} className="px-2.5 system-xs-medium"><RefreshCw size={12} className={switchingMode ? 'motion-safe:animate-spin' : undefined} /> {t('logicalModels.card.mode.auto')}</TabsTrigger>
                 <TabsTrigger value="manual" disabled={switchingMode} className="px-2.5 system-xs-medium"><Target size={12} /> {t('logicalModels.card.mode.manual')}</TabsTrigger>
               </TabsList>
             </Tabs>
-            {/* 编辑与删除落在名称这一行的右端（同供应商模型行的做法）：静止时不显示，
-                浮入时也只压住让开后的空位，不会盖住模式标签页。
-                但这里**不铺底色**：模型行的遮罩是盖着「供应商链接 + 指标 + 徽标」的，需要一层
-                模糊把底下的字吃掉；卡片头这里空位是让出来的（标签页缩了 pr），按钮背后本来
-                就没有内容，遮罩却把整个卡片头铺满，那块底与卡面不同色，在深色下就显出一块
-                灰斑（用户原话：「这个背景有奇怪的颜色，去掉！」）。所以遮罩只留定位职责，
-                高度也收到按钮这一行，不再压到说明行上。
-                左缘仍留 8px（pl-2），图标才不会贴住模式标签页。
-                挂在这一组里，是为了让「焦点落进遮罩按钮」与「浮入」走同一条让位逻辑（见上）。 */}
+          </div>
+          <div className="flex min-h-7 min-w-0 items-center justify-between gap-2">
+            <CardDescription className="min-w-0 flex-1 truncate" title={description || undefined}>
+              {description || '—'}
+            </CardDescription>
             {(onEdit || onDelete) && (
-              <div
-                data-slot="card-header-actions"
-                className={cn(
-                  // 与名称、模式标签页同高的一行（标签页撑出的 32px），按钮在其中居中，
-                  // 于是三者在同一条水平线上。
-                  'pointer-events-none absolute top-0 right-(--card-spacing) flex h-8 items-center gap-1 pl-2 opacity-0 transition-opacity',
-                  'group-hover/header:pointer-events-auto group-hover/header:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
-                )}
-              >
+              <div className="flex shrink-0 items-center gap-0.5" data-slot="card-header-actions">
                 {onEdit && (
-                  <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={t('logicalModels.card.editAria', { id: modelId })} title={t('logicalModels.card.editTitle')}><Pencil size={16} /></Button>
+                  <Button variant="ghost" size="icon-sm" className="text-text-tertiary hover:text-text-primary" onClick={onEdit} aria-label={t('logicalModels.card.editAria', { id: modelId })} title={t('logicalModels.card.editTitle')}><Pencil size={16} /></Button>
                 )}
                 {onDelete && (
-                  <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label={t('logicalModels.card.deleteAria', { id: modelId })} title={t('logicalModels.card.deleteTitle')}><Trash2 size={16} /></Button>
+                  <Button variant="ghost" size="icon-sm" className="text-text-tertiary hover:text-text-destructive" onClick={onDelete} aria-label={t('logicalModels.card.deleteAria', { id: modelId })} title={t('logicalModels.card.deleteTitle')}><Trash2 size={16} /></Button>
                 )}
               </div>
             )}
           </div>
         </div>
       </div>
-      {/* 说明不跟着手柄挪：手柄只在浮入时撑开 28px，说明跟着缩会把整行的字往右推，
-          看着像自己在跳。它本来就贴左，保持贴左就好。 */}
-      <CardDescription className="w-full truncate" title={description || undefined}>
-        {description || '—'}
-      </CardDescription>
     </CardHeader>
   )
 
@@ -253,6 +221,7 @@ export function LogicalModelCard(props: LogicalModelCardProps) {
     // 「下面都没挨着边，还留着一块空白」）。去掉后最后一行直接与卡片下边缘齐平，
     // 浮入底色也能一路铺到圆角处（Card 自带 overflow-hidden，会被圆角裁掉）。
     <Card
+      size="sm"
       className={cn('group relative overflow-hidden pb-0', dragging && 'bg-accent')}
     >
       {renderHeader()}
@@ -274,11 +243,13 @@ export function LogicalModelCard(props: LogicalModelCardProps) {
         {onAddModel && (
           <button
             type="button"
-            className="flex h-9 w-full items-center gap-1.5 border-t border-border/50 px-3 text-left text-text-tertiary outline-none transition-colors hover:bg-state-base-hover hover:text-text-secondary focus-visible:bg-state-base-hover focus-visible:text-text-secondary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-state-accent-solid"
+            className="flex h-9 w-full items-center gap-1.5 border-t border-border/50 px-3 text-left text-text-tertiary outline-none transition-colors hover:bg-state-base-hover hover:text-text-primary focus-visible:bg-state-base-hover focus-visible:text-text-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-state-accent-solid motion-reduce:transition-none"
             onClick={onAddModel}
           >
-            <Plus className="size-3.5 shrink-0" aria-hidden />
-            <span className="system-xs-regular">{t('logicalModels.card.addModel')}</span>
+            <span className="flex size-6 shrink-0 items-center justify-center">
+              <Plus className="size-3.5" aria-hidden />
+            </span>
+            <span className="system-xs-medium">{t('logicalModels.card.addModel')}</span>
           </button>
         )}
       </CardContent>

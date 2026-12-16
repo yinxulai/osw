@@ -98,24 +98,28 @@ describe('语言敏感的格式化', () => {
 describe('formatBillRangeLabel', () => {
   const endAt = new Date(2026, 0, 15, 10, 30, 45) // 2026-01-15 10:30:45 本地时间
 
-  // 账单印出的区间必须与统计查询同一扇窗：today 是本地零点，7d / 30d 是打印时刻往前
-  // 7 或 30 个 24 小时。日历日零点会把起点印晚将近一天，合计却仍按更早的窗口算。
-  it('today 从当天零点起算', () => {
-    expect(formatBillRangeLabel('zh-CN', 'today', endAt)).toBe('2026/01/15 00:00:00 - 2026/01/15 10:30:45')
+  // 账单印出的区间必须与统计查询同一扇窗：完整本地自然日，结束日包含到当天 23:59:59。
+  it('today 覆盖当天完整自然日', () => {
+    expect(formatBillRangeLabel('zh-CN', 'today', endAt)).toBe('2026/01/15 00:00:00 - 2026/01/15 23:59:59')
   })
 
-  it('7d 从打印时刻往前 7 个 24 小时起算', () => {
-    expect(formatBillRangeLabel('zh-CN', '7d', endAt)).toBe('2026/01/08 10:30:45 - 2026/01/15 10:30:45')
+  it('7d 覆盖含今天在内的 7 个本地自然日', () => {
+    expect(formatBillRangeLabel('zh-CN', '7d', endAt)).toBe('2026/01/09 00:00:00 - 2026/01/15 23:59:59')
   })
 
-  it('30d 从打印时刻往前 30 个 24 小时起算', () => {
-    expect(formatBillRangeLabel('zh-CN', '30d', endAt)).toBe('2025/12/16 10:30:45 - 2026/01/15 10:30:45')
+  it('30d 覆盖含今天在内的 30 个本地自然日', () => {
+    expect(formatBillRangeLabel('zh-CN', '30d', endAt)).toBe('2025/12/17 00:00:00 - 2026/01/15 23:59:59')
   })
 
-  it('起点与统计窗口的 sinceMs 相同', () => {
+  it('直接格式化显式窗口，起止与查询边界一致', () => {
+    const window = { sinceMs: new Date(2025, 10, 3).getTime(), untilMs: new Date(2025, 10, 6).getTime() }
+    expect(formatBillRangeLabel('zh-CN', window, endAt)).toBe('2025/11/03 00:00:00 - 2025/11/05 23:59:59')
+  })
+
+  it('预设范围与统计窗口的起止自然日一致', () => {
     for (const range of ['today', '7d', '30d'] as const) {
-      const sinceMs = resolveAnalyticsBuckets(range, endAt.getTime()).sinceMs
-      expect(formatBillRangeLabel('zh-CN', range, endAt)).toBe(`${formatStamp(new Date(sinceMs))} - ${formatStamp(endAt)}`)
+      const window = resolveAnalyticsBuckets(range, endAt.getTime())
+      expect(formatBillRangeLabel('zh-CN', range, endAt)).toBe(`${formatStamp(new Date(window.sinceMs))} - ${formatStamp(new Date(window.untilMs - 1))}`)
     }
   })
 
@@ -126,7 +130,7 @@ describe('formatBillRangeLabel', () => {
   })
 
   it('用 24 小时制，并且跟随传入的语言', () => {
-    expect(formatBillRangeLabel('de-DE', 'today', endAt)).toBe('15.01.2026, 00:00:00 - 15.01.2026, 10:30:45')
+    expect(formatBillRangeLabel('de-DE', 'today', endAt)).toBe('15.01.2026, 00:00:00 - 15.01.2026, 23:59:59')
   })
 })
 

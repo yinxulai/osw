@@ -4,9 +4,11 @@ import path from 'node:path'
 import { parse } from 'yaml'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_CLIENT_DEFINITIONS, AGENT_CLIENT_DEFINITION_BY_KEY, LOCAL_PROVIDER_ID, LOCAL_PROVIDER_NAME, resolveLocalProviderIdentity } from '@common/clients'
+import { BUILT_IN_DEFAULT_LOGICAL_MODEL_ID, BUILT_IN_DEFAULT_LOGICAL_MODEL_DESCRIPTION } from '@common/schemas'
 import type { AppError } from '../errors'
 import { closeDatabases, initDatabases } from '../database'
 import { hashClientConfigContent } from '../database/client-config-version-store'
+import { createLogicalModel, getLogicalModelByModelId, updateLogicalModel } from '../database/logical-model-store'
 import { updateSettings } from '../database/settings-store'
 import { configureClientConfigEnvironment, resetClientConfigEnvironment } from './environment'
 import {
@@ -42,6 +44,7 @@ const CLAUDE = 'claude-code'
 const CLAUDE_FILE = '~/.claude/settings.json'
 const CODEX_FILE = '~/.codex/config.toml'
 const CODEX_AUTH_FILE = '~/.codex/auth.json'
+const CODEX_CATALOG_FILE = '~/.codex/model-catalog.json'
 const OPENCODE_FILE = '~/.config/opencode/opencode.json'
 const PI_SETTINGS_FILE = '~/.pi/agent/settings.json'
 const PI_MODELS_FILE = '~/.pi/agent/models.json'
@@ -124,6 +127,21 @@ function syncErrorCode(run: () => unknown): string {
  * 与固定样例密钥自己填。客户端要指向的就是本机服务本身，没有第二种正确答案。
  */
 const MODEL = { model: 'osw-model' }
+
+const CLAUDE_CATALOG_OPTIONS = [
+  { model: 'fast', label: 'OSW/fast', description: 'Fast queue' },
+  { model: 'fallback', label: 'OSW/fallback', description: 'Routed through One Switch' },
+]
+
+/** 用一组确定的逻辑模型验证目录生成：停用默认项，保留两个启用项与一个停用项。 */
+async function seedModelCatalog(): Promise<void> {
+  const builtIn = await getLogicalModelByModelId(BUILT_IN_DEFAULT_LOGICAL_MODEL_ID)
+  if (!builtIn) throw new Error('built-in default logical model is missing')
+  await updateLogicalModel(builtIn.id, { enabled: false })
+  await createLogicalModel({ modelId: 'fast', description: 'Fast queue', enabled: true })
+  await createLogicalModel({ modelId: 'paused', description: 'Paused queue', enabled: false })
+  await createLogicalModel({ modelId: 'fallback', description: '   ', enabled: true })
+}
 
 beforeEach(async () => {
   // 主目录说了算：把改道变量清空，写入才会落在本用例的临时目录里（见 `ENV_OVERRIDE_NAMES`）。
@@ -331,9 +349,18 @@ describe('applyClientConfigOverrides', () => {
         // 子代理也走本地：漏一个就会有一部分请求绕回去找真实上游。
         CLAUDE_CODE_SUBAGENT_MODEL: 'osw-model',
       },
+      modelPicker: {
+        options: [
+          {
+            model: BUILT_IN_DEFAULT_LOGICAL_MODEL_ID,
+            label: `OSW/${BUILT_IN_DEFAULT_LOGICAL_MODEL_ID}`,
+            description: BUILT_IN_DEFAULT_LOGICAL_MODEL_DESCRIPTION,
+          },
+        ],
+      },
     })
     expect(result.state.autoFill).toBe('ready')
-    expect(result.changes).toHaveLength(14)
+    expect(result.changes).toHaveLength(15)
     expect(result.changes[0]).toEqual({ path: 'model', before: null, after: 'osw-model' })
   })
 
@@ -402,6 +429,7 @@ describe('applyClientConfigOverrides', () => {
     expect(result.changes).toEqual([])
     expect(result.backedUp).toBeNull()
     expect(JSON.parse(readFile(CODEX_AUTH_FILE))).toEqual({ tokens: { access_token: 'x' } })
+    expect(fs.existsSync(fullPath(CODEX_CATALOG_FILE))).toBe(false)
   })
 
   it('writes a cross-file client without losing the model the user already picked', async () => {
@@ -507,10 +535,10 @@ describe('applyClientConfigOverrides', () => {
     expect(second).toMatchObject({ status: 'unchanged', changeCount: 0 })
   })
 
-  it('calls a vscode file that points at the local service applied', async () => {
+  it('reports the primary vscode file after it has been filled', async () => {
     await applyClientConfigDefaults(VSCODE)
 
-    expect(await overviewOf(VSCODE)).toMatchObject({ coverage: 'applied', pendingChanges: 0 })
+    expect(await overviewOf(VSCODE)).toMatchObject({ exists: true, autoFill: 'ready' })
   })
 
   it('refuses to overwrite a file it cannot parse', async () => {
@@ -520,6 +548,115 @@ describe('applyClientConfigOverrides', () => {
     // 没有解析成功就不能动文件，也不该留下一个「改动前」的版本。
     expect(readFile(CLAUDE_FILE)).toBe('{"model":')
     expect(await listClientConfigFileVersions(CLAUDE, CLAUDE_FILE)).toEqual([])
+  })
+})
+
+describe('model catalogs', () => {
+  it('merges enabled logical models into the claude code model picker without disturbing other settings', async () => {
+    await seedModelCatalog()
+    writeFile(
+      CLAUDE_FILE,
+      JSON.stringify({
+        env: { ANTHROPIC_BASE_URL: 'https://api.anthropic.com' },
+        permissions: { allow: ['Read'] },
+        modelPicker: { keep: true, options: [{ model: 'old', label: 'Old', description: 'Old model' }] },
+        theme: 'dark',
+      }, null, 2),
+    )
+
+    const result = await applyClientConfigOverrides(CLAUDE, CLAUDE_FILE, MODEL)
+    const written = JSON.parse(readFile(CLAUDE_FILE)) as {
+      permissions: unknown
+      theme: string
+      modelPicker: Record<string, unknown>
+    }
+
+    expect(written.permissions).toEqual({ allow: ['Read'] })
+    expect(written.theme).toBe('dark')
+    expect(written.modelPicker).toEqual({ keep: true, options: CLAUDE_CATALOG_OPTIONS })
+    expect(written.modelPicker).not.toHaveProperty('replaceBuiltInOptions')
+    expect(result.changes).toContainEqual({
+      path: 'modelPicker.options',
+      before: expect.any(String),
+      after: JSON.stringify(CLAUDE_CATALOG_OPTIONS),
+    })
+
+    const [again] = await applyClientConfigDefaults(CLAUDE)
+    expect(again).toMatchObject({ status: 'unchanged', changeCount: 0 })
+  })
+
+  it('points codex config at an absolute catalog path and writes a deterministic generated file', async () => {
+    await seedModelCatalog()
+    const configResult = await applyClientConfigOverrides('codex', CODEX_FILE, MODEL)
+    const catalogPath = fullPath(CODEX_CATALOG_FILE)
+    const escapedCatalogPath = catalogPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+
+    expect(readFile(CODEX_FILE)).toContain(`model_catalog_json = "${escapedCatalogPath}"`)
+    expect(readFile(CODEX_FILE)).not.toContain('~/.codex/model-catalog.json')
+    expect(configResult.changes).toContainEqual({ path: 'model_catalog_json', before: null, after: catalogPath })
+
+    const preview = await previewClientConfigOverrides('codex', CODEX_CATALOG_FILE, MODEL)
+    expect(fs.existsSync(catalogPath)).toBe(false)
+    const previewDocument = JSON.parse(preview.content) as { models: Array<Record<string, unknown>> }
+    expect(previewDocument.models.map(model => model.slug)).toEqual(['fast', 'fallback'])
+    expect(Object.keys(previewDocument.models[0]!)).toEqual([
+      'slug',
+      'display_name',
+      'description',
+      'default_reasoning_level',
+      'supported_reasoning_levels',
+      'shell_type',
+      'visibility',
+      'supported_in_api',
+      'priority',
+      'availability_nux',
+      'upgrade',
+      'model_messages',
+      'support_verbosity',
+      'default_verbosity',
+      'apply_patch_tool_type',
+      'truncation_policy',
+      'experimental_supported_tools',
+    ])
+    expect(previewDocument.models[0]).toMatchObject({
+      slug: 'fast',
+      display_name: 'OSW/fast',
+      description: 'Fast queue',
+      priority: 0,
+      shell_type: 'unified_exec',
+      visibility: 'list',
+      supported_in_api: true,
+    })
+    expect(previewDocument.models[1]).toMatchObject({
+      slug: 'fallback',
+      display_name: 'OSW/fallback',
+      description: 'Routed through One Switch',
+      priority: 1,
+    })
+    expect(typeof previewDocument.models[0]!.priority).toBe('number')
+    expect(preview.changes).toEqual([
+      { path: 'models', before: null, after: JSON.stringify(previewDocument.models) },
+    ])
+
+    const applied = await applyClientConfigOverrides('codex', CODEX_CATALOG_FILE, MODEL)
+    expect(readFile(CODEX_CATALOG_FILE)).toBe(preview.content)
+    expect(applied.changes).toEqual(preview.changes)
+
+    const again = await applyClientConfigOverrides('codex', CODEX_CATALOG_FILE, MODEL)
+    expect(again.changes).toEqual([])
+    expect(again.backedUp).toBeNull()
+  })
+
+  it('includes the codex catalog in one-click apply', async () => {
+    await seedModelCatalog()
+
+    const [codex] = await applyClientConfigDefaults('codex')
+
+    expect(codex).toMatchObject({ status: 'applied', filePaths: [CODEX_FILE, CODEX_CATALOG_FILE] })
+    expect(fs.existsSync(fullPath(CODEX_CATALOG_FILE))).toBe(true)
+
+    const [again] = await applyClientConfigDefaults('codex')
+    expect(again).toMatchObject({ status: 'unchanged', changeCount: 0, filePaths: [CODEX_FILE, CODEX_CATALOG_FILE] })
   })
 })
 
@@ -646,10 +783,10 @@ describe('listClientConfigOverview', () => {
     }
   })
 
-  it('calls a not-yet-written file absent instead of implying a failure', async () => {
-    // 「还没建」和「建了但要改」是两种下一步，空值也必须给全（界面用 `—` 占位，不换排版）。
+  it('reports a not-yet-written file without running a coverage dry run', async () => {
+    // 列表只报告主文件状态；空值给全，界面用 `—` 占位。
     expect(await overviewOf(CLAUDE)).toMatchObject({
-      coverage: 'absent',
+      autoFill: 'ready',
       exists: false,
       modifiedTime: null,
       versionCount: 0,
@@ -657,28 +794,25 @@ describe('listClientConfigOverview', () => {
     })
   })
 
-  it('calls a file whose own syntax is broken unavailable', async () => {
-    // 解析不了就不是「差几处改动」，而是要用户先动手修语法。状态必须区分这两件事，
-    // 否则界面会给出一个治不了病的「一键生效」按钮。
+  it('reports a file whose own syntax is broken as unparsable', async () => {
     writeFile(CLAUDE_FILE, '{"model":')
 
-    expect(await overviewOf(CLAUDE)).toMatchObject({ coverage: 'unavailable', pendingChanges: 0 })
+    expect(await overviewOf(CLAUDE)).toMatchObject({ autoFill: 'unparsable', exists: true })
   })
 
-  it('marks a file that already points at the local service as applied', async () => {
+  it('reports the primary file without computing coverage', async () => {
     await applyClientConfigDefaults(CLAUDE)
 
-    expect(await overviewOf(CLAUDE)).toMatchObject({ coverage: 'applied', pendingChanges: 0, exists: true, versionCount: 0 })
+    expect(await overviewOf(CLAUDE)).toMatchObject({ exists: true, versionCount: 0 })
   })
 
-  it('counts the pending changes when the file points somewhere else', async () => {
+  it('omits the removed coverage fields even when the file points somewhere else', async () => {
     writeFile(CLAUDE_FILE, JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://api.anthropic.com' } }))
 
     const claude = await overviewOf(CLAUDE)
 
-    expect(claude.coverage).toBe('pending')
-    // 状态与「点一下会改几处」出自同一次 dry run，两者不能各说各话。
-    expect(claude.pendingChanges).toBeGreaterThan(0)
+    expect(claude).not.toHaveProperty('coverage')
+    expect(claude).not.toHaveProperty('pendingChanges')
   })
 
   it('counts the versions of a client across all of its files', async () => {
@@ -909,7 +1043,7 @@ describe('development environment', () => {
     expect(fs.existsSync(fullPath(CLAUDE_FILE))).toBe(false)
 
     expect((await readClientConfigFile(CLAUDE, CLAUDE_FILE)).autoFill).toBe('unsupported-environment')
-    expect(await overviewOf(CLAUDE)).toMatchObject({ coverage: 'unavailable', pendingChanges: 0 })
+    expect(await overviewOf(CLAUDE)).toMatchObject({ autoFill: 'unsupported-environment' })
     await expect(applyClientConfigOverrides(CLAUDE, CLAUDE_FILE, MODEL)).rejects.toMatchObject({ code: 'CLIENT_CONFIG_CLIENT_NOT_SUPPORTED', statusCode: 400 })
     await expect(previewClientConfigOverrides(CLAUDE, CLAUDE_FILE, MODEL)).rejects.toMatchObject({ code: 'CLIENT_CONFIG_CLIENT_NOT_SUPPORTED', statusCode: 400 })
     expect(fs.existsSync(fullPath(CLAUDE_FILE))).toBe(false)

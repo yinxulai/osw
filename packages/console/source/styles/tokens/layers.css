@@ -1,0 +1,9 @@
+@theme {
+  /* 全局堆叠语义层。画布、打印机等场景内部的局部层仍留在各自组件里。 */
+  --z-index-content: 10;
+  --z-index-sticky: 20;
+  --z-index-page-header: 25;
+  --z-index-sidebar: 30;
+  --z-index-floating: 40;
+  --z-index-portal: 50;
+}

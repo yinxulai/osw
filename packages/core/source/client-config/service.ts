@@ -5,7 +5,6 @@ import { CLIENT_CONFIG_SAMPLE_API_KEY } from '@common/client-config'
 import type {
   ClientConfigApplyResult,
   ClientConfigChange,
-  ClientConfigCoverage,
   ClientConfigFileState,
   ClientConfigFillResultItem,
   ClientConfigOverviewItem,
@@ -25,11 +24,19 @@ import {
   saveClientConfigVersion,
   summarizeClientConfigVersions,
 } from '../database/client-config-version-store'
+import { listLogicalModels } from '../database/logical-model-store'
 import { getSettings } from '../database/settings-store'
 import { ConfigParseError, createConfigEditor, supportsAutoFill, type ConfigEditor } from './formats'
 import { clientSupportsCurrentEnvironment, currentLocalProviderIdentity } from './environment'
 import { resolveClientConfigPath } from './paths'
-import { concreteProviderEntryPath, getClientApplyRule, resolveFieldValue, type ClientApplyContext, type ClientApplyRule } from './rules'
+import {
+  concreteProviderEntryPath,
+  expandAgentClientModelCatalog,
+  getClientApplyRule,
+  resolveFieldValue,
+  type ClientApplyContext,
+  type ClientApplyRule,
+} from './rules'
 import { diffClientConfigContent } from './version-diff'
 
 export interface ClientConfigTarget {
@@ -207,14 +214,22 @@ interface ClientConfigPlan {
 /**
  * 把客户端配置改成指到本地服务，**只算不写**。
  *
- * 抽出来是为了让「一键生效」、列表页的覆盖状态与界面上的预览共用同一条判断：
- * 列表说「已生效」的定义就是这里算出来的改动为空，界面显示「下面会变成这样」
- * 用的也正是这里的 `nextContent`。否则状态、预览与按钮迟早会各说各话。
+ * 抽出来是为了让「一键生效」与界面上的预览共用同一条判断：界面显示「下面会变成这样」
+ * 用的正是这里的 `nextContent`，真正写入用的也是同一份结果。
  *
  * 基线是**调用方给的文本**而不是就地读盘：预览要的是「这段内容 + 这些值 = 什么」，
  * 让调用方决定拿哪段内容来算，读盘只剩调用方那一步。
  */
-function planClientConfigChanges(target: ClientConfigTarget, text: string, values: ClientApplyValues, rule: ClientApplyRule, client: AgentClientDefinition): ClientConfigPlan {
+function serializeModelCatalogDocument(itemsPath: string, items: Record<string, unknown>[]): string {
+  const segments = itemsPath.split('.')
+  let document: unknown = items
+  for (let index = segments.length - 1; index >= 0; index -= 1) {
+    document = { [segments[index]!]: document }
+  }
+  return `${JSON.stringify(document, null, 2)}\n`
+}
+
+async function planClientConfigChanges(target: ClientConfigTarget, text: string, values: ClientApplyValues, rule: ClientApplyRule, client: AgentClientDefinition): Promise<ClientConfigPlan> {
   assertHttpBaseUrl(values.baseUrl)
 
   const context: ClientApplyContext = {
@@ -226,6 +241,38 @@ function planClientConfigChanges(target: ClientConfigTarget, text: string, value
   }
 
   const fields = agentClientFieldsOfFile(client, target.filePath)
+  const catalog = rule.modelCatalog
+
+  /**
+   * Codex 的模型目录是一份完全由逻辑模型生成的独立 JSON 文件，不承载任何其它手写键。
+   * 直接整份序列化，既避免 JSON 编辑器无法写根级数组，也保证输出确定且幂等。
+   */
+  if (catalog && catalog.file === target.filePath && fields.length === 0) {
+    const items = expandAgentClientModelCatalog(catalog, await listLogicalModels())
+    const nextContent = serializeModelCatalogDocument(catalog.itemsPath, items)
+    if (nextContent === text) return { changes: [], nextContent }
+
+    let before: string | null = null
+    try {
+      const parsed = JSON.parse(text) as unknown
+      let current = parsed
+      for (const segment of catalog.itemsPath.split('.')) {
+        if (current === null || typeof current !== 'object' || Array.isArray(current)) {
+          current = undefined
+          break
+        }
+        current = (current as Record<string, unknown>)[segment]
+      }
+      if (current !== undefined) before = JSON.stringify(current)
+    } catch {
+      // A broken generated catalog is replaced on the next apply; there is no previous value to show.
+    }
+
+    return {
+      changes: [{ path: catalog.itemsPath, before, after: JSON.stringify(items) }],
+      nextContent,
+    }
+  }
 
   let editor
   try {
@@ -273,6 +320,30 @@ function planClientConfigChanges(target: ClientConfigTarget, text: string, value
     }
   }
 
+  if (catalog?.pathReference?.file === target.filePath) {
+    const catalogPath = resolveClientConfigPath(client.key, catalog.file)
+    if (!catalogPath) {
+      throw new AppError('CLIENT_CONFIG_PATH_NOT_ALLOWED', 400, `Config file is not writable: ${catalog.file}`, {
+        details: { path: catalog.file },
+      })
+    }
+    const before = editor.set(catalog.pathReference.path, catalogPath)
+    record(catalog.pathReference.path, before, catalogPath)
+  }
+
+  if (catalog && catalog.file === target.filePath) {
+    const items = expandAgentClientModelCatalog(catalog, await listLogicalModels())
+    const segments = catalog.itemsPath.split('.')
+    if (segments.length < 2 || segments.some(segment => segment.length === 0)) {
+      throw new Error(`Model catalog path must point inside an object: ${catalog.itemsPath}`)
+    }
+    const parentPath = segments.slice(0, -1).join('.')
+    const leaf = segments[segments.length - 1]!
+    const snapshot = editor.serialize()
+    const before = editor.setObject(parentPath, { [leaf]: items })
+    if (editor.serialize() !== snapshot) record(catalog.itemsPath, before, JSON.stringify(items))
+  }
+
   return { changes, nextContent: editor.serialize() }
 }
 
@@ -304,7 +375,7 @@ export async function applyClientConfigOverrides(clientKey: string, filePath: st
   const defaults = await resolveClientConfigDefaults()
   const values: ClientApplyValues = { baseUrl: defaults.origin, apiKey: defaults.apiKey, model: overrides.model, smallModel: overrides.smallModel }
   const raw = await readRaw(target.resolvedPath)
-  const plan = planClientConfigChanges(target, raw.content, values, rule, client)
+  const plan = await planClientConfigChanges(target, raw.content, values, rule, client)
   // 一处都不用改就直接返回：没有改动就不该落盘，也不该多出一个版本，
   // 否则反复点按钮会往历史里塞一堆内容相同的记录。
   if (plan.changes.length === 0) {
@@ -340,7 +411,7 @@ export async function previewClientConfigOverrides(clientKey: string, filePath: 
   const defaults = await resolveClientConfigDefaults()
   const values: ClientApplyValues = { baseUrl: defaults.origin, apiKey: defaults.apiKey, model: overrides.model, smallModel: overrides.smallModel }
   const raw = await readRaw(target.resolvedPath)
-  const plan = planClientConfigChanges(target, raw.content, values, rule, client)
+  const plan = await planClientConfigChanges(target, raw.content, values, rule, client)
   return { content: plan.nextContent, changes: plan.changes }
 }
 
@@ -409,7 +480,12 @@ async function resolveClientConfigDefaults(): Promise<ClientConfigDefaults> {
 
 /** 这个客户端的哪些文件会被自动填充碰到：有角色声明的字段，才说明这里有可写的键。 */
 function writableClientConfigFiles(client: AgentClientDefinition, rule: ClientApplyRule): AgentClientFileDefinition[] {
-  return client.files.filter(file => agentClientFieldsOfFile(client, file.path).some(field => rule.roles[field.key] !== undefined))
+  return client.files.filter(
+    file =>
+      agentClientFieldsOfFile(client, file.path).some(field => rule.roles[field.key] !== undefined) ||
+      rule.modelCatalog?.file === file.path ||
+      rule.modelCatalog?.pathReference?.file === file.path,
+  )
 }
 
 /**
@@ -477,54 +553,13 @@ async function clientConfigFillValues(target: ClientConfigTarget, client: AgentC
   return values
 }
 
-interface ClientConfigCoverageReport {
-  coverage: ClientConfigCoverage
-  pendingChanges: number
-}
-
-/**
- * 这个客户端现在被覆盖到什么程度。
- *
- * 判据是一次 dry run（见 `planClientConfigChanges`），所以「已生效」和「点一下会改几处」
- * 说的是同一件事，界面上的状态不会和按钮的真实行为打架。解析不了的文件算「不可自动生效」
- * （`unavailable`）——那确实是要用户先动手的种类。
- */
-async function readClientConfigCoverage(client: AgentClientDefinition, defaults: ClientConfigDefaults): Promise<ClientConfigCoverageReport> {
-  const rule = getClientApplyRule(client.key)
-  if (!rule) return { coverage: 'unavailable', pendingChanges: 0 }
-  // 开发环境装不下的客户端直接算「不可自动生效」：不能去跑 dry run——那个规划算的是「正式环境
-  // 会写成什么」，把它当成这一行的状态会让列表显示「待写入几项」，点下去却什么也不该发生。
-  if (!clientSupportsCurrentEnvironment(client.key)) return { coverage: 'unavailable', pendingChanges: 0 }
-  const files = writableClientConfigFiles(client, rule)
-  if (files.length === 0) return { coverage: 'unavailable', pendingChanges: 0 }
-
-  let pendingChanges = 0
-  let exists = false
-  for (const file of files) {
-    const target = resolveClientConfigTarget(client.key, file.path)
-    const raw = await readRaw(target.resolvedPath)
-    if (raw.exists) exists = true
-    try {
-      const values = await clientConfigFillValues(target, client, defaults)
-      const plan = planClientConfigChanges(target, raw.content, values, rule, client)
-      pendingChanges += plan.changes.length
-    } catch {
-      return { coverage: 'unavailable', pendingChanges }
-    }
-  }
-
-  if (!exists) return { coverage: 'absent', pendingChanges }
-  return pendingChanges === 0 ? { coverage: 'applied', pendingChanges: 0 } : { coverage: 'pending', pendingChanges }
-}
-
 /**
  * 列表页要的「一个客户端一行」。
  *
- * 组装在服务端而不是让界面循环调 8 次 `/get`：`coverage` 需要跑 dry run，那是只有 core
- * 才知道的事（配方、默认值、磁盘）。界面只负责把 `—` 和徽标摆好。
+ * 一次读完全部客户端的主文件概况，不跑自动填充的 dry run：列表只需要「文件在不在、
+ * 改过几次、能不能自动写入」，不应为了一个展示状态反复解析并规划所有配置文件。
  */
 export async function listClientConfigOverview(): Promise<ClientConfigOverviewItem[]> {
-  const defaults = await resolveClientConfigDefaults()
   const items: ClientConfigOverviewItem[] = []
   for (const client of AGENT_CLIENT_DEFINITIONS) {
     const primary = client.files[0]
@@ -532,7 +567,6 @@ export async function listClientConfigOverview(): Promise<ClientConfigOverviewIt
     // 主文件的状态就是这一行的状态：声明了多个文件的客户端在详情页里再看逐文件。
     const state = await readClientConfigFile(client.key, primary.path)
     const versions = summarizeClientConfigVersions(client.key)
-    const report = await readClientConfigCoverage(client, defaults)
     items.push({
       clientKey: client.key,
       filePath: state.filePath,
@@ -542,8 +576,6 @@ export async function listClientConfigOverview(): Promise<ClientConfigOverviewIt
       sizeBytes: state.sizeBytes,
       modifiedTime: state.modifiedTime,
       autoFill: state.autoFill,
-      coverage: report.coverage,
-      pendingChanges: report.pendingChanges,
       versionCount: versions.count,
       lastVersionTime: versions.lastTime,
     })

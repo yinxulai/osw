@@ -117,11 +117,11 @@ describe('StatsGrid', () => {
     expect(container.querySelector('[aria-label]')?.getAttribute('aria-label')).toContain('没测到不是命中率为零')
   })
 
-  it('标签行里的图标都是装饰性的（读数靠文字，不靠图标）', () => {
+  it('指标图标都是装饰性的（读数靠文字，不靠图标）', () => {
     const { container } = render(<StatsGrid summary={summary()} />, { wrapper })
 
-    // 四格的指标图标 + 命中率那格的口径说明图标。
-    const icons = [...container.querySelectorAll('.mb-1 svg')]
+    // 四格左侧的指标图标 + 命中率那格的口径说明图标。
+    const icons = [...container.querySelectorAll('svg')]
     expect(icons).toHaveLength(5)
     expect(icons.every(icon => icon.getAttribute('aria-hidden') !== null)).toBe(true)
   })

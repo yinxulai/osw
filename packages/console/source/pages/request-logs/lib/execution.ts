@@ -1,5 +1,5 @@
 import { tokensPerSecondFromTotals } from '@common/metrics'
-import type { LiveRequest, LiveRequestAttempt, LiveRequestCandidate, RequestStatus } from '@common/schemas'
+import type { LiveRequest, LiveRequestAttempt, LiveRequestCandidate } from '@common/schemas'
 
 /**
  * 「执行中的请求」在界面上的一切取值。
@@ -49,17 +49,13 @@ export interface ExecutionSnapshot {
 /**
  * 这条请求是不是还在执行。
  *
- * 台账说落定了就交给历史详情，但**库里那一行可能还停在 `pending`**：落库与列表轮询
- * 之间有最多 1.5s 的差。这段时间两边说法打架，界面必须挑一个——挑「还没结束」，
- * 因为另一边的代价是把一条刚跑完的请求降级成一张几乎全空的详情卡。
- *
- * `logStatus` 为 `undefined` 表示它还没出现在当前这一页/这一次筛选里，此时只看台账。
+ * 只认内存台账里的真实状态。台账一旦落定，界面就立即交回落库形态，不再根据数据库
+ * 尚未刷新完的 `pending` 状态延迟切换。
  *
  * 写成类型谓词，是为了让调用方在判断成立之后不必再对 `live` 做一次多余的非空断言。
  */
-export function isRequestExecuting(live: LiveRequest | undefined, logStatus: RequestStatus | undefined): live is LiveRequest {
-  if (live === undefined) return false
-  return live.status === 'pending' || logStatus === 'pending'
+export function isRequestExecuting(live: LiveRequest | undefined): live is LiveRequest {
+  return live !== undefined && live.status === 'pending'
 }
 
 /** 把一份台账快照摊成界面上要用的数字。`now` 由调用方给，便于让「已用时」自己走秒。 */

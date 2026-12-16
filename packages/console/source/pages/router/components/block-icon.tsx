@@ -13,7 +13,7 @@ import { kindIcon, kindTone } from '../node-meta'
 export type BlockIconSize = 'xs' | 'sm' | 'md'
 
 const ICON_CONTAINER_SIZE_MAP: Record<BlockIconSize, string> = {
-  xs: 'size-4 rounded-[5px]',
+  xs: 'size-4 rounded-md',
   sm: 'size-5 rounded-md',
   md: 'size-6 rounded-lg',
 }

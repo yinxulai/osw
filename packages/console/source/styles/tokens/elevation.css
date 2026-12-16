@@ -1,0 +1,29 @@
+@layer base {
+  :root {
+    /* 卡片高度：亮色用短投影补分离感，暗色只保留极轻的收边。
+       必须经 @theme inline 间接引用，否则 Tailwind 会把值内联进 utility，
+       下面的 .dark 覆盖就永远不生效。 */
+    --shadow-card-value:
+      0 1px 2px -1px rgb(16 24 40 / 0.08),
+      0 2px 4px -2px rgb(16 24 40 / 0.06);
+    --shadow-card-hover-value:
+      0 2px 4px -2px rgb(16 24 40 / 0.10),
+      0 6px 12px -4px rgb(16 24 40 / 0.12);
+  }
+
+  .dark {
+    --shadow-card-value:
+      0 1px 2px -1px rgb(0 0 0 / 0.55),
+      0 2px 4px -2px rgb(0 0 0 / 0.4);
+    --shadow-card-hover-value:
+      0 2px 4px -2px rgb(0 0 0 / 0.55),
+      0 6px 12px -4px rgb(0 0 0 / 0.45);
+  }
+}
+
+@theme inline {
+  --shadow-card: var(--shadow-card-value);
+  --shadow-card-hover: var(--shadow-card-hover-value);
+  /* 浮层唯一的毛玻璃强度。 */
+  --blur-panel: 5px;
+}

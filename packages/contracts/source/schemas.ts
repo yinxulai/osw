@@ -1137,10 +1137,29 @@ export const ProxyServerStatusSchema = z.object({
 })
 export type ProxyServerStatus = z.infer<typeof ProxyServerStatusSchema>
 
+// ========== 网络状态 ==========
+
+export const NetworkConnectivitySchema = z.enum(['online', 'offline', 'unknown'])
+export type NetworkConnectivity = z.infer<typeof NetworkConnectivitySchema>
+
+export const NetworkStatusSchema = z.object({
+  connectivity: NetworkConnectivitySchema,
+})
+export type NetworkStatus = z.infer<typeof NetworkStatusSchema>
+
 // ========== 统计分析 ==========
 
 export const AnalyticsRangeSchema = z.enum(['today', '7d', '30d'])
 export type AnalyticsRange = z.infer<typeof AnalyticsRangeSchema>
+
+/** 分析查询使用的半开时间窗 `[sinceMs, untilMs)`。 */
+export const AnalyticsWindowSchema = z.object({
+  sinceMs: z.number().int().refine(Number.isSafeInteger, { message: 'sinceMs must be a safe integer' }),
+  untilMs: z.number().int().refine(Number.isSafeInteger, { message: 'untilMs must be a safe integer' }),
+}).refine(window => window.sinceMs < window.untilMs, {
+  message: 'Analytics window must have sinceMs < untilMs',
+})
+export type AnalyticsWindow = z.infer<typeof AnalyticsWindowSchema>
 
 export const StatsSummarySchema = z.object({
   totalRequests: z.number().int().nonnegative(),
@@ -1297,6 +1316,8 @@ export const ProviderDetailSummarySchema = z.object({
 export type ProviderDetailSummary = z.infer<typeof ProviderDetailSummarySchema>
 
 export const ProviderAnalyticsDetailSchema = z.object({
+  sinceMs: z.number().int(),
+  untilMs: z.number().int(),
   summary: ProviderDetailSummarySchema,
   trendIntervalMs: TrendIntervalSchema,
   requestTrend: z.array(ProviderRequestTrendPointSchema),
@@ -1326,6 +1347,8 @@ export const UsageHeatBucketSchema = z.object({
 export type UsageHeatBucket = z.infer<typeof UsageHeatBucketSchema>
 
 export const AnalyticsSummarySchema = z.object({
+  sinceMs: z.number().int(),
+  untilMs: z.number().int(),
   summary: StatsSummarySchema,
   /** 趋势桶宽，趋势图按它写坐标轴。 */
   trendIntervalMs: TrendIntervalSchema,

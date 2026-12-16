@@ -174,6 +174,25 @@ describe('agent client registry', () => {
     }
   })
 
+  it('keeps each model catalog within files the client declares', () => {
+    for (const client of AGENT_CLIENT_DEFINITIONS) {
+      const catalog = client.apply?.modelCatalog
+      if (!catalog) continue
+
+      const paths = client.files.map(file => file.path)
+      expect(paths).toContain(catalog.file)
+      expect(catalog.itemsPath.trim().length).toBeGreaterThan(0)
+      if (catalog.pathReference) expect(paths).toContain(catalog.pathReference.file)
+    }
+  })
+
+  it('keeps the codex main config first after adding its generated catalog file', () => {
+    const codex = AGENT_CLIENT_DEFINITION_BY_KEY['codex']!
+
+    expect(codex.files[0]?.path).toBe('~/.codex/config.toml')
+    expect(codex.files.map(file => file.path)).toContain('~/.codex/model-catalog.json')
+  })
+
   it('overrides a file directory only through a variable that covers its path', () => {
     for (const client of AGENT_CLIENT_DEFINITIONS) {
       for (const file of client.files) {

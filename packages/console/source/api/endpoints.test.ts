@@ -243,6 +243,16 @@ describe('观测接口', () => {
     expect(lastCall()).toEqual({ path: '/analytics/provider-detail', body: { providerId: 'prov_1', range: '30d' } })
   })
 
+  it('分析接口支持显式时间窗口', async () => {
+    const window = { sinceMs: 1_767_225_600_000, untilMs: 1_767_484_800_000 }
+
+    await analyticsApi.summary(window)
+    expect(lastCall()).toEqual({ path: '/analytics/summary', body: window })
+
+    await analyticsApi.providerDetail('prov_1', window)
+    expect(lastCall()).toEqual({ path: '/analytics/provider-detail', body: { providerId: 'prov_1', ...window } })
+  })
+
   it('日志与磁盘占用走各自的路径', async () => {
     await logsApi.list({ level: 'error', query: 'timeout' })
     expect(lastCall()).toEqual({ path: '/logs/list', body: { level: 'error', query: 'timeout' } })

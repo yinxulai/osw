@@ -1,5 +1,4 @@
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet, redirect, retainSearchParams, type ErrorComponentProps } from '@tanstack/react-router'
-import type { AnalyticsRange } from '@common/schemas'
 import App from '@/App'
 import { ErrorFallback } from '@/components/error-boundary'
 import { routePaths } from './routes'
@@ -20,6 +19,7 @@ import { RequestRewriteRulesPage } from '@/pages/request-rewrite-rules/page'
 import { ClientConfigPage } from '@/pages/client-config/page'
 import { ClientConfigDetailPage } from '@/pages/client-config/detail'
 import { RouterPage } from '@/pages/router/page'
+import { parseOverviewSearch, type OverviewSearch } from './overview-search'
 
 /**
  * 根路由的报错兜底。
@@ -120,17 +120,11 @@ const runtimeSettingsRoute = createRoute({
   staticData: navigationBreadcrumb(routePaths.runtimeSettings),
 })
 
-interface OverviewSearch {
-  range: AnalyticsRange
-}
-
 // `range` 定义在父路由上，索引页与供应商详情页共用同一套 search schema（页面自己读取）。
 const overviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: routePaths.overview,
-  validateSearch: (search: Record<string, unknown>): OverviewSearch => ({
-    range: search.range === 'today' || search.range === '30d' ? search.range : '7d',
-  }),
+  validateSearch: (search: Record<string, unknown>): OverviewSearch => parseOverviewSearch(search),
   component: Outlet,
   staticData: navigationBreadcrumb(routePaths.overview),
 })

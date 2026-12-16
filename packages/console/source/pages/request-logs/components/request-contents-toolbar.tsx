@@ -31,7 +31,7 @@ export function RequestContentsToolbar(props: RequestContentsToolbarProps) {
   const t = useTranslation()
 
   return (
-    <div className="sticky top-0 z-10 bg-background/95 px-4 py-3 backdrop-blur">
+    <div className="sticky top-0 z-sticky bg-background/95 px-4 py-3 backdrop-blur">
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary" aria-hidden />

@@ -1,5 +1,5 @@
 import { resolveAnalyticsBuckets, trendIntervalParts } from '@common/analytics-buckets'
-import type { AnalyticsRange } from '@common/schemas'
+import type { AnalyticsRange, AnalyticsWindow } from '@common/schemas'
 import type { AppTranslator } from '@/i18n/provider'
 
 export function formatTokens(tokens: number): string {
@@ -48,14 +48,15 @@ function formatBillDateTime(locale: string, value: Date) {
 /**
  * 账单抬头上的数据区间。
  *
- * 起点跟统计查询是同一扇窗（`resolveAnalyticsBuckets`）：`today` 从本地零点起，
- * `7d` / `30d` 从打印时刻往前推 7 或 30 个 24 小时。用日历日零点会把起点印晚将近一天，
- * Token 合计却仍按更早的那一窗算。终点就是这次的打印时刻。
+ * 起止都直接取统计查询使用的完整本地自然日窗口：开始是首日零点，结束是末日 23:59:59。
+ * 预设范围用打印时刻换算成当前自然日窗口，自定义范围则原样使用。
  */
-export function formatBillRangeLabel(locale: string, range: AnalyticsRange, endAt: Date): string {
-  const end = new Date(endAt)
-  const start = new Date(resolveAnalyticsBuckets(range, endAt.getTime()).sinceMs)
-
+export function formatBillRangeLabel(locale: string, rangeOrWindow: AnalyticsRange | AnalyticsWindow, endAt: Date): string {
+  const window = typeof rangeOrWindow === 'string'
+    ? resolveAnalyticsBuckets(rangeOrWindow, endAt.getTime())
+    : rangeOrWindow
+  const start = new Date(window.sinceMs)
+  const end = new Date(window.untilMs - 1)
   return `${formatBillDateTime(locale, start)} - ${formatBillDateTime(locale, end)}`
 }
 
@@ -83,14 +84,14 @@ export function formatIntervalDescription(t: AppTranslator, trendIntervalMs: num
 }
 
 export const PROVIDER_COLORS = [
-  'bg-emerald-500',
-  'bg-orange-500',
-  'bg-indigo-500',
-  'bg-zinc-700',
-  'bg-rose-500',
-  'bg-sky-500',
-  'bg-amber-500',
-  'bg-teal-500',
+  'bg-util-colors-green-green-500',
+  'bg-util-colors-warning-warning-500',
+  'bg-util-colors-indigo-indigo-500',
+  'bg-util-colors-blue-brand-blue-brand-500',
+  'bg-util-colors-pink-pink-500',
+  'bg-util-colors-blue-blue-500',
+  'bg-util-colors-yellow-yellow-500',
+  'bg-util-colors-cyan-cyan-500',
 ]
 
 export function getProviderColor(index: number): string {

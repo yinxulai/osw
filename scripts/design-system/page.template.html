@@ -234,14 +234,18 @@ html[data-theme="dark"] .mini-card { border-color: var(--ds-color-module-border)
 }
 .btn.secondary { background: var(--ds-color-components-button-secondary-bg); color: var(--ds-color-components-button-secondary-text); border-color: var(--ds-color-components-button-secondary-border); }
 .btn.ghost { background: transparent; color: var(--ds-color-components-button-ghost-text); border-color: transparent; box-shadow: none; }
-.btn.destructive { background: color-mix(in srgb, var(--ds-danger) 10%, transparent); color: var(--ds-color-components-button-destructive-ghost-text); }
+.btn.destructive { background: var(--ds-color-components-button-destructive-ghost-bg); color: var(--ds-color-components-button-destructive-ghost-text); }
 .btn[data-state="hover"] { background: var(--ds-color-components-button-primary-bg-hover); }
 .btn.secondary[data-state="hover"] { background: var(--ds-color-components-button-secondary-bg-hover); border-color: var(--ds-color-components-button-secondary-border-hover); }
 .btn.ghost[data-state="hover"] { background: var(--ds-color-components-button-ghost-bg-hover); }
-.btn.destructive[data-state="hover"] { background: color-mix(in srgb, var(--ds-danger) 20%, transparent); }
-.btn[data-state="active"] { transform: translateY(1px); }
-.btn[data-state="focus"] { box-shadow: 0 0 0 2px var(--ds-color-state-accent-solid); }
-.btn[data-state="disabled"] { opacity: .5; }
+.btn.destructive[data-state="hover"] { background: var(--ds-color-components-button-destructive-ghost-bg-hover); }
+.btn[data-state="active"] { background: var(--ds-color-components-button-primary-bg-active); }
+.btn.secondary[data-state="active"] { background: var(--ds-color-components-button-secondary-bg-active); }
+.btn.ghost[data-state="active"] { background: var(--ds-color-components-button-ghost-bg-active); }
+.btn.destructive[data-state="active"] { background: var(--ds-color-components-button-destructive-ghost-bg-active); }
+.btn[data-state="focus"] { box-shadow: 0 0 0 2px var(--ds-surface), 0 0 0 4px var(--ds-color-state-accent-solid); }
+.btn.destructive[data-state="focus"] { box-shadow: 0 0 0 2px var(--ds-surface), 0 0 0 4px var(--ds-color-state-destructive-solid); }
+.btn[data-state="disabled"] { background: var(--ds-color-components-button-disabled-bg); color: var(--ds-color-components-button-disabled-text); border-color: var(--ds-color-components-button-disabled-border); box-shadow: none; }
 .btn[data-state="loading"] { opacity: .85; }
 .spinner { width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

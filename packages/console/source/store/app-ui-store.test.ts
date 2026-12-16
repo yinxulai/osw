@@ -60,6 +60,24 @@ describe('setter', () => {
     expect(useAppUiStore.getState().sidebarPinned).toBe(true)
   })
 
+  it('强制唤起测试面板时退出最小化，回到完整浮窗', () => {
+    useAppUiStore.setState({ testPanelOpen: true, testPanelMinimized: true })
+
+    useAppUiStore.getState().showTestPanel()
+
+    expect(useAppUiStore.getState().testPanelOpen).toBe(true)
+    expect(useAppUiStore.getState().testPanelMinimized).toBe(false)
+  })
+
+  it('测试面板已关闭时也能一步重新打开', () => {
+    useAppUiStore.setState({ testPanelOpen: false, testPanelMinimized: true })
+
+    useAppUiStore.getState().showTestPanel()
+
+    expect(useAppUiStore.getState().testPanelOpen).toBe(true)
+    expect(useAppUiStore.getState().testPanelMinimized).toBe(false)
+  })
+
   it('改一项不会顺手改动另外两项', () => {
     useAppUiStore.getState().setThemeMode('dark')
     expect(useAppUiStore.getState().onboardingComplete).toBe(false)

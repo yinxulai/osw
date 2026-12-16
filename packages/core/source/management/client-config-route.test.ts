@@ -174,7 +174,8 @@ describe('client config routes', () => {
     // 列表行要展示的三个事实必须在同一次响应里给全，否则界面得再发一轮请求。
     for (const item of items) {
       expect(item.filePath).not.toBe('')
-      expect(item.coverage).toBeDefined()
+      expect(item).not.toHaveProperty('coverage')
+      expect(item).not.toHaveProperty('pendingChanges')
     }
   })
 

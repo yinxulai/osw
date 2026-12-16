@@ -11,11 +11,11 @@ import { disjointTrendPoint, type TrendBarPoint } from '../lib/trend-bars'
 
 function buildChartConfig(t: AppTranslator): ChartConfig {
   return {
-    inputTokens: { label: t('overview.trend.input'), color: 'hsl(var(--success))' },
-    outputTokens: { label: t('overview.trend.output'), color: '#0891b2' },
-    reasoningTokens: { label: t('overview.trend.reasoning'), color: '#64748b' },
-    cachedInputTokens: { label: t('overview.trend.cacheRead'), color: '#14b8a6' },
-    cacheCreationInputTokens: { label: t('overview.trend.cacheWrite'), color: '#f59e0b' },
+    inputTokens: { label: t('overview.trend.input'), color: 'hsl(var(--chart-1))' },
+    outputTokens: { label: t('overview.trend.output'), color: 'hsl(var(--chart-2))' },
+    reasoningTokens: { label: t('overview.trend.reasoning'), color: 'hsl(var(--chart-3))' },
+    cachedInputTokens: { label: t('overview.trend.cacheRead'), color: 'hsl(var(--chart-4))' },
+    cacheCreationInputTokens: { label: t('overview.trend.cacheWrite'), color: 'hsl(var(--chart-5))' },
   }
 }
 
@@ -61,7 +61,7 @@ function TrendTooltip(props: TrendTooltipProps) {
   if (!point) return null
 
   return (
-    <div className="rounded-lg border-[0.5px] border-components-panel-border bg-components-panel-bg-blur px-3 py-2 system-xs-regular backdrop-blur-[5px]">
+    <div className="rounded-lg border-[0.5px] border-components-panel-border bg-components-panel-bg-blur px-3 py-2 system-xs-regular backdrop-blur-panel">
       <div className="system-xs-medium text-text-primary">{formatTrendTooltipLabel(locale, label, crossesDays)}</div>
       <div className="mt-1.5 grid gap-1">
         {USAGE_ITEMS.map(([key, labelKey]) => (

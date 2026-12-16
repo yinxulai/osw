@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PointerEvent, WheelEvent } from 'react'
-import type { AnalyticsRange } from '@common/schemas'
+import type { AnalyticsWindow } from '@common/schemas'
+import { formatAnalyticsWindowFileRange } from '@/lib/calendar-day'
 import { BillReceipt } from '../lib/bill-receipt'
 
 interface UseBillReceiptOptions {
   /** 账单对话框是否打开：打开即重走一遍出票时序，关闭即把纸条归位。 */
   open: boolean
-  /** 当前分析范围，仅用于给导出的 PNG 命名。 */
-  range: AnalyticsRange
+  /** 当前分析窗口，仅用于给导出的 PNG 命名。 */
+  window: AnalyticsWindow
 }
 
 /**
@@ -20,7 +21,7 @@ interface UseBillReceiptOptions {
  * 3. 把 DOM 指针 / 滚轮事件翻译成控制器调用（指针捕获是 DOM 行为，留在这一层）。
  */
 export function useBillReceipt(options: UseBillReceiptOptions) {
-  const { open, range } = options
+  const { open, window } = options
   const [controller] = useState(() => new BillReceipt())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const exportRef = useRef<HTMLDivElement | null>(null)
@@ -62,7 +63,7 @@ export function useBillReceipt(options: UseBillReceiptOptions) {
     printedAt: state.printedAt,
     exportRef,
     print: controller.print,
-    download: () => controller.download(exportRef.current, range),
+    download: () => controller.download(exportRef.current, formatAnalyticsWindowFileRange(window)),
     pointerHandlers,
   }
 }

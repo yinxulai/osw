@@ -2,6 +2,7 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolveAnalyticsRangeWindow } from '@common/analytics-buckets'
 import { createQueryFixture } from '@/test-support'
 import { useOverviewService, useProviderAnalyticsDetail } from './service'
 
@@ -34,11 +35,14 @@ beforeEach(() => {
   api.providerDetail.mockResolvedValue(ok({ totalRequests: 2 }))
 })
 
+const dayWindow = (range: 'today' | '7d' | '30d' = '7d') => resolveAnalyticsRangeWindow(range)
+
 describe('概览汇总', () => {
   it('首屏从查询里取到数据后 loading 转为 false', async () => {
     const { wrapper } = createQueryFixture()
 
-    const { result } = renderHook(() => useOverviewService('7d'), { wrapper })
+    const window = dayWindow('7d')
+    const { result } = renderHook(() => useOverviewService(window), { wrapper })
 
     expect(result.current.loading).toBe(true)
     expect(result.current.data).toBeNull()
@@ -51,15 +55,17 @@ describe('概览汇总', () => {
   it('查询按范围分键并带上范围参数（切范围不该复用上一份缓存）', async () => {
     const { wrapper } = createQueryFixture()
 
-    const { result } = renderHook(() => useOverviewService('30d'), { wrapper })
+    const window = dayWindow('30d')
+    const { result } = renderHook(() => useOverviewService(window), { wrapper })
 
     await waitFor(() => expect(result.current.loading).toBe(false))
-    expect(api.summary).toHaveBeenCalledWith('30d')
+    expect(api.summary).toHaveBeenCalledWith(window)
   })
 
   it('refresh 直接透传 refetch', async () => {
     const { wrapper } = createQueryFixture()
-    const { result } = renderHook(() => useOverviewService('7d'), { wrapper })
+    const window = dayWindow('7d')
+    const { result } = renderHook(() => useOverviewService(window), { wrapper })
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     act(() => {
@@ -73,7 +79,8 @@ describe('概览汇总', () => {
     api.summary.mockResolvedValue({ success: false, errorCode: 'E', errorMessage: '表坏了' })
     const { wrapper } = createQueryFixture()
 
-    const { result } = renderHook(() => useOverviewService('7d'), { wrapper })
+    const window = dayWindow('7d')
+    const { result } = renderHook(() => useOverviewService(window), { wrapper })
 
     await waitFor(() => expect(result.current.error).toBe('表坏了'))
     expect(result.current.data).toBeNull()
@@ -82,11 +89,12 @@ describe('概览汇总', () => {
 
   it('拿到过数据之后再失败也不报错（旧数据继续显示，页面不整屏变错误）', async () => {
     const { client, wrapper } = createQueryFixture()
-    const { result } = renderHook(() => useOverviewService('7d'), { wrapper })
+    const window = dayWindow('7d')
+    const { result } = renderHook(() => useOverviewService(window), { wrapper })
     await waitFor(() => expect(result.current.loading).toBe(false))
 
     // 模拟「后台轮询失败但数据还在」：缓存保留，查询错误同时存在。
-    client.setQueryData(['analytics', '7d'], { totalRequests: 1 })
+    client.setQueryData(['analytics', window.sinceMs, window.untilMs], { totalRequests: 1 })
     act(() => {
       result.current.refresh()
     })
@@ -100,7 +108,7 @@ describe('供应商明细', () => {
   it('没有选中供应商时完全不请求（enabled 为假）', () => {
     const { wrapper } = createQueryFixture()
 
-    renderHook(() => useProviderAnalyticsDetail(null, '7d'), { wrapper })
+    renderHook(() => useProviderAnalyticsDetail(null, dayWindow('7d')), { wrapper })
 
     expect(api.providerDetail).not.toHaveBeenCalled()
   })
@@ -108,17 +116,19 @@ describe('供应商明细', () => {
   it('选中后用供应商 id 与范围请求', async () => {
     const { wrapper } = createQueryFixture()
 
-    const { result } = renderHook(() => useProviderAnalyticsDetail('prov_primary', '30d'), { wrapper })
+    const window = dayWindow('30d')
+    const { result } = renderHook(() => useProviderAnalyticsDetail('prov_primary', window), { wrapper })
 
     await waitFor(() => expect(result.current.loading).toBe(false))
-    expect(api.providerDetail).toHaveBeenCalledWith('prov_primary', '30d')
+    expect(api.providerDetail).toHaveBeenCalledWith('prov_primary', window)
     expect(result.current.data).toEqual({ totalRequests: 2 })
   })
 
   it('切换供应商会问新的那一个（键里带着 id）', async () => {
     const { wrapper } = createQueryFixture()
 
-    const { result, rerender } = renderHook(({ id }) => useProviderAnalyticsDetail(id, '7d'), {
+    const window = dayWindow('7d')
+    const { result, rerender } = renderHook(({ id }) => useProviderAnalyticsDetail(id, window), {
       wrapper,
       initialProps: { id: 'prov_a' },
     })
@@ -126,6 +136,6 @@ describe('供应商明细', () => {
 
     rerender({ id: 'prov_b' })
 
-    await waitFor(() => expect(api.providerDetail).toHaveBeenCalledWith('prov_b', '7d'))
+    await waitFor(() => expect(api.providerDetail).toHaveBeenCalledWith('prov_b', window))
   })
 })

@@ -34,6 +34,20 @@ describe('cn', () => {
     expect(cn('text-sm text-quaternary', 'text-sm text-secondary')).toBe('text-sm text-secondary')
   })
 
+  it('认识自定义字号、阴影、面板模糊与语义层级', () => {
+    expect(cn('text-compact', 'text-sm')).toBe('text-sm')
+    expect(cn('shadow-card', 'shadow-card-hover')).toBe('shadow-card-hover')
+    expect(cn('backdrop-blur-panel', 'backdrop-blur-sm')).toBe('backdrop-blur-sm')
+    expect(cn('z-sticky', 'z-portal')).toBe('z-portal')
+    expect(cn('z-sticky', 'z-page-header')).toBe('z-page-header')
+  })
+
+  it('组合排版类完整覆盖字号、字重与行高', () => {
+    expect(cn('text-compact leading-4 font-medium', 'system-xs-regular')).toBe('system-xs-regular')
+    expect(cn('system-sm-medium', 'text-xs')).toBe('text-xs')
+    expect(cn('system-sm-medium', 'system-xs-medium')).toBe('system-xs-medium')
+  })
+
   it('非 Tailwind 的自定义类名原样保留', () => {
     expect(cn('module-border', 'data-[state=open]:bg-card')).toBe('module-border data-[state=open]:bg-card')
   })

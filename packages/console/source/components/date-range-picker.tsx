@@ -2,7 +2,15 @@ import * as React from 'react'
 import { enUS, zhCN } from 'react-day-picker/locale'
 import type { DateRange } from 'react-day-picker'
 import { CalendarRange } from 'lucide-react'
-import { shiftLocalCalendarDays } from '@/lib/calendar-day'
+import { analyticsWindowDayCount } from '@common/analytics-buckets'
+import {
+  formatDateRangeValue,
+  localDateRangeToAnalyticsWindow,
+  shiftLocalCalendarDays,
+  startOfLocalDay,
+  toCalendarDateRange,
+  type LocalDateRange,
+} from '@/lib/calendar-day'
 import { cn } from '@/lib/utils'
 import { Calendar } from '@/components/ui/calendar'
 import { Button } from '@/components/ui/button'
@@ -20,12 +28,8 @@ import { useLocale, useTranslation } from '@/i18n/provider'
  * 不在这里掺时刻（比如「结束日要不要 +1 天」），那是各调用方自己的查询口径，
  * 让它们在外层换算，组件只保证「选了哪两天」是明确的。
  */
-export interface DateRangeValue {
-  /** 起始日（含当天），当天本地零点的毫秒时间戳；null 表示未选。 */
-  from: number | null
-  /** 结束日（含当天），当天本地零点的毫秒时间戳；null 表示未选。 */
-  to: number | null
-}
+/** 起始日与结束日都是含当天的本地零点时间戳；null 表示未选。 */
+export type DateRangeValue = LocalDateRange
 
 interface DateRangePickerProps {
   value: DateRangeValue
@@ -33,27 +37,14 @@ interface DateRangePickerProps {
   /** 触发按钮的无障碍标签与悬停提示（区间本身没有可见标题）。 */
   label: string
   className?: string
+  /** 最多覆盖多少个本地自然日（含首含尾）。不传则不限制。 */
+  maxDays?: number
+  /** 是否允许清空。概览页必须始终有查询范围，因此会关闭清空按钮。 */
+  allowClear?: boolean
 }
 
 /** 语言 → 日历标签（月份、星期、翻页按钮的 aria 文案）。 */
 const CALENDAR_LOCALES = { en: enUS, 'zh-CN': zhCN } as const
-
-/** 到「当天本地零点」。用年月日构造而不是 `setHours(0,0,0,0)`，后者在夏令时切换当天会偏一小时。 */
-function startOfDay(timestamp: number): number {
-  return shiftLocalCalendarDays(timestamp, 0)
-}
-
-function formatDay(timestamp: number, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { year: 'numeric', month: '2-digit', day: '2-digit' }).format(timestamp)
-}
-
-function formatValue(value: DateRangeValue, locale: string): string | null {
-  const { from, to } = value
-  if (from === null && to === null) return null
-  if (from !== null && to !== null) return `${formatDay(from, locale)} – ${formatDay(to, locale)}`
-  if (from !== null) return `${formatDay(from, locale)} –`
-  return `– ${formatDay(to!, locale)}`
-}
 
 const PRESETS = [
   { key: 'common.dateRange.today', days: 0 },
@@ -65,33 +56,34 @@ export function DateRangePicker(props: DateRangePickerProps) {
   const t = useTranslation()
   const locale = useLocale()
   const [open, setOpen] = React.useState(false)
+  const [draft, setDraft] = React.useState<DateRangeValue>(props.value)
 
-  const selected: DateRange | undefined =
-    props.value.from === null && props.value.to === null
-      ? undefined
-      : {
-          from: props.value.from === null ? undefined : new Date(props.value.from),
-          to: props.value.to === null ? undefined : new Date(props.value.to),
-        }
-
-  const display = formatValue(props.value, locale)
+  const display = formatDateRangeValue(props.value, locale)
   const empty = display === null
+  const draftDisplay = formatDateRangeValue(draft, locale)
+  const draftWindow = draft.from === null || draft.to === null
+    ? null
+    : localDateRangeToAnalyticsWindow(draft.from, draft.to)
+  const canApply = draftWindow !== null
+    && (props.maxDays === undefined || analyticsWindowDayCount(draftWindow) <= props.maxDays)
 
   function handleSelect(range: DateRange | undefined) {
-    props.onChange({
-      from: range?.from ? startOfDay(range.from.getTime()) : null,
-      to: range?.to ? startOfDay(range.to.getTime()) : null,
+    setDraft({
+      from: range?.from ? startOfLocalDay(range.from.getTime()) : null,
+      to: range?.to ? startOfLocalDay(range.to.getTime()) : null,
     })
-    // 只在**真的选满两端**时收起。`min={1}` 让单击只给出「有起点、没终点」的半区间，
-    // 所以这里不会像以前那样点一下就关闭（react-day-picker 的 `min` 默认为 0，
-    // 会把单击当成一个「首尾同一天」的完整区间）。
-    if (range?.from && range?.to) setOpen(false)
   }
 
   function applyPreset(days: number) {
-    const end = startOfDay(Date.now())
+    const end = startOfLocalDay(Date.now())
     // `days` 是再往前几个日历日。减 `days * 24h` 在春令时会落到再前一天。
     props.onChange({ from: shiftLocalCalendarDays(end, -days), to: end })
+    setOpen(false)
+  }
+
+  function applyDraft() {
+    if (!canApply) return
+    props.onChange(draft)
     setOpen(false)
   }
 
@@ -101,7 +93,13 @@ export function DateRangePicker(props: DateRangePickerProps) {
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={next => {
+        if (next) setDraft(props.value)
+        setOpen(next)
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -139,24 +137,32 @@ export function DateRangePicker(props: DateRangePickerProps) {
           </div>
           <Calendar
             mode="range"
-            // `min={1}`：起点与终点必须是**两天**。这既是 UI 上的语义要求（这是一个区间），
-            // 也是「点一下别关窗」的根据——单击只会得到一个还没有终点的半区间。
-            min={1}
-            selected={selected}
+            // `min={0}` 允许单击即得到一个首尾同日的区间；多日范围仍可继续点第二端。
+            // react-day-picker 的 `max` 比较的是日历日差，所以 366 个自然日对应 365。
+            min={0}
+            max={props.maxDays === undefined ? undefined : props.maxDays - 1}
+            selected={toCalendarDateRange(draft)}
             onSelect={handleSelect}
             numberOfMonths={2}
             locale={CALENDAR_LOCALES[locale]}
-            defaultMonth={props.value.from === null ? undefined : new Date(props.value.from)}
+            defaultMonth={draft.from === null ? undefined : new Date(draft.from)}
             autoFocus
           />
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-border/50 px-3 py-2">
-          <span className={cn('system-xs-regular', empty ? 'text-text-tertiary' : 'text-text-secondary')}>
-            {display ?? t('common.dateRange.placeholder')}
+          <span className={cn('system-xs-regular', draftDisplay === null ? 'text-text-tertiary' : 'text-text-secondary')}>
+            {draftDisplay ?? t('common.dateRange.placeholder')}
           </span>
-          <Button type="button" variant="ghost" size="xs" onClick={clear} disabled={empty}>
-            {t('common.action.clear')}
-          </Button>
+          <div className="flex items-center gap-1">
+            {props.allowClear !== false && (
+              <Button type="button" variant="ghost" size="xs" onClick={clear} disabled={draft.from === null && draft.to === null}>
+                {t('common.action.clear')}
+              </Button>
+            )}
+            <Button type="button" size="xs" onClick={applyDraft} disabled={!canApply}>
+              {t('common.action.apply')}
+            </Button>
+          </div>
         </div>
       </PopoverContent>
     </Popover>

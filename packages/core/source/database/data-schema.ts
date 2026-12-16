@@ -115,7 +115,9 @@ export const requestLogs = sqliteTable(
     // 「状态 + 时间窗」一起给，只有单列 status 索引时 SQLite 会先扫出全部同状态行
     // 再逐行过滤时间，代价与时间窗无关（等于全表）。
     index('idx_request_logs_status_created_time').on(table.status, table.createdTime),
-    index('idx_request_logs_logical_model').on(table.logicalModelId),
+    // 逻辑模型详情与请求列表都是「按模型过滤、按时间倒序」：单列索引只能先筛出
+    // 该模型的全部历史再临时排序，数据一多就会卡住。复合索引直接覆盖过滤与排序。
+    index('idx_request_logs_logical_model_time').on(table.logicalModelId, table.createdTime),
     index('idx_request_logs_client_protocol').on(table.clientProtocol),
     // 按 API Key 拆账（用量统计）是「一段时间内某把 Key 的全部请求」：
     // (apiKeyId, createdTime) 一次就把范围收窄到窗口内的行。
@@ -136,7 +138,15 @@ export const requestAttributes = sqliteTable(
   table => [
     primaryKey({ columns: [table.requestId, table.key] }),
     index('idx_request_attributes_key_value').on(table.key, table.value),
-    index('idx_request_attributes_created_time').on(table.createdTime),
+    // 来源统计按两个固定 key 查询时间窗内的属性，再把同一请求的两行透视成
+    // source/category：key 前导能直接圈定这两组行，后续列让 requestId/value
+    // 全部从索引取值，避免回表。
+    index('idx_request_attributes_key_created_time').on(
+      table.key,
+      table.createdTime,
+      table.requestId,
+      table.value,
+    ),
   ],
 )
 
@@ -166,10 +176,14 @@ export const requestUsages = sqliteTable(
   },
   table => [
     primaryKey({ columns: [table.requestId, table.type] }),
-    // 分析页按时间窗把用量拧成列时，先用这个索引把范围收窄到窗口内的行；
-    // `type` 从不作为独立过滤条件出现（都是 `type = 'x'` 的透视，用不上前导列），
-    // 所以这里不再保留 (type, createdTime) 索引。
-    index('idx_request_usages_created_time').on(table.createdTime),
+    // 分析页按时间窗把用量拧成列：时间收窄范围，后三列覆盖 requestId/type/value，
+    // 聚合可以直接读索引，不再为数十万行逐条回表。
+    index('idx_request_usages_created_time').on(
+      table.createdTime,
+      table.requestId,
+      table.type,
+      table.value,
+    ),
     check('chk_request_usages_type', sql`${table.type} in (${sql.raw(USAGE_TYPE_VALUES)})`),
     check('chk_request_usages_value_shape', sql`(${table.type} = 'raw' and ${table.value} is null and ${table.rawValue} is not null) or (${table.type} <> 'raw' and ${table.value} is not null and ${table.rawValue} is null)`),
   ],
@@ -194,8 +208,13 @@ export const attemptUsages = sqliteTable(
   },
   table => [
     primaryKey({ columns: [table.attemptId, table.type] }),
-    // 同 `request_usages`：只按时间窗收窄，`type` 只出现在透视表达式里。
-    index('idx_attempt_usages_created_time').on(table.createdTime),
+    // 同 `request_usages`：时间窗后按 attemptId 透视，type/value 由索引覆盖。
+    index('idx_attempt_usages_created_time').on(
+      table.createdTime,
+      table.attemptId,
+      table.type,
+      table.value,
+    ),
     check('chk_attempt_usages_type', sql`${table.type} in (${sql.raw(USAGE_TYPE_VALUES)})`),
     check('chk_attempt_usages_value_shape', sql`(${table.type} = 'raw' and ${table.value} is null and ${table.rawValue} is not null) or (${table.type} <> 'raw' and ${table.value} is not null and ${table.rawValue} is null)`),
   ],

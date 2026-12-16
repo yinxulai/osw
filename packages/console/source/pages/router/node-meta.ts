@@ -135,9 +135,9 @@ export const NODE_KIND_META: Record<WorkflowNodeKind, NodeKindMeta> = {
     labelKey: 'router.node.note.label',
     hintKey: 'router.node.note.hint',
     icon: StickyNote,
-    // 便签用暖色：它和脚本节点的黄色调最接近，但走的是 amber 而不是 util-colors-yellow，
+    // 便签用独立的暖色 token：它和脚本节点的黄色调最接近，但不复用 util-colors-yellow，
     // 保证“便签”和“脚本分支”在画布上不会认错。
-    tone: 'bg-amber-500',
+    tone: 'bg-workflow-node-note-accent',
   },
   output: {
     labelKey: 'router.node.output.label',
