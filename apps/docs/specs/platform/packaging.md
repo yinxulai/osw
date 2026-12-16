@@ -414,6 +414,8 @@ CI（`.github/workflows/ci.yml`）与发布（`release.yml`）共用 `.github/ac
 
 缓存一个命令根本不会创建的目录比不缓存更糟：`actions/cache` 在保存阶段报 `Path Validation Error`，job 白跑一趟，还占着日志让人以为缓存生效了——`typecheck` / `lint` / `test` 三个 job 的 `.turbo` 就属于这种情况，因此显式关掉。另一点是收益只出现在第二次运行（首次要写盘，约 15 s），所以 key 不能高频变化，否则等于每次都在付写入成本。本地冷热对照（同机、同一份工作树）：`tsc -p packages/toolkit/tsconfig.check.json` 16.7 s → 6.9 s；`eslint .` 6.1 s → 2.5 s（`pnpm lint` 整体只快一点，守卫脚本与 turbo/pnpm 启动占了大头）。electron-builder 的 Electron 二进制缓存（Windows 的 `%LOCALAPPDATA%\electron\Cache`、macOS 的 `~/Library/Caches/electron*`，每系统约 1.3 GB）**没有**纳入本次改动：Electron 压缩包从 CDN 下载是秒级的，而 Windows 87 s / macOS 91 s 的打包耗时主要在解压与封装本身，为它占掉一个可观份额的 10 GB 缓存配额不划算（未实测，只按量级判断）。
 
+`release.yml` 有两条触发路径：在 GitHub 上发布 Release（`release: types: [published]`，包括把草稿改为已发布）时自动运行，以及保留 `workflow_dispatch` 供重跑或补发。从 Release 事件触发或在 tag 上手动 dispatch 时，`github.ref` 指向的是 tag，不能把版本提交推到同名 ref（Git 会因 tag 已存在而拒绝），所以 `prepare` 在这两种情况下统一检出并推回默认分支。`publish` job 用 `GITHUB_TOKEN` 创建或更新 Release，GitHub 不会用该 token 产生的事件再次触发 workflow，因此不会自循环。
+
 **CLI 的 npm 发布**是 `release.yml` 里的 `publish-cli` job（`needs: [prepare, publish]`），与桌面安装包同一个版本号、同一次发布。
 
 > 它曾经是独立的 `.github/workflows/publish-cli.yml`，靠 `push: tags: v*` 触发——那是错的。标签是本文件用 `GITHUB_TOKEN` 推的，而 GitHub 规定**由 `GITHUB_TOKEN` 造成的 push 不会触发其他 workflow**。结果那条通道一次都没跑过：`v1.3.1` 靠本地 `pnpm publish:cli` 手动发，`v1.3.2` 发完 npm 上仍停在 `1.3.1`，`gh run list --workflow=publish-cli.yml` 是空的。写进同一个 workflow 才没有这个断层。
