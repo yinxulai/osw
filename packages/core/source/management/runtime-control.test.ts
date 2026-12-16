@@ -128,7 +128,9 @@ describe('logical model manual routing', () => {
   })
 
   it('rejects a switch request that carries no logical model', async () => {
-    await expect(runtimeControlRoutes.request('/api/logical-model/switch', { logicalModelId: '', modelId: null })).rejects.toThrow()
+    const response = await runtimeControlRoutes.request('/api/logical-model/switch', { logicalModelId: '', modelId: null })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
   })
 })
 

@@ -1,4 +1,4 @@
-import { defineConfig } from '@taicode/common-server'
+import { defineConfigUnit as defineConfig } from '../units'
 
 /**
  * `server` 是框架约定键：内置 cookie 插件在请求期惰性读取 `domain`。

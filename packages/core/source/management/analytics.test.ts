@@ -70,8 +70,9 @@ describe('analytics route', () => {
   it('rejects an unsupported analytics range', async () => {
     const res = mockResponse()
 
-    await expect(analyticsRoutes.invoke('/api/analytics/summary', res, { range: '90d' })).rejects.toThrow()
-    expect(res.end).not.toHaveBeenCalled()
+    await analyticsRoutes.invoke('/api/analytics/summary', res, { range: '90d' })
+    expect(res.statusCode).toBe(400)
+    expect(responseData(res)).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
   })
 
   it('用量分布按查询范围分桶：格数按完整时长规划、空格补零', async () => {

@@ -3,8 +3,8 @@ import { BUILT_IN_DEFAULT_LOGICAL_MODEL_ID, type RequestRewriteRule } from '@com
 import { PRESET_CONDITIONAL_SCRIPT_CODE } from '@common/rewrite-script-samples'
 import { generateId } from '@common/utils'
 import { and, eq, inArray } from 'drizzle-orm'
-import { getConfigDb, getDataDb } from './index'
-import { mapLogicalModelIdsToRecordIds } from './logical-model-store'
+import type { Database } from './index'
+import { createLogicalModelStore } from './logical-model-store'
 import {
   logicalModels,
   providerEndpoints,
@@ -261,9 +261,14 @@ interface DevelopmentSeedOptions {
   allowExisting?: boolean
 }
 
-export async function seedDevelopmentData(secretStore: SecretStore, options: DevelopmentSeedOptions = {}): Promise<boolean> {
-  const config = getConfigDb()
-  const data = getDataDb()
+export interface DevelopmentSeedDependencies {
+  readonly config: Database
+  readonly data: Database
+  readonly secrets: SecretStore
+}
+
+export async function seedDevelopmentData(dependencies: DevelopmentSeedDependencies, options: DevelopmentSeedOptions = {}): Promise<boolean> {
+  const { config, data, secrets } = dependencies
   // 注意：logical_models 不参与判断 —— 初始化时会自动创建 default 逻辑模型，不代表用户已有配置
   // 「有没有配置」要两边一起看：只配了供应商算配置，只留下请求记录也算。
   const hasConfiguration = Boolean(
@@ -303,7 +308,7 @@ export async function seedDevelopmentData(secretStore: SecretStore, options: Dev
   )
 
   for (const provider of ALL_PROVIDER_FIXTURES) {
-    if (!existingProviderIds.has(provider.id)) await secretStore.set(provider.apiKeyReference, provider.apiKey)
+    if (!existingProviderIds.has(provider.id)) await secrets.set(provider.apiKeyReference, provider.apiKey)
   }
 
   const timestamp = Date.now()
@@ -313,7 +318,7 @@ export async function seedDevelopmentData(secretStore: SecretStore, options: Dev
   // 供应商模型 fixture 第一列写的是**逻辑模型的模型 id**（人看得懂的那种），而
   // `scheduling_policies` 的外键指向的是逻辑模型的**数据记录 id**：两边不是同一把钥匙，
   // 落库前必须先换一次。两条待建队列此刻还没有记录 id，先在本机生成、登记进同一张表。
-  const logicalModelRecordIdByModelId = await mapLogicalModelIdsToRecordIds([
+  const logicalModelRecordIdByModelId = await createLogicalModelStore(config).mapLogicalModelIdsToRecordIds([
     BUILT_IN_DEFAULT_LOGICAL_MODEL_ID,
     ...LOGICAL_MODEL_FIXTURES.map(fixture => fixture.modelId),
   ])

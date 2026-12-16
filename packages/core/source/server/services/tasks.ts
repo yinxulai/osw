@@ -1,12 +1,23 @@
-import { defineService } from '@taicode/common-server'
+import type { ServerResponse } from 'node:http'
+import { attachTaskStream } from '@server/management/infrastructure/task-stream'
 import { taskQueue } from '@server/management/tasks'
-import { databaseStore } from '../stores/database'
+import { defineService } from '../units'
 
-/** 通用任务队列（进程内台账）。 */
+/** Management facade over the process-wide task queue. */
 export const tasksService = defineService({
   name: 'tasks',
-  uses: [databaseStore] as const,
-  create: () => ({ taskQueue }),
+  create: () => ({
+    enqueue: taskQueue.enqueue.bind(taskQueue),
+    snapshot: taskQueue.snapshot.bind(taskQueue),
+    cancel: taskQueue.cancel.bind(taskQueue),
+    cancelKind: taskQueue.cancelKind.bind(taskQueue),
+    clear: taskQueue.clear.bind(taskQueue),
+    async stream(response: ServerResponse): Promise<void> {
+      const detach = attachTaskStream(response)
+      await new Promise<void>(resolve => {
+        response.once('close', resolve)
+      })
+      detach()
+    },
+  }),
 })
-
-export { taskQueue }

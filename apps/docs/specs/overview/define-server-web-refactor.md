@@ -1,6 +1,6 @@
 # defineServer / defineWeb 重构设计
 
-> 状态：已完成并验证（2026-12-03）。
+> 状态：已完成并验证（2026-12-16）。
 > 分支：`codex/define-server-web`。
 > 目标：把 one-switch 的管理服务与控制台整体迁移到 `taicode/common` 的
 > `defineServer` / `defineWeb` 组合根，一次性替换旧的 HTTP 分发与 TanStack
@@ -118,12 +118,16 @@ management/server.ts (listen/close)
 { "status": "RESOURCE_NOT_FOUND", "message": "…", "data": null }
 ```
 
-`status` 承载**稳定错误码**（等价于旧 `errorCode`）；HTTP 状态码按 common 规则
-统一为 `UserError → 400`、`SystemError → 500`、zod → `400`、未知 → `500`。
-路由内部仍可用 `AppError.statusCode` 区分用户错误 / 系统错误，但上线后的响应状态
-固定收敛为 400 / 500。旧的 401/404/409 细粒度 HTTP 状态不再作为接口契约，调用方只看
-`status`。错误信封不再携带插值参数，界面按错误码取本地化模板，模板无法填充时退回
-服务端英文 `message`。
+`status` 承载**稳定错误码**（等价于旧 `errorCode`），界面按错误码取本地化模板，
+模板无法填充时退回服务端英文 `message`。错误信封不再携带插值参数。
+
+HTTP 状态码保留语义：
+
+- `AppError` / `UserError` / `SystemError` 带合法 `statusCode`（400–599）时原样透出，
+  因此 401、404、409、499、502、504 等状态仍可用于调用方和监控；
+- 没有合法 `statusCode` 时，`UserError` 回落 400，`SystemError` 回落 500；
+- 请求 schema 校验失败和顶层 `ZodError` 统一为 400 + `status: "VALIDATION_ERROR"`；
+- 未识别错误回落 500 + `status: "INTERNAL_ERROR"`，不泄露内部异常消息。
 
 ## 3. 目标结构
 
@@ -135,7 +139,8 @@ packages/core/source/server/
 ├── index.ts               # 导出 server 定义
 ├── entries.ts             # startManagementServer / stopManagementServer 适配
 ├── runtime-state.ts       # 宿主写入的进程级运行参数
-├── testing.ts             # 测试服务构造
+├── units.ts               # 本地 unit 定义登记（供测试 harness 装配）
+├── testing.ts             # 按 route uses 递归装配依赖图的 route harness
 ├── test-routes.ts         # 仅测试使用的路由
 ├── http/
 │   └── envelope.ts        # 静态托管 / hijack 流使用的错误信封
@@ -147,17 +152,22 @@ packages/core/source/server/
 │   └── index.ts
 ├── clients/
 │   ├── outbound.ts        # defineClient：出站连接器
+│   ├── secrets.ts         # defineClient：本机密钥存储
 │   ├── telemetry.ts       # defineClient：遥测发送
 │   └── index.ts
 ├── services/
 │   ├── catalog.ts         # Provider / LogicalModel / ProviderModel / Scheduling
 │   ├── relations.ts       # 关系 CRUD + 请求重写规则
 │   ├── router.ts          # graph / rules / run
-│   ├── settings.ts        # settings / runtime control / storage
+│   ├── settings.ts        # settings / storage
 │   ├── client-config.ts
 │   ├── cloud-sync.ts
 │   ├── observability.ts   # logs / analytics / request logs / live streams
 │   ├── tasks.ts
+│   ├── diagnostics.ts
+│   ├── runtime-control.ts
+│   ├── development.ts
+│   ├── telemetry.ts
 │   └── index.ts
 ├── plugins/
 │   ├── body-parser.ts     # 空白正文 `{}` / 非法 JSON / 不设大小上限
@@ -173,7 +183,7 @@ packages/core/source/server/
 │   ├── observability/*.ts
 │   ├── diagnostics/*.ts
 │   ├── tasks.ts
-│   ├── respond.ts         # sendSuccess / sendError 约定
+│   ├── define.ts          # routeGroup：所有业务路由的唯一声明入口
 │   └── index.ts           # 汇总所有路由数组
 ```
 
@@ -181,10 +191,19 @@ packages/core/source/server/
 框架内置路由（`/`、`/health`、`/system/health`、`/system/info`、
 `/system/openapi`）**不得**在业务路由里重复声明。
 
-诊断的领域实现仍留在 `management/diagnostics/`，HTTP 声明在
-`server/routes/diagnostics/`；没有为了形式统一再造一个空的 `services/diagnostics.ts`。
-任务队列、实时流、云同步、供应商导入导出等既有领域实现同理留在 `management/`，
-由 `server/services/` 做依赖视图适配。
+每个 `services/*.ts` 都是真实的 `defineService` 工厂，没有只做转发的空壳：
+持久化能力由 `context.stores.database` 注入数据库句柄后创建对应 store；需要其他
+服务或外部能力的工厂，通过 `uses` 显式声明，并只从 `context.services.*` /
+`context.clients.*` 取依赖。任务队列与运行期代理控制仍封装宿主进程已有状态，同时把
+catalog / settings / outbound 等可替换依赖注入。诊断、云同步、供应商导入导出和客户端
+配置的领域实现留在各自目录，由 `server/services/` 负责组合，而不是把数据库或基础设施
+句柄直接暴露给路由。
+
+`units.ts` 在调用 common-server 原生定义后，把定义与 `init` 登记到本地 `WeakMap`。
+生产装配仍消费 common-server 返回的原生 unit；登记只供 `testing.ts` 读取，使路由测试
+能按 `uses` 递归装配真实依赖图。harness 支持 store/config/client/service overrides，
+每次请求重新构造单元值与上下文，执行真实请求 schema，并处理普通 JSON、`raw`、
+`created` 与流式响应。
 
 #### 单元映射
 
@@ -193,20 +212,38 @@ packages/core/source/server/
 | `stores.database` | 返回 `initDatabases` 初始化好的数据库句柄；`dispose` 不重复关库 | env |
 | `configs.runtime` | 数据目录、运行形态、端口、静态根、凭证策略 | env |
 | `configs.server` | 框架读取的 `cookieNames` / `serverUrl` / `domain`（管理端口不需要登录 cookie，给最小实现） | — |
-| `clients.outbound` | 包装现有 `createOutboundConnector` 单例 | config |
-| `clients.telemetry` | 包装遥测上报 | config |
-| `services.catalog` | 包装 provider / model / provider-model / scheduling store | database |
-| `services.relations` | 包装关系与请求重写规则 store | database |
-| `services.router` | 包装 router graph / rule store 与试跑逻辑 | database |
-| `services.settings` | 包装 settings / runtime control / storage | database |
-| `services.clientConfig` | 包装客户端配置 service | database, settings |
-| `services.cloudSync` | 包装云同步 service | database, settings |
-| `services.observability` | 包装日志缓冲、请求日志、统计、实时流 | database |
-| `services.tasks` | 包装任务队列 | database |
+| `clients.outbound` | 暴露出站连接器工厂、网络客户端与连通性判断 | — |
+| `clients.secrets` | 按需访问本机密钥库 | — |
+| `clients.telemetry` | 暴露遥测上报、追踪与预览 | — |
+| `services.catalog` | Provider / LogicalModel / ProviderModel / Scheduling / Health、导入导出 | database, secrets, telemetry |
+| `services.relations` | 关系 CRUD、请求重写规则与试跑 | database, telemetry |
+| `services.router` | Router graph / rule store 与工作流试跑 | database, telemetry |
+| `services.settings` | Settings、存储用量、出站代理设置校验 | database, outbound, telemetry |
+| `services.clientConfig` | 客户端配置与版本历史 | database, catalog, settings |
+| `services.cloudSync` | 云同步、快照导出与导入 | catalog, settings, secrets |
+| `services.observability` | 日志、统计、请求日志与实时流 | database, relations |
+| `services.tasks` | 任务队列与任务流 | —（宿主进程任务队列） |
+| `services.diagnostics` | 模型连通性、模型列表抓取与出站代理测试 | catalog, outbound, secrets |
+| `services.runtimeControl` | 代理启停/重启、手选模型、健康与网络状态 | catalog, settings, outbound |
+| `services.development` | 开发夹具种子 | database, secrets |
+| `services.telemetry` | 遥测预览与上报入口 | telemetry |
 | `plugins.bodyParser` | 统一正文解析：空正文为 `{}`，非法 JSON 为 `INVALID_JSON` | — |
 | `plugins.managementAuth` | `/api/*` 凭证门（生产 fail-closed，开发旁路） | config |
 | `plugins.consoleHost` | `GET/HEAD` 静态产物 + SPA 回退，必须排在凭证门之前 | config |
 | `plugins.requestLog` | 请求开始/结束日志分级 | — |
+
+#### 依赖边界守卫
+
+`packages/core/scripts/check-server-architecture.mjs` 已接入根 `lint:layers` 与
+`pnpm lint`，静态断言：
+
+- 所有 store / config / client / service 都已在 `server/app.ts` 注册；
+- 路由只能通过 `routeGroup` 声明，不得空 `uses`、不得直接暴露 store，且每个声明的
+  单元都必须已注册并在该文件中通过 `context.*` 实际使用；
+- `server/routes/**` 不得直接导入 database、infrastructure、management、proxy、
+  telemetry 或 client-config，也不得调用全局数据库句柄或裸 `.parse()`；
+- service 不得调用 `getConfigDb()` / `getDataDb()`，每个声明的依赖都必须在工厂里被
+  实际读取，不能用“声明归声明、实现直接走全局”的方式绕过依赖注入。
 
 #### 访问策略
 
@@ -360,7 +397,8 @@ locales 同步更新。
 
 ### Phase 2：服务端全量路由
 
-- [x] 109 条路由全部改为 `defineRouter`，路径与 `operationId` 保持不变。
+- [x] 当前 110 条路由（109 POST + 1 GET）全部改为 `defineRouter`，路径与
+  `operationId` 保持不变。
 - [x] 3 条 ndjson 流改为 `raw((reply) => …)` 并验证 `reply.hijack()`。
 - [x] 删除旧 `HttpRouter` / `gateway` / `response` / `error-handler` /
   `request-body`。
@@ -391,17 +429,20 @@ locales 同步更新。
   `pnpm build:cli` 全绿。
 - [x] 浏览器与 Electron 冒烟：页面路径、语言、主题、实时流、任务。
 
-验证记录（2026-12-03）：
+验证记录（2026-12-16）：
 
-- 类型检查：`tsc --noEmit -p packages/toolkit/tsconfig.check.json` 通过。
-- Lint：包边界 518 个文件、版本 10 份清单一致，`Lint passed`。
-- 测试：398 个测试文件，4935 通过、4 跳过。
+- 类型检查：`pnpm typecheck` 通过。
+- Lint：`pnpm lint` 通过；包边界 526 个文件，服务端架构检查确认 18 个单元已注册、
+  22 个 routeGroup 在 30 个路由文件中声明显式依赖，版本 10 份清单一致。
+- 测试：399 个测试文件，4961 通过、4 跳过。
 - 构建：`pnpm build` 6/6 任务成功（含主进程、preload、服务进程）；
   `pnpm build:cli` 通过。
-- 浏览器冒烟（`pnpm dev`，控制台 5173、管理 19301、代理 19300）：13 个页面节点
-  全部渲染；`?lang=zh-CN&theme=dark/light` 正确落到 `<html>` 的 `lang` 与
-  `class`；`/overview/:providerId`、`/client-config/:clientKey` 参数页命中；
-  托盘 `tray.html` 独立装配命中并显示实时 TPS/TTFT。
+- 样式差异：相对 `origin/main` 修改的 `.css` / `.scss` / `.sass` / `.less`
+  文件数为 0。
+- 浏览器冒烟（2026-12-03，`pnpm dev`，控制台 5173、管理 19301、代理 19300）：
+  13 个页面节点全部渲染；`?lang=zh-CN&theme=dark/light` 正确落到 `<html>` 的
+  `lang` 与 `class`；`/overview/:providerId`、`/client-config/:clientKey` 参数页
+  命中；托盘 `tray.html` 独立装配命中并显示实时 TPS/TTFT。
 
 英文 conventional commit、push、开 PR 在交付时完成，PR 描述引用本文件。
 
@@ -430,7 +471,10 @@ locales 同步更新。
 
 ## 7. 验收标准
 
-- 109 条 API 路径全部保留，响应信封统一为 `{ status, message, data }`。
+- 当前 110 条 API 路径全部保留，响应信封统一为 `{ status, message, data }`，
+  并保留带语义的 HTTP 状态码。
+- `check-server-architecture.mjs` 通过：没有路由直连下层、没有空壳 service、
+  没有未使用的依赖声明。
 - 13 个页面路径全部保留，`?lang=&theme=` 覆盖仍生效。
 - `@tanstack/react-router` 与旧 HTTP 分发代码在源码中不再出现。
 - `pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm build`、

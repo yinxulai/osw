@@ -1,6 +1,6 @@
 import { defineServer } from '@taicode/common-server'
 import packageJson from '../../package.json' with { type: 'json' }
-import { outboundClient, telemetryClient } from './clients'
+import { outboundClient, secretsClient, telemetryClient } from './clients'
 import { runtimeConfig, serverConfig } from './configs'
 import { bodyParserPlugin, consoleHostPlugin, managementAuthPlugin, requestLogPlugin } from './plugins'
 import { routes } from './routes'
@@ -8,11 +8,15 @@ import {
   catalogService,
   clientConfigService,
   cloudSyncService,
+  developmentService,
+  diagnosticsService,
   observabilityService,
   relationsService,
   routerService,
+  runtimeControlService,
   settingsService,
   tasksService,
+  telemetryService,
 } from './services'
 import { databaseStore } from './stores'
 
@@ -30,7 +34,7 @@ export const server = defineServer({
   },
   stores: [databaseStore],
   configs: [runtimeConfig, serverConfig],
-  clients: [outboundClient, telemetryClient],
+  clients: [outboundClient, secretsClient, telemetryClient],
   services: [
     settingsService,
     catalogService,
@@ -40,6 +44,10 @@ export const server = defineServer({
     cloudSyncService,
     observabilityService,
     tasksService,
+    diagnosticsService,
+    runtimeControlService,
+    developmentService,
+    telemetryService,
   ],
   plugins: [bodyParserPlugin, consoleHostPlugin, managementAuthPlugin, requestLogPlugin],
   routes,

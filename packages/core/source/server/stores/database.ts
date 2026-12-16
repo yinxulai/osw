@@ -1,5 +1,5 @@
-import { defineStore } from '@taicode/common-server'
-import { areDatabasesInitialized, getInitializedDatabases } from '@server/database'
+import { defineStore } from '../units'
+import { areDatabasesInitialized, getInitializedDatabases, readDataStorageBytes } from '@server/database'
 
 /**
  * 已初始化的数据库句柄。
@@ -14,6 +14,6 @@ export const databaseStore = defineStore({
     if (!areDatabasesInitialized()) {
       throw new Error('[database] databases must be initialized by ServerRuntime before the management server starts')
     }
-    return getInitializedDatabases()
+    return { ...getInitializedDatabases(), readDataStorageBytes }
   },
 })

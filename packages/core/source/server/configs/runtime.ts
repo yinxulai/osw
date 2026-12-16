@@ -1,4 +1,4 @@
-import { defineConfig } from '@taicode/common-server'
+import { defineConfigUnit as defineConfig } from '../units'
 import { getManagementRuntimeState } from '../runtime-state'
 
 /** 宿主写入的进程级运行参数，见 `../runtime-state.ts`。 */

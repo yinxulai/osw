@@ -80,6 +80,7 @@ describe('live metrics stream route', () => {
     const { response, written, close } = streamingResponse()
 
     const handled = requestLogRoutes.invoke('/api/live-metrics/stream', response, {})
+    await new Promise(resolve => setImmediate(resolve))
 
     expect(response.statusCode).toBe(200)
     expect((response as unknown as { headers: Record<string, string> }).headers['content-type']).toBe('application/x-ndjson; charset=utf-8')
@@ -105,6 +106,7 @@ describe('live metrics stream route', () => {
     const { response, written, close } = streamingResponse()
 
     const handled = requestLogRoutes.invoke('/api/live-metrics/stream', response, {})
+    await new Promise(resolve => setImmediate(resolve))
     const frame = JSON.parse(written[0].trimEnd()) as Extract<LiveMetricsStreamMessage, { type: 'snapshot' }>
 
     // 形状永远成立：要么是真实指标，要么是零值。类型上不允许「没有 metrics 字段」。
@@ -135,6 +137,8 @@ describe('request log prune route', () => {
   })
 
   it('rejects a negative retention window', async () => {
-    await expect(requestLogRoutes.request('/api/request-log/prune', { requestLogRetentionDays: -1 })).rejects.toThrow()
+    const response = await requestLogRoutes.request('/api/request-log/prune', { requestLogRetentionDays: -1 })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
   })
 })

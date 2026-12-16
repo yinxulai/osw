@@ -404,6 +404,7 @@ describe('live request management', () => {
     liveRequestStore.begin({ id: 'req_live', method: 'POST', path: '/v1/messages', transport: 'http', clientProtocol: null })
 
     const streaming = requestLogRoutes.invoke('/api/request-log/live/stream', res, {})
+    await new Promise(resolve => setImmediate(resolve))
 
     expect(res.statusCode).toBe(200)
     // 禁掉缓存与任何改写型中间层：这份数据只在「此刻」有意义。

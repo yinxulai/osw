@@ -134,9 +134,15 @@ describe('router run route', () => {
   })
 
   it('图不合法时拒绝执行', async () => {
-    await expect(routerRunRoutes.invoke('/api/router/run', mockResponse(), {
+    const response = mockResponse()
+    await routerRunRoutes.invoke('/api/router/run', response, {
       graph: { version: 2, nodes: [], edges: [] },
       inputPayload: { request: { method: 'POST', path: '/v1/chat/completions' } },
-    })).rejects.toThrow()
+    })
+    expect(response.statusCode).toBe(400)
+    expect(JSON.parse(String(vi.mocked(response.end).mock.calls[0]?.[0]))).toMatchObject({
+      status: 'VALIDATION_ERROR',
+      data: null,
+    })
   })
 })

@@ -1,16 +1,40 @@
-import { defineService } from '@taicode/common-server'
-import * as settings from '@server/database/settings-store'
-import { readDataStorageBytes } from '@server/database'
-import { validateOutboundProxyModeAndUrl } from '@server/infrastructure/network/outbound-proxy'
+import type { Settings } from '@common/schemas'
+import { createSettingsStore } from '@server/database/settings-store'
+import { outboundClient, telemetryClient } from '../clients'
 import { databaseStore } from '../stores/database'
+import { defineService } from '../units'
 
-/** 设置、运行控制与存储用量：写设置前的出站代理校验也收在这里。 */
+/** Settings, storage usage, and settings-related provider validation. */
 export const settingsService = defineService({
   name: 'settings',
-  uses: [databaseStore] as const,
-  create: () => ({ ...settings, readDataStorageBytes, validateOutboundProxyModeAndUrl }),
-})
+  uses: [databaseStore, outboundClient, telemetryClient] as const,
+  create: context => {
+    const settings = createSettingsStore(context.stores.database.config)
+    const outbound = context.clients.outbound
+    const telemetry = context.clients.telemetry
 
-export { readDataStorageBytes }
-export * from '@server/database/settings-store'
-export { validateOutboundProxyModeAndUrl }
+    async function saveSettings(
+      updates: Partial<Omit<Settings, 'id' | 'updatedTime'>>,
+    ): Promise<Settings> {
+      const current = await settings.getSettings()
+      if (updates.outboundProxyMode !== undefined || updates.outboundProxyUrl !== undefined) {
+        outbound.validateOutboundProxyModeAndUrl(
+          updates.outboundProxyMode ?? current.outboundProxyMode,
+          updates.outboundProxyUrl ?? current.outboundProxyUrl,
+        )
+      }
+      const updated = await settings.updateSettings(updates)
+      if (updates.routeMode !== undefined && updates.routeMode !== current.routeMode) {
+        telemetry.report({ name: 'route_mode_changed', mode: updated.routeMode })
+      }
+      return updated
+    }
+
+    return {
+      ...settings,
+      saveSettings,
+      readDataStorageBytes: () => context.stores.database.readDataStorageBytes(),
+      validateOutboundProxyModeAndUrl: outbound.validateOutboundProxyModeAndUrl,
+    }
+  },
+})

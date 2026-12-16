@@ -1,25 +1,34 @@
 import { EventEmitter } from 'node:events'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import type { RouteContext, Router } from '@taicode/common-server'
-import { AppError, getErrorResponseMessage } from '@server/errors'
+import type { ModuleUnit, RouteContext, Router } from '@taicode/common-server'
+import { AppError, getErrorResponseMessage, normalizeError } from '@server/errors'
+import { getServerUnitDefinition, type ServerUnitDefinition } from './units'
 
-// `Router` 在 `uses` 上逆变；测试只需要抹掉类型参数即可统一收纳各路由组。
+// `Router` is contravariant in `uses`; tests keep route groups from different domains
+// in one array, so the harness deliberately erases that type parameter.
 type AnyRouter = Router<any>
 
 /**
- * 路由单测的调用 harness（**测试专用**，不进生产导出）。
+ * Lightweight HTTP harness for route tests.
  *
- * 旧测试按 `routeGroup.invoke(path, res, body)` 调用 handler。重构后路由是
- * `defineRouter` 产出的纯数据数组，没有 `.invoke()`，于是这里只做一件事：找到匹配的
- * `Router`，用测试请求调用它真正的 `definition.handler`，再把返回值写成与旧分发器相同的
- * 响应形状。它不实现任何分发语义（路径匹配用精确比较），也不被运行期引用。
- *
- * 传输级的新信封（`{ status, message, data }`）由 `server/server.test.ts` 走真实
- * `startServer` + `app.inject()` 覆盖；这里验证的是路由 handler 的业务行为。
+ * Unlike the old dispatcher shim, this assembles each route's declared dependency
+ * graph and executes the real schema and handler boundaries. Every call builds fresh
+ * unit values and a fresh route context; overrides never leak across requests.
  */
 
 export type RoutePathHandler = (request: IncomingMessage, response: ServerResponse, body?: unknown) => Promise<void>
+
+export interface RouteHarnessOverrides {
+  readonly stores?: Readonly<Record<string, unknown>>
+  readonly configs?: Readonly<Record<string, unknown>>
+  readonly clients?: Readonly<Record<string, unknown>>
+  readonly services?: Readonly<Record<string, unknown>>
+}
+
+export interface RouteHarnessOptions {
+  readonly overrides?: RouteHarnessOverrides
+}
 
 export interface RouteHarness {
   invoke(path: string, response: ServerResponse, body?: unknown, request?: IncomingMessage): Promise<void>
@@ -46,8 +55,27 @@ interface FakeRequest {
   raw: FastifyRequest
 }
 
-export function routeHarness(routes: readonly AnyRouter[]): RouteHarness {
+interface UnitViews {
+  stores: Record<string, unknown>
+  configs: Record<string, unknown>
+  clients: Record<string, unknown>
+  services: Record<string, unknown>
+}
+
+const CREATED = Symbol.for('taicode.server/created')
+const RAW = Symbol.for('taicode.server/raw')
+
+const logger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+}
+
+export function routeHarness(routes: readonly AnyRouter[], options: RouteHarnessOptions = {}): RouteHarness {
   const list = routes
+  const overrides = options.overrides ?? {}
+
   const find = (path: string): AnyRouter => {
     const normalized = normalize(path)
     const route = list.find(candidate => normalize(candidate.definition.path) === normalized)
@@ -55,45 +83,61 @@ export function routeHarness(routes: readonly AnyRouter[]): RouteHarness {
     return route
   }
 
-  const run = (path: string, response: ServerResponse, body: unknown, request?: IncomingMessage): Promise<void> => {
+  const run = async (path: string, response: ServerResponse, body: unknown, request?: IncomingMessage): Promise<void> => {
     const route = find(path)
     const definition = route.definition
     const req = request ?? createRequest(path, definition.method)
-    const fastifyRequest = req as unknown as FastifyRequest & { raw?: IncomingMessage }
-    fastifyRequest.raw = req
-    const handle: FakeRequest = {
+    const headers = (req.headers as Readonly<Record<string, string | string[] | undefined>>) ?? {}
+    const fastifyRequest = { raw: req } as unknown as FastifyRequest
+
+    const collected = {
       params: {},
       query: definition.method === 'GET' ? body : {},
       body: definition.method === 'GET' ? undefined : body,
-      headers: (req.headers as Readonly<Record<string, string | string[] | undefined>>) ?? {},
-      method: definition.method,
-      url: path,
-      ip: '127.0.0.1',
-      raw: fastifyRequest,
+      headers,
     }
-    const fail = (error: unknown): never => {
-      if (error instanceof AppError && error.wire) {
-        writeWireError(response, error)
-        return undefined as never
+    for (const key of ['params', 'query', 'body', 'headers'] as const) {
+      const schema = definition.request?.[key]
+      if (!schema) continue
+      const parsed = schema.safeParse(collected[key])
+      if (!parsed.success) {
+        writeValidationError(response, parsed.error.issues.map(issue => issue.message).join('; '))
+        return
       }
-      // 业务层错误会被 `normalizeError` 收成 INTERNAL_ERROR；旧测试断言的是原始原因，
-      // 在 harness 里把 cause 还原出来，真实传输仍由 `server/server.test.ts` 覆盖。
-      if (error instanceof AppError && !error.expose && error.cause instanceof Error) {
-        throw error.cause
-      }
-      throw error
+      collected[key] = parsed.data as never
     }
-    let result: unknown
+
     try {
-      result = definition.handler(handle as never, createContext() as unknown as RouteContext<never>)
+      const views = await buildViews(definition.uses ?? [], overrides)
+      const selected = pickRouteViews(definition.uses ?? [], views)
+      const context: RouteContext<any> = {
+        log: logger,
+        configs: selected.configs,
+        clients: selected.clients,
+        services: selected.services,
+        requestId: 'test',
+        user: undefined,
+        token: undefined,
+        setCookie: () => {},
+        header: (name, value) => {
+          response.setHeader(name, value)
+        },
+      }
+      const handle: FakeRequest = {
+        params: collected.params,
+        query: collected.query,
+        body: collected.body,
+        headers: collected.headers,
+        method: definition.method,
+        url: path,
+        ip: '127.0.0.1',
+        raw: fastifyRequest,
+      }
+      const result = await definition.handler(handle as never, context)
+      await writeResult(result, response)
     } catch (error) {
-      fail(error)
-      return Promise.resolve()
+      writeWireError(response, normalizeError(error))
     }
-    if (isThenable(result)) {
-      return Promise.resolve(result).then(value => writeResult(value, response), fail)
-    }
-    return writeResult(result, response)
   }
 
   const target: Record<string, unknown> = {
@@ -102,12 +146,15 @@ export function routeHarness(routes: readonly AnyRouter[]): RouteHarness {
     },
     request: async (path: string, body: unknown = {}): Promise<HarnessResponse> => {
       const response = createResponse()
-      await run(path, response as unknown as ServerResponse, body)
+      await run(path, response, body)
       return response
     },
     match: (method: string, path: string): AnyRouter | undefined => {
       const normalized = normalize(path)
-      return list.find(candidate => candidate.definition.method === method.toUpperCase() && normalize(candidate.definition.path) === normalized)
+      return list.find(candidate => (
+        candidate.definition.method === method.toUpperCase()
+        && normalize(candidate.definition.path) === normalized
+      ))
     },
   }
 
@@ -123,37 +170,130 @@ export function routeHarness(routes: readonly AnyRouter[]): RouteHarness {
   }) as unknown as RouteHarness
 }
 
-function isThenable(value: unknown): value is Promise<unknown> {
-  return typeof value === 'object' && value !== null && typeof (value as { then?: unknown }).then === 'function'
+async function buildViews(uses: readonly ModuleUnit[], overrides: RouteHarnessOverrides): Promise<UnitViews> {
+  const views: UnitViews = { stores: {}, configs: {}, clients: {}, services: {} }
+  const cache = new Map<ModuleUnit, unknown>()
+  const resolving = new Set<ModuleUnit>()
+
+  const overrideFor = (definition: ServerUnitDefinition): { found: boolean; value?: unknown } => {
+    const bucket = overrides[`${definition.kind}s` as keyof RouteHarnessOverrides]
+    if (!bucket || !Object.hasOwn(bucket, definition.name)) return { found: false }
+    return { found: true, value: bucket[definition.name] }
+  }
+
+  const resolveUnit = async (unit: ModuleUnit): Promise<unknown> => {
+    if (cache.has(unit)) return cache.get(unit)
+    if (resolving.has(unit)) {
+      throw new Error(`[route-harness] circular dependency involving ${unit.kind}:${unit.name}`)
+    }
+    resolving.add(unit)
+    try {
+      const definition = getServerUnitDefinition(unit)
+      const override = overrideFor(definition)
+      if (override.found) {
+        views[`${definition.kind}s`][definition.name] = override.value
+        cache.set(unit, override.value)
+        return override.value
+      }
+
+      for (const dependency of definition.uses) await resolveUnit(dependency)
+
+      const moduleContext = createModuleContext(definition, views)
+      const value = await definition.create(moduleContext)
+      if (definition.init) await definition.init(value)
+      views[`${definition.kind}s`][definition.name] = value
+      cache.set(unit, value)
+      return value
+    } finally {
+      resolving.delete(unit)
+    }
+  }
+
+  for (const unit of uses) await resolveUnit(unit)
+  return views
+}
+
+function createModuleContext(definition: ServerUnitDefinition, views: UnitViews): Record<string, unknown> {
+  const selected = pickViews(definition.uses, views)
+  switch (definition.kind) {
+    case 'store':
+      return { log: logger, env: { ...process.env } }
+    case 'config':
+      return { log: logger, env: { ...process.env }, stores: selected.stores }
+    case 'client':
+      return { log: logger, stores: selected.stores, configs: selected.configs }
+    case 'service':
+      return {
+        log: logger,
+        stores: selected.stores,
+        configs: selected.configs,
+        clients: selected.clients,
+        services: selected.services,
+      }
+  }
+}
+
+function pickViews(uses: readonly ModuleUnit[], views: UnitViews) {
+  return {
+    stores: pickKind(uses, 'store', views.stores),
+    configs: pickKind(uses, 'config', views.configs),
+    clients: pickKind(uses, 'client', views.clients),
+    services: pickKind(uses, 'service', views.services),
+  }
+}
+
+function pickRouteViews(uses: readonly ModuleUnit[], views: UnitViews) {
+  const selected = pickViews(uses, views)
+  return {
+    configs: selected.configs,
+    clients: selected.clients,
+    services: selected.services,
+  }
+}
+
+function pickKind(uses: readonly ModuleUnit[], kind: ModuleUnit['kind'], source: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const picked: Record<string, unknown> = {}
+  for (const unit of uses) {
+    if (unit.kind === kind) picked[unit.name] = source[unit.name]
+  }
+  return picked
 }
 
 async function writeResult(result: unknown, response: ServerResponse): Promise<void> {
-  // 客户端断开后 handler 返回 `undefined`：此时连接已不可写，不能再 `end()`。
+  // A stopped client can make the handler return without a response.
   if (result === undefined) return
   if (result !== null && typeof result === 'object') {
-    for (const symbol of Object.getOwnPropertySymbols(result)) {
-      const value = (result as Record<symbol, unknown>)[symbol]
-      if (typeof value === 'function') {
-        await value(createReply(response))
-        return
-      }
-      if (value !== undefined) {
-        writeSuccess(response, value)
-        return
-      }
+    if (RAW in result) {
+      const respond = (result as Record<symbol, unknown>)[RAW]
+      if (typeof respond === 'function') await respond(createReply(response))
+      return
+    }
+    if (CREATED in result) {
+      writeSuccess(response, (result as Record<symbol, unknown>)[CREATED], 201)
+      return
     }
   }
-  writeSuccess(response, result)
+  writeSuccess(response, result, 200)
 }
 
-/** common 统一成功信封 `{ status, message, data }`，与真实 `startServer` 一致。 */
-function writeSuccess(response: ServerResponse, data: unknown): void {
-  response.statusCode = 200
+function writeSuccess(response: ServerResponse, data: unknown, statusCode: number): void {
+  if (response.writableEnded) return
+  response.statusCode = statusCode
   response.setHeader('Content-Type', 'application/json')
   response.end(JSON.stringify({ status: 'SUCCESS', message: 'ok', data }))
 }
 
-/** 按 common 统一错误信封输出：`status` 即稳定错误码，`data` 恒为 `null`。 */
+function writeValidationError(response: ServerResponse, message: string): void {
+  if (response.writableEnded) return
+  response.statusCode = 400
+  response.setHeader('Content-Type', 'application/json')
+  response.end(JSON.stringify({
+    status: 'VALIDATION_ERROR',
+    message,
+    data: null,
+  }))
+}
+
 function writeWireError(response: ServerResponse, error: AppError): void {
   if (response.writableEnded) return
   response.statusCode = error.statusCode
@@ -165,25 +305,14 @@ function writeWireError(response: ServerResponse, error: AppError): void {
   }))
 }
 
-function createContext(): Record<string, unknown> {
-  return {
-    log: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
-    configs: {},
-    clients: {},
-    services: {},
-    requestId: 'test',
-    user: undefined,
-    token: undefined,
-    setCookie: () => {},
-    header: () => {},
-  }
-}
-
 function createReply(response: ServerResponse): FastifyReply {
   const reply = {
     raw: response,
     hijack: () => {},
-    header: () => reply,
+    header: (name: string, value: string | number | readonly string[]) => {
+      response.setHeader(name, value)
+      return reply
+    },
     code: (statusCode: number) => {
       response.statusCode = statusCode
       return reply
@@ -195,12 +324,12 @@ function createReply(response: ServerResponse): FastifyReply {
     send: (payload?: unknown) => {
       if (response.writableEnded) return reply
       if (!response.statusCode) response.statusCode = 200
-      if (payload !== undefined) {
-        response.setHeader('Content-Type', 'application/json')
-        response.end(JSON.stringify(payload))
-      } else {
+      if (payload === undefined) {
         response.end()
+        return reply
       }
+      response.setHeader('Content-Type', 'application/json')
+      response.end(typeof payload === 'string' ? payload : JSON.stringify(payload))
       return reply
     },
   } as unknown as FastifyReply
@@ -218,12 +347,17 @@ function createRequest(path: string, method: string): IncomingMessage {
 function createResponse(): HarnessResponse & ServerResponse {
   const response: HarnessResponse & ServerResponse = {
     statusCode: 200,
+    headersSent: false,
+    writableEnded: false,
     headers: {} as Record<string, string>,
     body: '',
     setHeader(name: string, value: string | number | readonly string[]): void {
       response.headers[name.toLowerCase()] = String(value)
     },
     end(value?: string | Uint8Array): void {
+      const writable = response as unknown as { headersSent: boolean; writableEnded: boolean }
+      writable.headersSent = true
+      writable.writableEnded = true
       response.body = value ? Buffer.from(value).toString('utf8') : ''
     },
     json<T = unknown>(): T {
@@ -238,4 +372,3 @@ function normalize(pathname: string): string {
   if (path.length <= 1) return '/'
   return `/${path.replace(/^\/+|\/+$/g, '')}`
 }
-

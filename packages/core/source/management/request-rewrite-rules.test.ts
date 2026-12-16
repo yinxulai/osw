@@ -8,7 +8,6 @@ import { closeDatabases, initDatabases } from '../database'
 import { createProvider } from '@server/database/provider-store'
 import { createProviderModelRoute } from '@server/database/model-store'
 import { createRequestRewriteRule, getRequestRewriteRule, listRequestRewriteRules } from '@server/database/request-rewrite-rule-store'
-import { RequestRewriteError } from '@server/proxy/request-rewrite/request-rewrite-engine'
 import { requestRewriteRuleRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
@@ -157,9 +156,9 @@ describe('request rewrite rule routes', () => {
 
   it('reports a failing script as an error instead of a partial result', async () => {
     const testRes = mockResponse()
-    // 脚本抛错时引擎抛 `RequestRewriteError`，路由不吞掉它：试跑请求以失败收场，
+    // 脚本抛错时引擎抛 `RequestRewriteError`，路由不吞掉它：HTTP 以失败收场，
     // 而不是 200 带一份脏数据回界面。
-    await expect(requestRewriteRuleRoutes.invoke('/api/request-rewrite-rule/test', testRes, {
+    await requestRewriteRuleRoutes.invoke('/api/request-rewrite-rule/test', testRes, {
       rule: {
         id: 'rule_boom',
         name: 'throwing script',
@@ -183,8 +182,9 @@ describe('request rewrite rule routes', () => {
         upstreamProtocol: 'openai-completions',
         transport: 'http',
       },
-    })).rejects.toThrow(RequestRewriteError)
-    expect(vi.mocked(testRes.end)).not.toHaveBeenCalled()
+    })
+    expect(testRes.statusCode).toBe(500)
+    expect(responseData(testRes)).toMatchObject({ status: 'INTERNAL_ERROR', data: null })
   })
 
   /**

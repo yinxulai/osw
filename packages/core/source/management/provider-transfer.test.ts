@@ -7,11 +7,12 @@ import type { SecretStore } from '@common/secret-store'
 import type { TelemetryEventInput } from '@common/telemetry'
 import { PROVIDER_BUNDLE_FORMAT, PROVIDER_BUNDLE_VERSION } from '@common/provider-bundle'
 import type { ProviderBundle, ProviderBundleProvider } from '@common/provider-bundle'
-import { closeDatabases, initDatabases } from '../database'
+import { closeDatabases, getConfigDb, initDatabases } from '../database'
 import { normalizeError } from '../errors'
-import { listSchedulingPolicies, getLogicalModelByModelId } from '@server/database/logical-model-store'
-import { createProviderModelRoute, listProviderModels } from '@server/database/model-store'
+import { createLogicalModelStore, listSchedulingPolicies, getLogicalModelByModelId } from '@server/database/logical-model-store'
+import { createModelStore, createProviderModelRoute, listProviderModels } from '@server/database/model-store'
 import {
+  createProviderStore,
   createProvider,
   deleteProvider,
   listProviderEndpoints,
@@ -21,8 +22,8 @@ import {
   upsertProviderSetting,
 } from '@server/database/provider-store'
 import { configureSecretStore } from '@server/infrastructure/secrets/secret-store'
-import { exportProviderBundle } from './provider-transfer/export-provider-bundle'
-import { importProviderBundle } from './provider-transfer/import-provider-bundle'
+import { createProviderBundleExporter } from './provider-transfer/export-provider-bundle'
+import { createProviderBundleImporter } from './provider-transfer/import-provider-bundle'
 import { providerRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
@@ -42,6 +43,8 @@ vi.mock('@server/telemetry', () => ({
 
 let temporaryDirectory: string
 let secretStore: SecretStore
+let exportProviderBundle: ReturnType<typeof createProviderBundleExporter>
+let importProviderBundle: ReturnType<typeof createProviderBundleImporter>
 
 beforeEach(async () => {
   temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'osw-provider-transfer-'))
@@ -53,6 +56,22 @@ beforeEach(async () => {
     delete: vi.fn(async () => undefined),
   }
   configureSecretStore(secretStore)
+  const database = getConfigDb()
+  const providers = createProviderStore(database)
+  const models = createModelStore(database)
+  const logicalModels = createLogicalModelStore(database)
+  exportProviderBundle = createProviderBundleExporter({ providers, models, secrets: secretStore })
+  importProviderBundle = createProviderBundleImporter({
+    providers,
+    models,
+    logicalModels,
+    secrets: secretStore,
+    telemetry: {
+      report: event => {
+        reported.push(event)
+      },
+    },
+  })
 })
 
 afterEach(async () => {
@@ -68,8 +87,8 @@ function responseData<T>(response: ServerResponse): T {
 /**
  * 断言一个 promise 以指定的 `AppError` 失败。
  *
- * 路由处理器不吞异常（错误归一化在外层 `handleApiRequest`），所以这里直接读异常本身，
- * 比只看一句 message 更能保证错误码与提示语都没跑偏。
+ * 直接调服务工厂时异常仍保持 AppError；这里直接读异常本身，比只看一句 message
+ * 更能保证错误码与提示语都没跑偏。
  */
 async function expectAppError(run: () => Promise<unknown>, code: string, messagePart: string): Promise<void> {
   const error = await run().then(() => undefined, (value: unknown) => value)
@@ -383,11 +402,11 @@ describe('provider bundle import', () => {
   })
 
   it('rejects payloads that are not provider bundles', async () => {
-    await expectAppError(
-      () => providerRoutes.invoke('/api/provider/import', mockResponse(), { foo: 1 }),
-      'VALIDATION_ERROR',
-      'Not a recognizable provider export file',
-    )
+    const response = mockResponse()
+    await providerRoutes.invoke('/api/provider/import', response, { foo: 1 })
+    expect(response.statusCode).toBe(400)
+    const body = JSON.parse(String(vi.mocked(response.end).mock.calls[0]?.[0])) as Record<string, unknown>
+    expect(body).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
   })
 
   it('rejects bundles written by another bundle version', async () => {

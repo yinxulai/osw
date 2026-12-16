@@ -18,6 +18,8 @@ const main = async () => {
     // 代理分层规则属于 core（改代理的人必须能自己跑它），所以脚本放在那个包里。
     await run(process.execPath, ['packages/core/scripts/check-proxy-layers.mjs'], { cwd: repositoryRoot })
     await run(process.execPath, ['packages/core/scripts/check-database-boundaries.mjs'], { cwd: repositoryRoot })
+    // 管理服务的组合根边界：路由只能声明并消费显式单元，service 必须真正使用注入依赖。
+    await run(process.execPath, ['packages/core/scripts/check-server-architecture.mjs'], { cwd: repositoryRoot })
     // 控制台分层同理属于 console：改界面的那个人必须能自己跑它，所以脚本放在那个包里。
     // 它只管三条会真的把业务逻辑焊死在 React 上的边界（传输层、领域层、渲染层），
     // 不试图规定整个目录的导入顺序——理由写在脚本头部。

@@ -6,22 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_CLIENT_DEFINITIONS, AGENT_CLIENT_DEFINITION_BY_KEY, LOCAL_PROVIDER_ID, LOCAL_PROVIDER_NAME, resolveLocalProviderIdentity } from '@common/clients'
 import { BUILT_IN_DEFAULT_LOGICAL_MODEL_ID, BUILT_IN_DEFAULT_LOGICAL_MODEL_DESCRIPTION } from '@common/schemas'
 import type { AppError } from '../errors'
-import { closeDatabases, initDatabases } from '../database'
-import { hashClientConfigContent } from '../database/client-config-version-store'
-import { createLogicalModel, getLogicalModelByModelId, updateLogicalModel } from '../database/logical-model-store'
-import { updateSettings } from '../database/settings-store'
+import { closeDatabases, getConfigDb, initDatabases } from '../database'
+import { createClientConfigVersionStore, hashClientConfigContent } from '../database/client-config-version-store'
+import { createLogicalModel, createLogicalModelStore, getLogicalModelByModelId, updateLogicalModel } from '../database/logical-model-store'
+import { createSettingsStore, updateSettings } from '../database/settings-store'
 import { configureClientConfigEnvironment, resetClientConfigEnvironment } from './environment'
 import {
-  applyClientConfigDefaults,
-  applyClientConfigOverrides,
-  listClientConfigFileVersions,
-  listClientConfigOverview,
-  previewClientConfigOverrides,
-  readClientConfigFile,
-  readClientConfigVersion,
+  createClientConfigService,
+  type ClientApplyOverrides,
   resolveClientConfigTarget,
-  restoreClientConfigVersion,
-  saveClientConfigContent,
 } from './service'
 import { declaredPathForPlatform } from './paths'
 
@@ -88,6 +81,26 @@ const ENV_OVERRIDE_NAMES = [
 ]
 
 let temporaryDirectory: string
+let service: ReturnType<typeof createClientConfigService>
+
+const readClientConfigFile = (clientKey: string, filePath: string) =>
+  service.readClientConfigFile(clientKey, filePath)
+const listClientConfigOverview = () =>
+  service.listClientConfigOverview()
+const previewClientConfigOverrides = (clientKey: string, filePath: string, overrides: ClientApplyOverrides) =>
+  service.previewClientConfigOverrides(clientKey, filePath, overrides)
+const applyClientConfigOverrides = (clientKey: string, filePath: string, overrides: ClientApplyOverrides) =>
+  service.applyClientConfigOverrides(clientKey, filePath, overrides)
+const applyClientConfigDefaults = (clientKey?: string) =>
+  service.applyClientConfigDefaults(clientKey)
+const saveClientConfigContent = (clientKey: string, filePath: string, content: string, note?: string) =>
+  service.saveClientConfigContent(clientKey, filePath, content, note)
+const listClientConfigFileVersions = (clientKey: string, filePath: string) =>
+  service.listClientConfigFileVersions(clientKey, filePath)
+const readClientConfigVersion = (id: string) =>
+  service.readClientConfigVersion(id)
+const restoreClientConfigVersion = (clientKey: string, filePath: string, versionId: string) =>
+  service.restoreClientConfigVersion(clientKey, filePath, versionId)
 
 function fullPath(declaredPath: string): string {
   return path.join(mocks.home, declaredPath.replace(/^~\//, ''))
@@ -152,6 +165,12 @@ beforeEach(async () => {
   temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'osw-client-config-'))
   mocks.home = temporaryDirectory
   await initDatabases(temporaryDirectory)
+  const database = getConfigDb()
+  service = createClientConfigService({
+    versions: createClientConfigVersionStore(database),
+    logicalModels: createLogicalModelStore(database),
+    settings: createSettingsStore(database),
+  })
 })
 
 afterEach(async () => {

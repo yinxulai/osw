@@ -72,14 +72,60 @@ index 21cb4c6afea7bd54da9bcccb81c1584c79d6132f..5cc56c5980815fe5c673108fa0c02134
 diff --git a/output/core/builtin/response/index.js b/output/core/builtin/response/index.js
 --- a/output/core/builtin/response/index.js
 +++ b/output/core/builtin/response/index.js
-@@ -79,5 +79,9 @@ export function registerResponse(app) {
+@@ -8,13 +8,15 @@ import { z } from 'zod';
+  * 状态码映射固定：`UserError` → 400 / `SystemError` → 500 / zod → 400 / 序列化 → 500 /
+- * 未知 → 500。文案不归框架，只给稳定错误码。
++ * 状态码：带合法 `statusCode` 的 `UserError` / `SystemError` 原样保留，否则分别回落
++ * 400 / 500；zod → 400 `VALIDATION_ERROR` / 序列化 → 500 / 未知 → 500。
++ * 文案不归框架，只给稳定错误码。
+  *
+  * **这里不做任何「错误分类」**：模块必须在自己调用依赖的边界把底层异常翻译成
+  * `UserError` / `SystemError`；没翻译的异常落 `UNKNOWN_ERROR`，属于该模块的缺陷。
+  */
+ const SUCCESS_STATUS = 'SUCCESS';
+ const SUCCESS_MESSAGE = 'ok';
+ const NOT_IMPLEMENTED_STATUS = 'NOT_IMPLEMENTED';
+-const INVALID_INPUT_STATUS = 'INVALID_INPUT';
++const VALIDATION_ERROR_STATUS = 'VALIDATION_ERROR';
+ const SERIALIZATION_ERROR_STATUS = 'RESPONSE_SERIALIZATION_ERROR';
+ const UNKNOWN_ERROR_STATUS = 'UNKNOWN_ERROR';
+ const DEFAULT_SYSTEM_MESSAGE = '系统错误';
+@@ -39,6 +41,7 @@ export function responseEnvelopeSchema(data, successStatus = 200) {
+     return {
+         [String(successStatus)]: successEnvelopeSchema(data),
+         '400': errorEnvelopeSchema(),
+         '500': errorEnvelopeSchema(),
++        default: errorEnvelopeSchema(),
+     };
+ }
+@@ -53,5 +56,11 @@ function resolveMessage(error) {
+     const explicit = typeof error.message === 'string' ? error.message : '';
+     return explicit || DEFAULT_SYSTEM_MESSAGE;
+ }
++function resolveErrorStatus(error, fallback) {
++    const statusCode = error && typeof error === 'object' ? error.statusCode : undefined;
++    return typeof statusCode === 'number' && Number.isInteger(statusCode) && statusCode >= 400 && statusCode <= 599
++        ? statusCode
++        : fallback;
++}
+ export function registerResponse(app) {
+     // 成功信封：统一包裹非信封载荷（错误 / 404 已自带信封，不会被二次包裹）
+@@ -73,11 +82,15 @@ export function registerResponse(app) {
+         if (UserError.is(error)) {
+             request.log.warn({ err: error }, '[response] user error');
+-            return reply.code(400).send(createErrorResponse(error.type, resolveMessage(error)));
++            return reply.code(resolveErrorStatus(error, 400)).send(createErrorResponse(error.type, resolveMessage(error)));
+         }
+         if (SystemError.is(error)) {
              request.log.error({ err: error }, '[response] system error');
-             return reply.code(500).send(createErrorResponse(error.type, resolveMessage(error)));
+-            return reply.code(500).send(createErrorResponse(error.type, resolveMessage(error)));
++            return reply.code(resolveErrorStatus(error, 500)).send(createErrorResponse(error.type, resolveMessage(error)));
          }
 +        if (error instanceof z.ZodError) {
 +            request.log.warn({ err: error }, '[response] zod error');
-+            return reply.code(400).send(createErrorResponse(INVALID_INPUT_STATUS, error.message));
++            return reply.code(400).send(createErrorResponse(VALIDATION_ERROR_STATUS, error.message));
 +        }
          if (hasZodFastifySchemaValidationErrors(error)) {
              request.log.warn({ err: error }, '[response] zod validation error');
-             return reply.code(400).send(createErrorResponse(INVALID_INPUT_STATUS, error.message));
+-            return reply.code(400).send(createErrorResponse(INVALID_INPUT_STATUS, error.message));
++            return reply.code(400).send(createErrorResponse(VALIDATION_ERROR_STATUS, error.message));

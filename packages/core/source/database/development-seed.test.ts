@@ -27,6 +27,18 @@ beforeEach(async () => {
   }
 })
 
+interface SeedTestOptions {
+  allowExisting?: boolean
+}
+
+function seed(options?: SeedTestOptions) {
+  return seedDevelopmentData({
+    config: getConfigDb(),
+    data: getDataDb(),
+    secrets: secretStore,
+  }, options)
+}
+
 afterEach(async () => {
   await closeDatabases()
   fs.rmSync(temporaryDirectory, { recursive: true, force: true })
@@ -34,7 +46,7 @@ afterEach(async () => {
 
 describe('development seed', () => {
   it('populates an empty development database with representative data', async () => {
-    expect(await seedDevelopmentData(secretStore)).toBe(true)
+    expect(await seed()).toBe(true)
 
     expect(await listProviders()).toHaveLength(4)
     expect((await listProviders()).map(provider => provider.name)).toEqual(expect.arrayContaining(['OpenAI', 'Anthropic', 'Volcengine Ark', 'DeepSeek']))
@@ -155,7 +167,7 @@ describe('development seed', () => {
       enabled: true,
     })
 
-    expect(await seedDevelopmentData(secretStore)).toBe(false)
+    expect(await seed()).toBe(false)
     expect((await listProviders()).map(provider => provider.name)).toEqual(['Existing provider'])
     expect(secretStore.set).not.toHaveBeenCalled()
   })
@@ -168,13 +180,13 @@ describe('development seed', () => {
       enabled: true,
     })
 
-    expect(await seedDevelopmentData(secretStore, { allowExisting: true })).toBe(true)
+    expect(await seed({ allowExisting: true })).toBe(true)
     expect((await listProviders()).map(provider => provider.name)).toContain('Existing provider')
     expect(await listProviders()).toHaveLength(5)
     expect(secretStore.set).toHaveBeenCalledTimes(5)
 
     const firstBatchIds = new Set((await listRequestLogs(200)).map(request => request.id))
-    expect(await seedDevelopmentData(secretStore, { allowExisting: true })).toBe(true)
+    expect(await seed({ allowExisting: true })).toBe(true)
     expect(await listProviders()).toHaveLength(5)
     // 重复补种不会把逻辑模型堆出第二份：还是在 `default` 之外那两条。
     expect(await listLogicalModels()).toHaveLength(3)

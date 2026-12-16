@@ -42,6 +42,4 @@ export const relationRoutes = routeHarness(relationRouteList)
 export const requestRewriteRuleRoutes = routeHarness(requestRewriteRuleRouteList)
 export const taskRoutes = routeHarness(taskRouteList)
 
-export { deleteProviderAndSecret } from './routes/catalog/providers'
-export { resolveProbeUrl } from './routes/diagnostics/model-connectivity'
-export { buildModelListUrls, parseModelListResponse } from './routes/diagnostics/provider-models-fetch'
+export { resolveProbeUrl, buildModelListUrls, parseModelListResponse } from './services/diagnostics'

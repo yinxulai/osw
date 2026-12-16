@@ -11,7 +11,7 @@
  * 不这样做的后果很具体：开发时点一下「生成配置」，用户真正在用的那套正式配置就被改到 19300 端口、
  * 指向一个注释掉的地址，而且改回来要靠记忆。
  *
- * 为什么用模块级状态而不是把 `environment` 顺着调用链传下去：management 路由的 `handleApiRequest`
+ * 为什么用模块级状态而不是把 `environment` 顺着调用链传下去：管理服务的多个调用入口
  * 收下 `environment` 之后只用于路径白名单，路由 handler 并不会把它递进去
  * （`handler(req, res, body)`）。为这一个值去改 router 契约、九个 handler 与十几个 service 函数，
  * 换来的只是「少一个模块级变量」。这里沿用 core 里既有的做法——`configureSettingsDefaults`

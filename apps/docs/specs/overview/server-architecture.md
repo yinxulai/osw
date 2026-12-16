@@ -3,7 +3,7 @@
 > **迁移已完成**：管理服务由 `@taicode/common-server` 的 `defineServer` /
 > `defineStore` / `defineConfig` / `defineClient` / `defineService` /
 > `definePlugin` / `defineRouter` 装配，旧自研 `node:http` 分发已删除。
-> 单元映射、109 条路由盘点、插件顺序与验收标准见
+> 单元映射、当前 110 条路由盘点、插件顺序与验收标准见
 > [define-server-web-refactor.md](./define-server-web-refactor.md)。本文描述当前结构与
 > 不变的生命周期约束。
 
@@ -44,8 +44,9 @@ packages/core/source/
 │   ├── index.ts / entries.ts           # 定义导出 + startManagementServer / stopManagementServer 适配
 │   ├── stores/database.ts              # defineStore：持有已初始化的数据库句柄
 │   ├── configs/{runtime,server}.ts     # defineConfig：运行参数 / 监听与凭证策略
-│   ├── clients/{outbound,telemetry}.ts # defineClient：出站连接器、遥测
-│   ├── services/*.ts                   # defineService：catalog / relations / router / settings / …
+│   ├── clients/{outbound,secrets,telemetry}.ts # defineClient：出站连接器、密钥库、遥测
+│   ├── services/*.ts                   # defineService：catalog / relations / router / settings / diagnostics / runtime-control / …
+│   ├── units.ts                        # 本地 unit 登记，供测试 harness 还原依赖图
 │   ├── plugins/                        # definePlugin：管理口令、静态托管、开发路径、请求日志
 │   └── routes/                         # defineRouter，按域分组后由 index.ts 汇总
 │       ├── catalog/                    # Provider、ProviderModel、模型
@@ -193,7 +194,7 @@ stateDiagram-v2
 ## 结构约定
 
 1. 两个监听器均为实例，由 `runtime/server-runtime.ts` 持有，不使用模块级可变状态；启动失败必须回滚已启动的监听器与数据库。
-2. 管理 API 按 Provider、LogicalModel、ProviderModel、关系、配置、日志、分析和运行时控制分域，每条路由是一个 `defineRouter`，统一由 `server/app.ts` 的 `defineServer({ routes })` 汇总。
+2. 管理 API 按 Provider、LogicalModel、ProviderModel、关系、配置、日志、分析和运行时控制分域，每条路由是一个 `defineRouter`，统一由 `server/app.ts` 的 `defineServer({ routes })` 汇总。路由只能通过 `routeGroup` 声明显式 `uses`，handler 只消费 `context.configs` / `context.clients` / `context.services`；`lint:layers` 的 server 架构检查会阻止路由直连下层或服务伪造依赖注入。
 3. 代理入口解析、路由决策、尝试规划与执行、协议描述与适配、传输、响应产出、修改器、请求重写和观测拆为 `proxy/` 下的独立分层目录，分层契约见 [proxy-engine.md](../proxy/proxy-engine.md)。
 4. SQLite 代码统一在 `database/`，并按 Provider、Model、LogicalModel、Settings、Health、Request Log、Analytics 拆分 store。
 5. 控制台由 `web/app.ts` 的 `defineWeb` 装配，`web/routes.tsx` 声明页面树，

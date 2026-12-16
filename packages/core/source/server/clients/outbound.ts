@@ -1,11 +1,9 @@
-import { defineClient } from '@taicode/common-server'
-import {
-  createOutboundConnector,
-  getSystemProxyResolver,
-  type OutboundConnector,
-  type OutboundProxySettings,
-  type SystemProxyResolver,
-} from '@server/infrastructure/network/outbound-connector'
+import { defineClient } from '../units'
+import * as coreNetwork from '@server/infrastructure/network/core-network'
+import * as internetConnectivity from '@server/infrastructure/network/internet-connectivity'
+import * as outboundConnector from '@server/infrastructure/network/outbound-connector'
+import * as outboundProxy from '@server/infrastructure/network/outbound-proxy'
+import type { OutboundConnector, OutboundProxySettings, SystemProxyResolver } from '@server/infrastructure/network/outbound-connector'
 
 /**
  * 出站连接器工厂。
@@ -19,13 +17,37 @@ export interface OutboundClient {
     systemProxyResolver?: SystemProxyResolver,
   ): OutboundConnector
   systemProxyResolver(): SystemProxyResolver
+  createOutboundConnector: typeof outboundConnector.createOutboundConnector
+  getSystemProxyResolver: typeof outboundConnector.getSystemProxyResolver
+  createCoreNetworkClient: typeof coreNetwork.createCoreNetworkClient
+  getCoreNetworkClient(): coreNetwork.CoreNetworkClient
+  readonly coreNetworkClient: coreNetwork.CoreNetworkClient
+  normalizeProxyUrl: typeof outboundProxy.normalizeProxyUrl
+  validateOutboundProxyModeAndUrl: typeof outboundProxy.validateOutboundProxyModeAndUrl
+  classifyInternetConnectivity: typeof internetConnectivity.classifyInternetConnectivity
+  isOutboundProxyConnectionError: typeof outboundConnector.isOutboundProxyConnectionError
+}
+
+export function createOutboundClient(): OutboundClient {
+  return {
+    create: (getSettings, systemProxyResolver = outboundConnector.getSystemProxyResolver()) =>
+      outboundConnector.createOutboundConnector(getSettings, systemProxyResolver),
+    systemProxyResolver: () => outboundConnector.getSystemProxyResolver(),
+    createOutboundConnector: (...args) => outboundConnector.createOutboundConnector(...args),
+    getSystemProxyResolver: () => outboundConnector.getSystemProxyResolver(),
+    createCoreNetworkClient: connector => coreNetwork.createCoreNetworkClient(connector),
+    getCoreNetworkClient: () => coreNetwork.coreNetworkClient,
+    get coreNetworkClient() {
+      return coreNetwork.coreNetworkClient
+    },
+    normalizeProxyUrl: value => outboundProxy.normalizeProxyUrl(value),
+    validateOutboundProxyModeAndUrl: (mode, proxyUrl) => outboundProxy.validateOutboundProxyModeAndUrl(mode, proxyUrl),
+    classifyInternetConnectivity: () => internetConnectivity.classifyInternetConnectivity(),
+    isOutboundProxyConnectionError: error => outboundConnector.isOutboundProxyConnectionError(error),
+  }
 }
 
 export const outboundClient = defineClient<'outbound', OutboundClient>({
   name: 'outbound',
-  create: () => ({
-    create: (getSettings, systemProxyResolver = getSystemProxyResolver()) =>
-      createOutboundConnector(getSettings, systemProxyResolver),
-    systemProxyResolver: () => getSystemProxyResolver(),
-  }),
+  create: createOutboundClient,
 })

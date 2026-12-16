@@ -49,15 +49,16 @@ CLI / 无头模式（规划见 [packaging.md](../platform/packaging.md)）。
 
 ### 为什么管理 API 仍以 POST 动作路径为主
 
-历史与使用习惯决定了绝大多数管理 API 仍是 `POST /api/资源/动作`（109 条中
-108 条是 POST，唯一 GET 是 `/api/telemetry/preview`）。迁移到 `defineRouter`
+历史与使用习惯决定了绝大多数管理 API 仍是 `POST /api/资源/动作`（当前 110 条中
+109 条是 POST，唯一 GET 是 `/api/telemetry/preview`）。迁移到 `defineRouter`
 后**路径不变**，但路由声明必须显式写出 `method`、`path`、`operationId`、
 `access` 与 `response`，可读性和可文档性都比旧的隐式注册表强。
 
 - **结构化错误**：统一信封 `{ status, message, data }`，`status` 是稳定错误码，
   前端按它本地化。
-- **HTTP 状态码有语义**：`UserError → 400`、`SystemError → 500`、zod → `400`、
-  未知 → `500`；不再用 401/404/409 区分业务结果。
+- **HTTP 状态码有语义**：带合法 `statusCode` 的 `AppError` / `UserError` /
+  `SystemError` 原样保留；缺省时 `UserError → 400`、`SystemError → 500`；
+  Zod 校验失败固定为 400 `VALIDATION_ERROR`，未知错误为 500。
 - **控制动作明确**：启动、停止、重启代理等管理操作直接表达为
   `/api/proxy/动作`。
 
@@ -189,7 +190,8 @@ osw/
 
 - 路径与动作保持不变；绝大多数是 `POST /api/资源/动作`
 - 统一信封 `{ status, message, data }`；`status === "SUCCESS"` 表示成功
-- 错误码放在 `status`，HTTP 状态码按 `UserError → 400`、`SystemError → 500` 映射
+- 错误码放在 `status`；HTTP 状态码保留 `AppError` 的合法 `statusCode`，
+  无合法值时 `UserError → 400`、`SystemError → 500`，schema 校验为 400 `VALIDATION_ERROR`
 
 ```ts
 // 成功
