@@ -52,7 +52,7 @@ vi.mock('@/data/providers', () => ({
 }))
 
 function ok(data: unknown = undefined) {
-  return { success: true, data }
+  return { status: 'SUCCESS', message: '', data }
 }
 
 function setup() {
@@ -109,7 +109,7 @@ describe('删除供应商', () => {
   })
 
   it('删除失败时报出接口的原因，并且不提示「已删除」', async () => {
-    state.remove.mockResolvedValue({ success: false, errorCode: 'PROVIDER_IN_USE', errorMessage: 'provider in use' })
+    state.remove.mockResolvedValue({ status: 'PROVIDER_IN_USE', message: 'provider in use', data: null })
     const { result, reload } = setup()
 
     await act(async () => {
@@ -147,7 +147,7 @@ describe('启停供应商', () => {
   })
 
   it('失败时报错且不提示成功（界面不能出现「已启用」+「失败」两句矛盾提示）', async () => {
-    state.update.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'keyring locked' })
+    state.update.mockResolvedValue({ status: 'X', message: 'keyring locked', data: null })
     const { result, reload } = setup()
 
     await act(async () => {

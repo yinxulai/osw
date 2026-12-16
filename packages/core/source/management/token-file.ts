@@ -2,7 +2,7 @@
  * 凭证的**交付通道**：数据目录里的一个 `0600` 文件。
  *
  * 凭证本身每次启动随机生成（见 `./token.ts`），但校验是**无条件**的——管理 API 的每一条
- * `/api/*` 请求都必须带着它（见 `./gateway/access.ts`）。于是它必须有一条能让**同一用户的
+ * `/api/*` 请求都必须带着它（见 `server/plugins/management-auth.ts`）。于是它必须有一条能让**同一用户的
  * 其他进程**拿到的路径，否则 `osw stop` / `osw status` 这些自家命令一条也发不出去。
  *
  * 为什么不写进 `runtime.json`（`apps/cli/source/runtime-state.ts`）：那份快照会被

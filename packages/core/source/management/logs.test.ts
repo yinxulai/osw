@@ -1,6 +1,10 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import type { ServerResponse } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { logRoutes } from './routes/observability/logs'
+import { closeDatabases, initDatabases } from '../database'
+import { logRoutes } from '@server/server/test-routes'
 import { clearLogs, installLogCapture, listLogs, writeRuntimeLog } from './infrastructure/log-buffer'
 import { mockResponse } from './test-support'
 
@@ -9,14 +13,20 @@ function responseData(response: ServerResponse): Record<string, unknown> {
   return JSON.parse(String(body)) as Record<string, unknown>
 }
 
+let temporaryDirectory: string
+
 describe('log routes', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'osw-logs-route-'))
+    await initDatabases(temporaryDirectory)
     clearLogs()
     installLogCapture()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     clearLogs()
+    await closeDatabases()
+    fs.rmSync(temporaryDirectory, { recursive: true, force: true })
   })
 
   it('lists, exports and clears the in-memory log buffer', async () => {
@@ -36,7 +46,7 @@ describe('log routes', () => {
 
     const clearRes = mockResponse()
     await logRoutes.invoke('/api/logs/clear', clearRes)
-    expect(responseData(clearRes)).toEqual({ success: true, data: { cleared: true } })
+    expect(responseData(clearRes)).toEqual({ status: 'SUCCESS', message: 'ok', data: { cleared: true } })
     expect(listLogs()).toEqual([])
   })
 

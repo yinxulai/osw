@@ -2,7 +2,7 @@
  * 调管理 API 的最小客户端。
  *
  * `stop` 与 `status` 一共只有两处调用，所以不引入 HTTP 依赖，直接用 Node 22 的全局 `fetch`。
- * 管理 API 全是 POST + JSON（见 core 的 `management/routes`），静态托管与 API 共用同一个端口。
+ * 管理 API 以 POST + JSON 为主（见 core 的 `server/routes`），静态托管与 API 共用同一个端口。
  *
  * 失败**不抛异常**，而是分成三态返回：调用方必须能区分「连不上」（实例没在跑）与
  * 「连上了但被拒绝」（服务端出错 / 对面不是我们的服务）——把两者压成一个异常，`stop`
@@ -28,7 +28,7 @@ export interface ManagementCallOptions {
    * 本次启动的管理 API 凭证。
    *
    * 管理 API **没有例外**：每一条 `/api/*` 请求都必须带着它（见 core 的
-   * `../management/gateway/access.ts`），所以 `stop` / `status` 也要传——它们从数据目录
+   * `server/plugins/management-auth.ts`），所以 `stop` / `status` 也要传——它们从数据目录
    * 里那个 `0600` 文件读（`@server/management/token-file`），服务自己写、自己删。
    *
    * 传了就带上，没传就不带——绝不能送一个空头，那会让服务端把「没有凭证」

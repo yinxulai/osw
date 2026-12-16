@@ -1,19 +1,16 @@
 // @vitest-environment jsdom
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAppTranslator } from '@common/i18n/catalogs'
-import { normalizeLocale, type Locale } from '@common/i18n'
 import { SettingsSchema, type Settings } from '@common/schemas'
 import { PageBreadcrumbsProvider } from '@/components/breadcrumbs'
 import { I18nProvider } from '@/i18n/provider'
 import { useLanguageStore } from '@/i18n/store'
 import { createQueryFixture } from '@/test-support'
 import { useAppUiStore } from '@/store/app-ui-store'
-import { getHistory } from '@/routing/history'
 import { routePaths } from '@/routing/routes'
-import { isThemeParam, parseOverrides, type ThemeParam } from '@/routing/url-overrides'
+import { parseOverrides } from '@/routing/url-overrides'
 import { RuntimeSettingsPage } from './page'
 import { useRuntimeSettingsUiStore } from './store'
 
@@ -24,11 +21,71 @@ import { useRuntimeSettingsUiStore } from './store'
  *  2. 重置不只要把草稿退回基线。语言预览写在 `?lang=` 里，并且优先于已保存的偏好；
  *     重置之后界面语言得回到已保存的设置，否则保存按钮已经不脏、预览却撤不回来。
  *
- * 地址栏在偏好为 `system` 时写成具体语种，是 `useAppearance` 写明的行为，这里不改它。
+ * 内核 router 用一个由 `window.location.hash` 支撑的薄实现替代：`useAppearance` 只用到
+ * `current / match / navigate / subscribe` 四个方法，没必要在单测里装配整棵应用。
  */
 
 const en = createAppTranslator('en')
 const zh = createAppTranslator('zh-CN')
+
+interface FakeNavigateOptions {
+  search?: Record<string, unknown>
+  replace?: boolean
+}
+
+const fakeRouter = vi.hoisted(() => {
+  let listeners = new Set<() => void>()
+
+  const pathOf = () => {
+    const hash = window.location.hash.replace(/^#/, '')
+    const queryIndex = hash.indexOf('?')
+    return queryIndex === -1 ? hash : hash.slice(0, queryIndex)
+  }
+
+  const searchOf = () => {
+    const hash = window.location.hash.replace(/^#/, '')
+    const queryIndex = hash.indexOf('?')
+    return Object.fromEntries(new URLSearchParams(queryIndex === -1 ? '' : hash.slice(queryIndex + 1)))
+  }
+
+  const router = {
+    current: pathOf,
+    match: () => ({ path: pathOf(), chain: [], meta: {}, params: {}, search: searchOf(), hash: '' }),
+    navigate: (path: string, options: FakeNavigateOptions = {}) => {
+      const params = new URLSearchParams()
+      for (const [key, value] of Object.entries(options.search ?? {})) {
+        if (value === undefined || value === null) continue
+        params.set(key, String(value))
+      }
+      const query = params.toString()
+      window.location.hash = `#${path}${query ? `?${query}` : ''}`
+      for (const listener of listeners) listener()
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    href: (path: string) => `#${path}`,
+    back: () => undefined,
+    forward: () => undefined,
+    routes: [],
+  }
+
+  return {
+    router,
+    reset: () => {
+      listeners = new Set()
+    },
+  }
+})
+
+vi.mock('@taicode/common-web/core', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  useCore: () => ({ router: fakeRouter.router }),
+  useRouteMatch: () => fakeRouter.router.match(),
+}))
 
 const state = vi.hoisted(() => ({
   settings: null as Settings | null,
@@ -57,7 +114,7 @@ vi.mock('@/data/settings', () => ({
 vi.mock('@/data/proxy', () => ({
   proxyKeys: { status: ['proxy-status'] as const },
   useProxyStatus: () => ({ host: '127.0.0.1', port: 19300, running: false }),
-  useProxyActions: () => ({ restart: async () => ({ success: true, errorMessage: '' }) }),
+  useProxyActions: () => ({ restart: async () => ({ status: 'SUCCESS' as const, message: '', data: null }) }),
 }))
 
 // 占用读数会打到管理接口。这一页的语言行为与它无关，别让一个失败的请求把用例拖进重试。
@@ -70,39 +127,6 @@ vi.mock('./hooks/use-storage-usage', () => ({
 vi.mock('./components/cloud-sync-card', () => ({ CloudSyncCard: () => null }))
 vi.mock('./components/developer-card', () => ({ DeveloperCard: () => null }))
 
-interface ShellSearch {
-  lang?: Locale
-  theme?: ThemeParam
-}
-
-function SettingsRoute() {
-  return (
-    <PageBreadcrumbsProvider>
-      <RuntimeSettingsPage />
-    </PageBreadcrumbsProvider>
-  )
-}
-
-const rootRoute = createRootRoute({
-  component: () => <Outlet />,
-  validateSearch: (search: Record<string, unknown>): ShellSearch => ({
-    lang: normalizeLocale(typeof search.lang === 'string' ? search.lang : null) ?? undefined,
-    theme: isThemeParam(search.theme) ? search.theme : undefined,
-  }),
-})
-
-const settingsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: routePaths.runtimeSettings,
-  component: SettingsRoute,
-})
-
-const router = createRouter({
-  routeTree: rootRoute.addChildren([settingsRoute]),
-  history: getHistory(),
-  defaultNotFoundComponent: () => <p>missing-route</p>,
-})
-
 function savedSettings(language: Settings['language']): Settings {
   return SettingsSchema.parse({ id: 'singleton', updatedTime: 0, language })
 }
@@ -111,7 +135,9 @@ function renderPage() {
   const { wrapper } = createQueryFixture()
   return render(
     <I18nProvider>
-      <RouterProvider router={router} />
+      <PageBreadcrumbsProvider>
+        <RuntimeSettingsPage />
+      </PageBreadcrumbsProvider>
     </I18nProvider>,
     { wrapper },
   )
@@ -124,23 +150,14 @@ function selectedLabel(ariaLabel: string): string {
 }
 
 describe('settings language', () => {
-  beforeAll(async () => {
-    // 只导航这一次。路由在挂上又卸下之后再 `navigate` 会停住不返回；
-    // 每个用例要的地址栏用 `replace` 直接写 history，路由在挂载时读到的就是它。
-    await router.navigate({
-      to: routePaths.runtimeSettings,
-      search: { lang: 'en', theme: 'system' },
-      replace: true,
-    })
-  })
-
   beforeEach(() => {
     state.settings = null
     confirm.mockClear()
+    fakeRouter.reset()
     useRuntimeSettingsUiStore.setState({ draft: null, baseline: null, saved: false, isDirty: false })
     useLanguageStore.setState({ preference: 'system' })
     useAppUiStore.setState({ themeMode: 'system' })
-    getHistory().replace(`${routePaths.runtimeSettings}?lang=en&theme=system`)
+    window.location.hash = `#${routePaths.runtimeSettings}?lang=en&theme=system`
   })
 
   it('keeps Follow system selected when that preference is saved', async () => {
@@ -152,7 +169,7 @@ describe('settings language', () => {
     await screen.findByLabelText(languageAria)
 
     // 地址栏里仍然是解析出来的具体语种。下拉不该跟着它走。
-    expect(parseOverrides(getHistory().location.href).lang).toBe('en')
+    expect(parseOverrides(window.location.hash).lang).toBe('en')
     expect(selectedLabel(languageAria)).toBe(en('settings.appearance.language.system'))
     expect(selectedLabel(themeAria)).toBe(en('settings.appearance.theme.system'))
   })
@@ -172,13 +189,13 @@ describe('settings language', () => {
 
     const reset = screen.getByRole('button', { name: en('settings.action.reset') }) as HTMLButtonElement
     expect(reset.disabled).toBe(false)
-    expect(parseOverrides(getHistory().location.href).lang).toBe('en')
+    expect(parseOverrides(window.location.hash).lang).toBe('en')
     expect(selectedLabel(languageAria)).toBe('English')
 
     fireEvent.click(reset)
 
     await waitFor(() => {
-      expect(parseOverrides(getHistory().location.href).lang).toBe('zh-CN')
+      expect(parseOverrides(window.location.hash).lang).toBe('zh-CN')
       expect(document.documentElement.lang).toBe('zh-CN')
     })
     expect(useLanguageStore.getState().preference).toBe('zh-CN')

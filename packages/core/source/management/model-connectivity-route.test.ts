@@ -11,7 +11,7 @@ import { configureInternetConnectivity, resetInternetConnectivity } from '@serve
 import { OutboundProxyConnectionError } from '@server/infrastructure/network/outbound-connector'
 import { createProvider, createProviderEndpoint } from '@server/database/provider-store'
 import { closeDatabases, initDatabases } from '../database'
-import { modelConnectivityRoutes, resolveProbeUrl } from './routes/diagnostics/model-connectivity'
+import { modelConnectivityRoutes, resolveProbeUrl } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 vi.mock('@server/infrastructure/network/core-network', () => ({
@@ -92,7 +92,7 @@ describe('model connectivity test route', () => {
     })
 
     expect(response.statusCode).toBe(404)
-    expect(payload(response).errorCode).toBe('NOT_FOUND')
+    expect(payload(response).status).toBe('NOT_FOUND')
   })
 
   it('这一行没有任何可用地址时给该行 ENDPOINT_URL_MISSING，不发请求', async () => {

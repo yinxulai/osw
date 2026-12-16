@@ -2,7 +2,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { taskRoutes } from './routes/tasks'
+import { taskRoutes } from '@server/server/test-routes'
 import { taskQueue } from './tasks'
 
 /**
@@ -61,7 +61,7 @@ describe('任务队列的真实 HTTP 连接', () => {
       req.on('data', chunk => chunks.push(chunk as Buffer))
       req.on('end', () => {
         const body = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString()) : {}
-        const handler = taskRoutes[req.url!]
+        const handler = taskRoutes[(req.url ?? '/') as `/${string}`]
         if (!handler) {
           res.statusCode = 404
           res.end()
@@ -105,7 +105,7 @@ describe('任务队列的真实 HTTP 连接', () => {
     expect(await nextFrame(reader)).toEqual({ protocolVersion: 1, type: 'snapshot', tasks: [] })
 
     const enqueued = await post('/api/tasks/enqueue', { kind: KIND, items: [{ id: 'a' }] })
-    expect(await enqueued.json()).toEqual({ success: true, data: { accepted: 1, skipped: 0 } })
+    expect(await enqueued.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { accepted: 1, skipped: 0 } })
 
     // 变更即推：不需要客户端再问一次。
     expect(await nextFrame(reader)).toMatchObject({
@@ -152,7 +152,7 @@ describe('任务队列的真实 HTTP 连接', () => {
     const second = snapshot.data.tasks.find(task => task.key === 'b')!
 
     const cancelled = await (await post('/api/tasks/cancel', { taskIds: [second.id] })).json()
-    expect(cancelled).toEqual({ success: true, data: { cancelled: 1 } })
+    expect(cancelled).toEqual({ status: 'SUCCESS', message: 'ok', data: { cancelled: 1 } })
     // 「零上游请求」就是这条承诺的全部：第二条从未开始过。
     expect(pendings).toHaveLength(1)
 
@@ -164,7 +164,7 @@ describe('任务队列的真实 HTTP 连接', () => {
     await post('/api/tasks/enqueue', { kind: KIND, items: [{ id: 'a' }] })
 
     const cancelled = await (await post('/api/tasks/cancel', { kind: KIND })).json()
-    expect(cancelled).toEqual({ success: true, data: { cancelled: 1 } })
+    expect(cancelled).toEqual({ status: 'SUCCESS', message: 'ok', data: { cancelled: 1 } })
 
     // 在跑的那条要等它自己收尾：引擎只发信号，不替 kind 编一个结局。
     await releaseAll()
@@ -176,16 +176,16 @@ describe('任务队列的真实 HTTP 连接', () => {
     await post('/api/tasks/enqueue', { kind: KIND, items: [{ id: 'a' }] })
 
     const blocked = await (await post('/api/tasks/clear')).json()
-    expect(blocked).toEqual({ success: true, data: { cleared: 0 } })
+    expect(blocked).toEqual({ status: 'SUCCESS', message: 'ok', data: { cleared: 0 } })
 
     await releaseAll()
     const cleared = await (await post('/api/tasks/clear')).json()
-    expect(cleared).toEqual({ success: true, data: { cleared: 1 } })
+    expect(cleared).toEqual({ status: 'SUCCESS', message: 'ok', data: { cleared: 1 } })
   })
 
   it('畸形载荷被算成 skipped，不把整个请求带下水', async () => {
     const response = await (await post('/api/tasks/enqueue', { kind: KIND, items: [{ id: 'a' }, {}, { id: 'a' }] })).json()
     // 第二项解析不过、第三项与第一项同键去重。
-    expect(response).toEqual({ success: true, data: { accepted: 1, skipped: 2 } })
+    expect(response).toEqual({ status: 'SUCCESS', message: 'ok', data: { accepted: 1, skipped: 2 } })
   })
 })

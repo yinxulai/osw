@@ -7,8 +7,6 @@
  * 事实上的差别（一个挂路由、一个不挂）由调用方决定，其余部分必须只有一份。
  */
 
-import React from 'react'
-import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -57,25 +55,5 @@ export function ShellProviders(props: ShellProvidersProps) {
         </ErrorBoundary>
       </I18nProvider>
     </QueryClientProvider>
-  )
-}
-
-/**
- * 把一棵树挂到容器上。
- *
- * `elementId` 而不是直接取 `#root`：两个入口的容器 id 一样，但显式传参让「挂哪儿」
- * 在调用处一眼可见。
- */
-export function mountShell(elementId: string, node: ReactNode): void {
-  ReactDOM.createRoot(document.getElementById(elementId)!, {
-    // 并发渲染里被丢掉的一棵树出错时不冒泡到任何错误边界，只会走到这里。
-    // 之前没接这个回调，这类错误是完全静默的。
-    onRecoverableError: (error, errorInfo) => {
-      console.error('[recoverable]', error, errorInfo.componentStack)
-    },
-  }).render(
-    <React.StrictMode>
-      <ShellProviders>{node}</ShellProviders>
-    </React.StrictMode>,
   )
 }

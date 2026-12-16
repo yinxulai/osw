@@ -8,8 +8,8 @@ import { UNSAVED_ROUTER_GRAPH_VERSION } from '@common/router/types'
 import type { RuntimeLogicalModel, WorkflowGraph } from '@common/router/types'
 import type { TelemetryEventInput } from '@common/telemetry'
 import { closeDatabases, initDatabases } from '../database'
-import { routerGraphRoutes } from './routes/router/graph'
-import { routerRunRoutes } from './routes/router/run'
+import { routerGraphRoutes } from '@server/server/test-routes'
+import { routerRunRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 /**
@@ -134,9 +134,15 @@ describe('router run route', () => {
   })
 
   it('图不合法时拒绝执行', async () => {
-    await expect(routerRunRoutes.invoke('/api/router/run', mockResponse(), {
+    const response = mockResponse()
+    await routerRunRoutes.invoke('/api/router/run', response, {
       graph: { version: 2, nodes: [], edges: [] },
       inputPayload: { request: { method: 'POST', path: '/v1/chat/completions' } },
-    })).rejects.toThrow()
+    })
+    expect(response.statusCode).toBe(400)
+    expect(JSON.parse(String(vi.mocked(response.end).mock.calls[0]?.[0]))).toMatchObject({
+      status: 'VALIDATION_ERROR',
+      data: null,
+    })
   })
 })

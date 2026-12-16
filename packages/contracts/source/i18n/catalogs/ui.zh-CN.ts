@@ -14,6 +14,9 @@ export const uiZhCN: Record<keyof typeof uiEn, MessageValue> = {
   // ========== 应用 ==========
   'app.tagline': 'AI 路由+故障转移',
   'app.windowTitle': 'OSW',
+  'route.onboarding': '新用户引导',
+  'route.overviewProvider': '供应商统计',
+  'route.clientConfigDetail': '客户端详情',
 
   // ========== 导航 ==========
   'nav.section.primary': '主要',

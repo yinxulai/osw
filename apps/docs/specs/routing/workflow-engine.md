@@ -88,7 +88,7 @@ runWorkflow(graph, inputPayload, { capabilities })
 - 能力抛出的异常在引擎侧被转成一句可读的错误信息并记进 trace，不会打断整轮运行；
 - 超时由节点配置并在引擎侧夹一次（脚本上限 10s、LLM 上限 10min），能力实现负责真正的中断；
 - 引擎传给脚本的是 payload 的**深拷贝**，脚本里的赋值不会污染引擎正在使用的决策数据；
-- 服务端实现见 `packages/core/source/management/routes/diagnostics/router-capabilities.ts`：脚本走 `node:vm` 沙箱，LLM 走真实请求通路（逻辑模型 → 协议发现 → 密钥 → 故障转移）。
+- 服务端实现见 `packages/core/source/server/routes/router/run.ts` 与 `packages/core/source/proxy/capabilities/route-capabilities.ts`：脚本走 `node:vm` 沙箱，LLM 走真实请求通路（逻辑模型 → 协议发现 → 密钥 → 故障转移）。
 
 ```ts
 interface ScriptNode extends WorkflowNodeBase {

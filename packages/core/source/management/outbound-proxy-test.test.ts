@@ -1,10 +1,14 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { EventEmitter } from 'node:events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { closeDatabases, initDatabases } from '../database'
 import { AppError } from '../errors'
 import { createCoreNetworkClient } from '../infrastructure/network/core-network'
 import { createOutboundConnector, getSystemProxyResolver } from '../infrastructure/network/outbound-connector'
-import { outboundProxyTestRoutes } from './routes/diagnostics/outbound-proxy-test'
+import { outboundProxyTestRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 vi.mock('../infrastructure/network/outbound-connector', () => ({
@@ -35,6 +39,7 @@ let connector: { initialize: ReturnType<typeof vi.fn>; destroy: ReturnType<typeo
 let hookCalls: Hooks[]
 let destroyedErrors: Error[]
 let lastRequest: { destroy: (error: Error) => void }
+let temporaryDirectory: string
 
 function payload(response: ServerResponse): Record<string, unknown> {
   return JSON.parse(String(vi.mocked(response.end).mock.calls[0][0])) as Record<string, unknown>
@@ -46,7 +51,9 @@ async function nextHooks(): Promise<Hooks> {
   return hookCalls[hookCalls.length - 1]
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'osw-outbound-proxy-test-'))
+  await initDatabases(temporaryDirectory)
   hookCalls = []
   destroyedErrors = []
   connector = { initialize: vi.fn(async () => undefined), destroy: vi.fn() }
@@ -60,6 +67,11 @@ beforeEach(() => {
       return lastRequest
     },
   } as never)
+})
+
+afterEach(async () => {
+  await closeDatabases()
+  fs.rmSync(temporaryDirectory, { recursive: true, force: true })
 })
 
 const validBody = {
@@ -108,50 +120,70 @@ describe('outbound proxy test route', () => {
   })
 
   it('custom 模式下非法代理地址在 schema 层被拒绝', async () => {
-    await expect(invoke({ ...validBody, mode: 'custom', proxyUrl: 'not a url' })).rejects.toThrow()
+    const response = mockResponse()
+    await invoke({ ...validBody, mode: 'custom', proxyUrl: 'not a url' }, response)
+    expect(response.statusCode).toBe(400)
+    expect(payload(response)).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
     expect(connector.initialize).not.toHaveBeenCalled()
   })
 
   it('非 HTTP/HTTPS 的目标地址直接判定为校验错误', async () => {
-    await expect(invoke({ ...validBody, targetUrl: 'ftp://example.com/file' }))
-      .rejects.toMatchObject({ code: 'VALIDATION_ERROR', statusCode: 400 })
+    const response = mockResponse()
+    await invoke({ ...validBody, targetUrl: 'ftp://example.com/file' }, response)
+    expect(response.statusCode).toBe(400)
+    expect(payload(response)).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
     expect(connector.initialize).not.toHaveBeenCalled()
   })
 
   it('已有 AppError 原样透出', async () => {
-    const pending = invoke(validBody)
+    const response = mockResponse()
+    const pending = invoke(validBody, response)
     const hooks = await nextHooks()
     hooks.onError(new AppError('UPSTREAM_TIMEOUT', 504, 'timed out'))
-    await expect(pending).rejects.toMatchObject({ code: 'UPSTREAM_TIMEOUT' })
+    await pending
+    expect(response.statusCode).toBe(504)
+    expect(payload(response)).toMatchObject({ status: 'UPSTREAM_TIMEOUT', data: null })
     expect(connector.destroy).toHaveBeenCalled()
   })
 
   it('把代理鉴权失败分类成 OUTBOUND_PROXY_AUTH_REQUIRED', async () => {
-    const pending = invoke(validBody)
+    const response = mockResponse()
+    const pending = invoke(validBody, response)
     const hooks = await nextHooks()
     hooks.onError(new Error('Proxy Authentication Required (407)'))
-    await expect(pending).rejects.toMatchObject({ code: 'OUTBOUND_PROXY_AUTH_REQUIRED' })
+    await pending
+    expect(response.statusCode).toBe(502)
+    expect(payload(response)).toMatchObject({ status: 'OUTBOUND_PROXY_AUTH_REQUIRED', data: null })
   })
 
   it('把隧道被拒分类成 OUTBOUND_PROXY_TUNNEL_REJECTED', async () => {
-    const pending = invoke(validBody)
+    const response = mockResponse()
+    const pending = invoke(validBody, response)
     const hooks = await nextHooks()
     hooks.onError(new Error('Tunnel connection failed'))
-    await expect(pending).rejects.toMatchObject({ code: 'OUTBOUND_PROXY_TUNNEL_REJECTED' })
+    await pending
+    expect(response.statusCode).toBe(502)
+    expect(payload(response)).toMatchObject({ status: 'OUTBOUND_PROXY_TUNNEL_REJECTED', data: null })
   })
 
   it('其余连接错误归为 OUTBOUND_PROXY_UNREACHABLE', async () => {
-    const pending = invoke(validBody)
+    const response = mockResponse()
+    const pending = invoke(validBody, response)
     const hooks = await nextHooks()
     hooks.onError(new Error('connect ECONNREFUSED 127.0.0.1:7890'))
-    await expect(pending).rejects.toMatchObject({ code: 'OUTBOUND_PROXY_UNREACHABLE' })
+    await pending
+    expect(response.statusCode).toBe(502)
+    expect(payload(response)).toMatchObject({ status: 'OUTBOUND_PROXY_UNREACHABLE', data: null })
   })
 
   it('超时回调会销毁请求并带出 504', async () => {
-    const pending = invoke(validBody)
+    const response = mockResponse()
+    const pending = invoke(validBody, response)
     const hooks = await nextHooks()
     hooks.onTimeout(lastRequest)
-    await expect(pending).rejects.toMatchObject({ code: 'UPSTREAM_TIMEOUT', statusCode: 504 })
+    await pending
+    expect(response.statusCode).toBe(504)
+    expect(payload(response)).toMatchObject({ status: 'UPSTREAM_TIMEOUT', data: null })
 
     expect(destroyedErrors).toHaveLength(1)
     expect(destroyedErrors[0].message).toContain('timed out')
@@ -165,11 +197,14 @@ describe('outbound proxy test route', () => {
     request.url = '/api/outbound-proxy/test'
     request.headers = { host: 'localhost', 'content-type': 'application/json' }
 
-    const pending = invoke(validBody, mockResponse(), request as never)
+    const response = mockResponse()
+    const pending = invoke(validBody, response, request as never)
     await nextHooks()
     request.emit('aborted')
 
-    await expect(pending).rejects.toMatchObject({ code: 'CLIENT_REQUEST_ABORTED', statusCode: 499 })
+    await pending
+    expect(response.statusCode).toBe(499)
+    expect(payload(response)).toMatchObject({ status: 'CLIENT_REQUEST_ABORTED', data: null })
     expect(destroyedErrors).toHaveLength(1)
     expect(connector.destroy).toHaveBeenCalled()
   })

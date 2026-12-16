@@ -37,7 +37,7 @@ export function useLogicalModelInteractions(logicalModelRecordId: string, models
       providerModelId: model.id,
       priority: model.priority,
     })))
-    if (results.some(result => !result.success)) {
+    if (results.some(result => result.status !== 'SUCCESS')) {
       toast.error(t('logicalModels.interactions.reorderFailed'))
       await loadModels()
     }

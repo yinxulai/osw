@@ -28,7 +28,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createReadStream } from 'node:fs'
 import { hasLoopbackHost } from './loopback'
-import { sendError } from '../core/response'
+import { sendEnvelopeError as sendError } from '@server/server/http/envelope'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 const CONTENT_TYPES: Record<string, string> = {

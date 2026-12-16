@@ -8,7 +8,7 @@ import type { TelemetryEventInput } from '@common/telemetry'
 import { closeDatabases, initDatabases } from '../database'
 import { createProvider } from '@server/database/provider-store'
 import { createLogicalModel, getDefaultLogicalModelRecordId } from '@server/database/logical-model-store'
-import { providerModelRoutes } from './routes/catalog/provider-models'
+import { providerModelRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 /**
@@ -143,12 +143,19 @@ describe('provider model routes', () => {
     const provider = await createProvider({ name: 'Rejected Target Provider', apiKeyReference: 'key_rejected_target', timeoutMilliseconds: 15_000, enabled: true })
 
     // `'default'` 是内建默认逻辑模型的**模型名**。它以前被当成外键写进去，于是先建后炸、留下孤儿。
-    await expect(providerModelRoutes.invoke('/api/provider-model/create', mockResponse(), {
+    const rejected = mockResponse()
+    await providerModelRoutes.invoke('/api/provider-model/create', rejected, {
       providerId: provider.id,
       modelName: 'orphan-candidate',
       logicalModelId: BUILT_IN_DEFAULT_LOGICAL_MODEL_ID,
       endpoints: [{ protocol: 'openai-completions', endpointUrl: 'https://example.com/v1/chat/completions' }],
-    })).rejects.toThrow(/Logical model default not found/)
+    })
+    expect(rejected.statusCode).toBe(404)
+    expect(responseData(rejected)).toMatchObject({
+      status: 'RESOURCE_NOT_FOUND',
+      message: expect.stringContaining('Logical model default not found'),
+      data: null,
+    })
 
     // 关键：接口报错时**没有**任何模型被建出来。用户看到的错跟数据状态是一致的。
     const list = mockResponse()
@@ -159,12 +166,19 @@ describe('provider model routes', () => {
   it('rejects an unknown logical model record id and leaves no orphan', async () => {
     const provider = await createProvider({ name: 'Unknown Target Provider', apiKeyReference: 'key_unknown_target', timeoutMilliseconds: 15_000, enabled: true })
 
-    await expect(providerModelRoutes.invoke('/api/provider-model/create', mockResponse(), {
+    const rejected = mockResponse()
+    await providerModelRoutes.invoke('/api/provider-model/create', rejected, {
       providerId: provider.id,
       modelName: 'orphan-candidate-2',
       logicalModelId: 'lm_missing',
       endpoints: [{ protocol: 'openai-completions', endpointUrl: 'https://example.com/v1/chat/completions' }],
-    })).rejects.toThrow(/Logical model lm_missing not found/)
+    })
+    expect(rejected.statusCode).toBe(404)
+    expect(responseData(rejected)).toMatchObject({
+      status: 'RESOURCE_NOT_FOUND',
+      message: expect.stringContaining('Logical model lm_missing not found'),
+      data: null,
+    })
 
     const list = mockResponse()
     await providerModelRoutes.invoke('/api/provider-model/list', list, {})
@@ -223,8 +237,14 @@ describe('provider model CRUD routes', () => {
     await providerModelRoutes.invoke('/api/provider-model/get', found, { id: model.id })
     expect(responseData(found).data).toMatchObject({ id: model.id })
 
-    await expect(providerModelRoutes.invoke('/api/provider-model/get', mockResponse(), { id: 'model_missing' }))
-      .rejects.toThrow(/provider model model_missing not found/)
+    const missing = mockResponse()
+    await providerModelRoutes.invoke('/api/provider-model/get', missing, { id: 'model_missing' })
+    expect(missing.statusCode).toBe(404)
+    expect(responseData(missing)).toMatchObject({
+      status: 'RESOURCE_NOT_FOUND',
+      message: expect.stringContaining('provider model model_missing not found'),
+      data: null,
+    })
   })
 
   it('merges partial updates and rewrites the scheduling policy when both fields are given', async () => {

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { HttpMethod } from '@server/http-router'
+import type { HttpMethod } from '@server/proxy/routing/path-router'
 
 /** 本地端点的单次调用输入。 */
 export interface LocalEndpointInput {

@@ -1,9 +1,6 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { closeDatabases, initDatabases } from '../database'
-import { cloudSyncRoutes } from './routes/operations/cloud-sync'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cloudSyncRoutes as cloudSyncRouteList } from '@server/server/routes/operations'
+import { routeHarness } from '@server/server/testing'
 
 /**
  * 云同步路由。
@@ -26,19 +23,12 @@ const { service } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('./cloud-sync/service', () => service)
-
-let temporaryDirectory: string
-
-beforeEach(async () => {
-  temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'osw-cloud-sync-route-'))
-  await initDatabases(temporaryDirectory)
+beforeEach(() => {
   for (const fn of Object.values(service)) fn.mockReset()
 })
 
-afterEach(async () => {
-  await closeDatabases()
-  fs.rmSync(temporaryDirectory, { recursive: true, force: true })
+const cloudSyncRoutes = routeHarness(cloudSyncRouteList, {
+  overrides: { services: { cloudSync: service } },
 })
 
 describe('cloud sync routes', () => {
@@ -55,7 +45,7 @@ describe('cloud sync routes', () => {
 
     const response = await cloudSyncRoutes.request('/api/cloud-sync/status', {})
 
-    expect(response.json()).toEqual({ success: true, data: { provider: 'github-gist', credentialConfigured: false } })
+    expect(response.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { provider: 'github-gist', credentialConfigured: false } })
   })
 
   it('passes the configure body through untouched', async () => {
@@ -71,7 +61,14 @@ describe('cloud sync routes', () => {
   it('surfaces a rejected credential as an HTTP error instead of a fake success', async () => {
     service.testCloudSync.mockRejectedValue(new Error('Credential rejected by GitHub'))
 
-    await expect(cloudSyncRoutes.request('/api/cloud-sync/test', {})).rejects.toThrow('Credential rejected by GitHub')
+    const response = await cloudSyncRoutes.request('/api/cloud-sync/test', {})
+
+    expect(response.statusCode).toBe(500)
+    expect(response.json()).toEqual({
+      status: 'INTERNAL_ERROR',
+      message: 'Internal server error',
+      data: null,
+    })
   })
 
   it('writes and reads through the service', async () => {
@@ -81,7 +78,7 @@ describe('cloud sync routes', () => {
     const pushed = await cloudSyncRoutes.request('/api/cloud-sync/push', {})
     const pulled = await cloudSyncRoutes.request('/api/cloud-sync/pull', {})
 
-    expect(pushed.json()).toEqual({ success: true, data: { target: 'gist-1', pushedTime: 1 } })
-    expect(pulled.json()).toEqual({ success: true, data: { target: 'gist-1', imported: true } })
+    expect(pushed.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { target: 'gist-1', pushedTime: 1 } })
+    expect(pulled.json()).toEqual({ status: 'SUCCESS', message: 'ok', data: { target: 'gist-1', imported: true } })
   })
 })

@@ -1,0 +1,20 @@
+diff --git a/output/core/router.js b/output/core/router.js
+index 94e93f45940a5ba22023236f5619f51e9fd73feb..7a6c5a76c853e143884fd1e229f8f91447641a64 100644
+--- a/output/core/router.js
++++ b/output/core/router.js
+@@ -1,5 +1,5 @@
+ import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+-import { Outlet, RouterProvider, createBrowserHistory, createMemoryHistory, createRootRoute, createRoute, createRouter, redirect as engineRedirect, useMatch, useRouterState, } from '@tanstack/react-router';
++import { Outlet, RouterProvider, createBrowserHistory, createHashHistory, createMemoryHistory, createRootRoute, createRoute, createRouter, redirect as engineRedirect, useMatch, useRouterState, } from '@tanstack/react-router';
+ import { Suspense, createContext, createElement, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
+ import { createPortal } from 'react-dom';
+ import { WebErrorBoundary } from './error-boundary.js';
+@@ -606,7 +606,7 @@ export function createWebRouter(options) {
+         // 测试环境与生产环境表现一致。
+         isServer,
+         history: options.url === undefined
+-            ? createBrowserHistory()
++            ? (typeof location !== 'undefined' && location.protocol === 'file:' ? createHashHistory() : createBrowserHistory())
+             : createMemoryHistory({ initialEntries: [options.url] }),
+         parseSearch: (raw) => Object.fromEntries(new URLSearchParams(raw)),
+         // 引擎把返回值直接拼在 pathname 后面，`?` 要由这里补上

@@ -11,12 +11,12 @@ import type {
 } from '@common/client-config'
 import { closeDatabases, initDatabases } from '../database'
 import { resetClientConfigEnvironment } from '../client-config/environment'
-import { clientConfigRoutes } from './routes/operations/client-config'
+import { clientConfigRoutes } from '@server/server/test-routes'
 
 /**
  * 客户端配置路由。
  *
- * 路由这层只做两件事：请求体校验（zod）与把 service 的结果原样 `sendSuccess` 出去——
+ * 路由这层只做两件事：请求体校验（zod）与把 service 的结果原样交给响应信封——
  * 「哪些文件可写」的判断在 service 里，所以这里不重复测一遍越界，只确认**拒绝确实会冒到调用方**
  * 而不是被吞成 200。落盘行为由 `client-config/service.test.ts` 覆盖。
  */
@@ -63,7 +63,7 @@ describe('client config routes', () => {
     const body = response.json<SuccessBody<ClientConfigFileState>>()
 
     expect(response.statusCode).toBe(200)
-    expect(body).toMatchObject({ success: true, data: { clientKey: 'claude-code', filePath: CLAUDE_FILE, exists: false, autoFill: 'ready' } })
+    expect(body).toMatchObject({ status: 'SUCCESS', data: { clientKey: 'claude-code', filePath: CLAUDE_FILE, exists: false, autoFill: 'ready' } })
   })
 
   it('saves content and reads it back', async () => {
@@ -130,7 +130,7 @@ describe('client config routes', () => {
 
     const missing = await clientConfigRoutes.request('/api/client-config/version/get', { id: 'ccv_nope' })
     // 历史被清空是正常状态：界面要显示「这个版本已经不在了」，不是报错。
-    expect(missing.json<SuccessBody<null>>()).toMatchObject({ success: true, data: null })
+    expect(missing.json<SuccessBody<null>>()).toMatchObject({ status: 'SUCCESS', data: null })
   })
 
   it('restores a version', async () => {
@@ -145,25 +145,33 @@ describe('client config routes', () => {
   })
 
   it('rejects a missing or malformed body', async () => {
-    await expect(clientConfigRoutes.invoke('/api/client-config/get', undefined as never, {})).rejects.toThrow()
-    await expect(clientConfigRoutes.invoke('/api/client-config/save', undefined as never, { ...fileBody() })).rejects.toThrow()
+    for (const [path, body] of [
+      ['/api/client-config/get', {}],
+      ['/api/client-config/save', fileBody()],
+    ] as const) {
+      const response = await clientConfigRoutes.request(path, body)
+      expect(response.statusCode).toBe(400)
+      expect(response.json()).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
+    }
   })
 
   it('lets a refused path surface instead of answering 200', async () => {
-    // 拒绝必须冒到调用方（server 的错误处理再翻成 4xx）；被吞成 200 就等于告诉用户「写好了」。
-    await expect(
-      clientConfigRoutes.request('/api/client-config/get', { clientKey: 'claude-code', filePath: '~/.ssh/id_rsa' }),
-    ).rejects.toMatchObject({ code: 'CLIENT_CONFIG_PATH_NOT_ALLOWED', statusCode: 400 })
+    const refused = await clientConfigRoutes.request('/api/client-config/get', {
+      clientKey: 'claude-code',
+      filePath: '~/.ssh/id_rsa',
+    })
+    expect(refused.statusCode).toBe(400)
+    expect(refused.json()).toMatchObject({ status: 'CLIENT_CONFIG_PATH_NOT_ALLOWED', data: null })
 
     // 注册表里每个客户端都有配方，所以「没有配方」只能出现在一个未登记的 key 上；
     // 路径校验先于配方查找，未登记 key 直接以路径拒绝冒出来。
-    await expect(
-      clientConfigRoutes.request('/api/client-config/apply', {
-        clientKey: 'no-such-client',
-        filePath: '~/.no-such-client/config.json',
-        model: 'osw-model',
-      }),
-    ).rejects.toMatchObject({ code: 'CLIENT_CONFIG_PATH_NOT_ALLOWED' })
+    const unknown = await clientConfigRoutes.request('/api/client-config/apply', {
+      clientKey: 'no-such-client',
+      filePath: '~/.no-such-client/config.json',
+      model: 'osw-model',
+    })
+    expect(unknown.statusCode).toBe(400)
+    expect(unknown.json()).toMatchObject({ status: 'CLIENT_CONFIG_PATH_NOT_ALLOWED', data: null })
   })
 
   it('summarises every client for the list page', async () => {
@@ -189,9 +197,8 @@ describe('client config routes', () => {
   })
 
   it('lets an unknown client surface from fill', async () => {
-    await expect(clientConfigRoutes.request('/api/client-config/fill', { clientKey: 'nope' })).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      statusCode: 404,
-    })
+    const response = await clientConfigRoutes.request('/api/client-config/fill', { clientKey: 'nope' })
+    expect(response.statusCode).toBe(404)
+    expect(response.json()).toMatchObject({ status: 'NOT_FOUND', data: null })
   })
 })

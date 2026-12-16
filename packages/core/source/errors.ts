@@ -5,7 +5,7 @@ import type { ApiErrorCode, Protocol } from '@common/schemas'
 
 /**
  * 服务端错误码就是 §`ApiErrorCodeSchema` 那一套：
- * 渲染进程靠 `errorCode` 做本地化，所以两边不能各维护一份名单，否则新增错误码时
+ * 渲染进程靠响应信封的 `status` 做本地化，所以两边不能各维护一份名单，否则新增错误码时
  * 只有一边知道，用户就会看到一句没翻译的英文原文。
  */
 export type ErrorCode = ApiErrorCode
@@ -16,13 +16,23 @@ export class AppError extends Error {
   readonly name = 'AppError'
   readonly expose: boolean
   readonly details?: unknown
-
   constructor(readonly code: ErrorCode, readonly statusCode: number, message: string, options: AppErrorOptions = {}) {
     super(message, { cause: options.cause })
     this.expose = options.expose ?? true
     this.details = options.details
+    // common 的响应层用 `UserError.is` / `SystemError.is` 的品牌符号来决定信封状态码；
+    // AppError 是领域错误，边界处把它标记成对应的框架错误，错误码（`code`）原样作为 `status`。
+    Object.defineProperty(this, this.statusCode >= 500 ? SYSTEM_ERROR_BRAND : USER_ERROR_BRAND, { value: true })
+  }
+
+  /** 框架错误处理器读取 `type` 作为信封 `status`。 */
+  get type(): ErrorCode {
+    return this.code
   }
 }
+
+const USER_ERROR_BRAND = Symbol.for('@taicode/common/UserError')
+const SYSTEM_ERROR_BRAND = Symbol.for('@taicode/common/SystemError')
 
 export function normalizeError(error: unknown): AppError {
   if (error instanceof AppError) return error

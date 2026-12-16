@@ -61,7 +61,7 @@ function entry(overrides: Partial<LogEntry> = {}): LogEntry {
 }
 
 function page(logs: LogEntry[], total: number) {
-  return { success: true, data: { logs, total } }
+  return { status: 'SUCCESS', message: '', data: { logs, total } }
 }
 
 beforeEach(() => {
@@ -70,9 +70,9 @@ beforeEach(() => {
   state.list.mockReset()
   state.list.mockResolvedValue(page([entry()], 1))
   state.exportLogs.mockReset()
-  state.exportLogs.mockResolvedValue({ success: true, data: { content: 'line1\nline2' } })
+  state.exportLogs.mockResolvedValue({ status: 'SUCCESS', message: '', data: { content: 'line1\nline2' } })
   state.clear.mockReset()
-  state.clear.mockResolvedValue({ success: true, data: undefined })
+  state.clear.mockResolvedValue({ status: 'SUCCESS', message: '', data: undefined })
   state.revokeObjectURL.mockReset()
   state.createObjectURL.mockClear()
   state.click.mockReset()
@@ -294,7 +294,7 @@ describe('错误信息', () => {
   })
 
   it('Error 时取出 message；非 Error 也 String 化，别把错误吞掉', async () => {
-    state.list.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'disk gone' })
+    state.list.mockResolvedValue({ status: 'X', message: 'disk gone', data: null })
     const { result } = setup()
 
     await waitFor(() => expect(result.current.error).toBe('disk gone'))
@@ -320,7 +320,7 @@ describe('导出', () => {
   })
 
   it('导出失败时给出接口的原因', async () => {
-    state.exportLogs.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'archive busy' })
+    state.exportLogs.mockResolvedValue({ status: 'X', message: 'archive busy', data: null })
     const { result } = setup()
     await waitFor(() => expect(result.current.loading).toBe(false))
 
@@ -376,7 +376,7 @@ describe('清空', () => {
   })
 
   it('清空失败时给出接口的原因，且不收对话框（用户还要重试）', async () => {
-    state.clear.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'database is locked' })
+    state.clear.mockResolvedValue({ status: 'X', message: 'database is locked', data: null })
     const { result } = setup()
     await waitFor(() => expect(result.current.loading).toBe(false))
     act(() => {

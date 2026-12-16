@@ -355,7 +355,7 @@ sequenceDiagram
 - 新增共享出站网络基础设施模块；
 - `packages/core/source/proxy/transports/http.ts`
 - `packages/core/source/proxy/execution/`
-- `packages/core/source/management/routes/diagnostics/provider-models-fetch.ts`
+- `packages/core/source/server/routes/diagnostics/provider-models-fetch.ts`
 - 新增代理测试路由并挂载到 Management router；
 - `packages/core/source/errors.ts` 增加稳定错误映射。
 

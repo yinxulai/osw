@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mockResponse } from './test-support'
-import { taskRoutes } from './routes/tasks'
+import { taskRoutes } from '@server/server/test-routes'
 import { taskQueue } from './tasks'
 
 /**
@@ -19,24 +19,28 @@ describe('任务队列路由', () => {
   it('enqueue 缺 kind 时在查询前就拒掉，一个字节都不写', async () => {
     const response = mockResponse()
 
-    await expect(taskRoutes.invoke('/api/tasks/enqueue', response, { items: [] })).rejects.toThrow()
-    expect(response.end).not.toHaveBeenCalled()
+    await taskRoutes.invoke('/api/tasks/enqueue', response, { items: [] })
+    expect(response.statusCode).toBe(400)
+    expect(responsePayload(response)).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
+    expect(taskQueue.snapshot()).toEqual([])
   })
 
   it('enqueue 的 items 必须是数组', async () => {
     const response = mockResponse()
 
-    await expect(taskRoutes.invoke('/api/tasks/enqueue', response, { kind: 'model-test', items: 'nope' })).rejects.toThrow()
-    expect(response.end).not.toHaveBeenCalled()
+    await taskRoutes.invoke('/api/tasks/enqueue', response, { kind: 'model-test', items: 'nope' })
+    expect(response.statusCode).toBe(400)
+    expect(responsePayload(response)).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
+    expect(taskQueue.snapshot()).toEqual([])
   })
 
   it('enqueue 的 concurrency 必须是 ≥1 的整数，0 / 小数 / 负数在契约层就拒掉', async () => {
     for (const concurrency of [0, -1, 1.5]) {
       const response = mockResponse()
-      await expect(
-        taskRoutes.invoke('/api/tasks/enqueue', response, { kind: 'model-test', items: [], concurrency }),
-      ).rejects.toThrow()
-      expect(response.end).not.toHaveBeenCalled()
+      await taskRoutes.invoke('/api/tasks/enqueue', response, { kind: 'model-test', items: [], concurrency })
+      expect(response.statusCode).toBe(400)
+      expect(responsePayload(response)).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
+      expect(taskQueue.snapshot()).toEqual([])
     }
   })
 
@@ -67,7 +71,7 @@ describe('任务队列路由', () => {
       concurrency: 3,
     })
 
-    expect(responsePayload(response)).toEqual({ success: true, data: { accepted: 4, skipped: 0 } })
+    expect(responsePayload(response)).toEqual({ status: 'SUCCESS', message: 'ok', data: { accepted: 4, skipped: 0 } })
     expect(seen).toEqual([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
     expect(taskQueue.snapshot().filter(record => record.kind === kind && record.status === 'running')).toHaveLength(3)
 
@@ -79,8 +83,9 @@ describe('任务队列路由', () => {
   it('cancel 的 taskIds 必须是字符串数组', async () => {
     const response = mockResponse()
 
-    await expect(taskRoutes.invoke('/api/tasks/cancel', response, { taskIds: [1, 2] })).rejects.toThrow()
-    expect(response.end).not.toHaveBeenCalled()
+    await taskRoutes.invoke('/api/tasks/cancel', response, { taskIds: [1, 2] })
+    expect(response.statusCode).toBe(400)
+    expect(responsePayload(response)).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
   })
 
   it('snapshot 原样返回当前台账（路由不做过滤与排序）', async () => {
@@ -88,7 +93,7 @@ describe('任务队列路由', () => {
 
     await taskRoutes.invoke('/api/tasks/snapshot', response, {})
 
-    expect(responsePayload(response)).toEqual({ success: true, data: { tasks: [] } })
+    expect(responsePayload(response)).toEqual({ status: 'SUCCESS', message: 'ok', data: { tasks: [] } })
   })
 
   it('入队一个未注册的 kind 是「跳过」而不是「失败」', async () => {
@@ -96,7 +101,7 @@ describe('任务队列路由', () => {
 
     await taskRoutes.invoke('/api/tasks/enqueue', response, { kind: 'nope', items: [{ id: 'a' }] })
 
-    expect(responsePayload(response)).toEqual({ success: true, data: { accepted: 0, skipped: 1 } })
+    expect(responsePayload(response)).toEqual({ status: 'SUCCESS', message: 'ok', data: { accepted: 0, skipped: 1 } })
   })
 
   it('clear 在没有在跑的任务时返回清掉的条数', async () => {
@@ -104,14 +109,15 @@ describe('任务队列路由', () => {
 
     await taskRoutes.invoke('/api/tasks/clear', response, {})
 
-    expect(responsePayload(response)).toEqual({ success: true, data: { cleared: taskQueue.snapshot().length } })
+    expect(responsePayload(response)).toEqual({ status: 'SUCCESS', message: 'ok', data: { cleared: taskQueue.snapshot().length } })
   })
 
   it('cancel 两个字段都没给时在契约层就拒掉，一个字节都不写', async () => {
     const response = mockResponse()
 
-    await expect(taskRoutes.invoke('/api/tasks/cancel', response, {})).rejects.toThrow()
-    expect(response.end).not.toHaveBeenCalled()
+    await taskRoutes.invoke('/api/tasks/cancel', response, {})
+    expect(response.statusCode).toBe(400)
+    expect(responsePayload(response)).toMatchObject({ status: 'VALIDATION_ERROR', data: null })
   })
 
   it('cancel 同时给 taskIds 与 kind 时，一个在跑的任务只算一次', async () => {
@@ -133,7 +139,7 @@ describe('任务队列路由', () => {
     await taskRoutes.invoke('/api/tasks/cancel', response, { taskIds: [record.id], kind })
 
     // 两条路径指向同一条在跑的任务：`abort()` 不立即改状态，不特别处理会返回 2。
-    expect(responsePayload(response)).toEqual({ success: true, data: { cancelled: 1 } })
+    expect(responsePayload(response)).toEqual({ status: 'SUCCESS', message: 'ok', data: { cancelled: 1 } })
 
     await new Promise(resolve => setTimeout(resolve, 0))
     taskQueue.clear()
