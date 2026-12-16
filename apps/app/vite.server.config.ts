@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import { alias, nodeBuild, nodeDefine, nodeExternals, serviceEntry } from './vite.shared'
+import { alias, nodeBuild, nodeDefine, nodeExternals, serviceEntry } from './vite.shared.js'
 
 // 核心服务进程的构建：独立于主进程与 preload 的第三次构建。
 //
