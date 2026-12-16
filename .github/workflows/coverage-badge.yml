@@ -31,7 +31,7 @@ jobs:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -41,14 +41,18 @@ jobs:
           name: server-coverage
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: coverage
+          # 下载到仓库外：下一步要切换到一个只放 coverage.json 的孤儿分支，
+          # 不能让未跟踪的覆盖率目录挡路。
+          path: ${{ runner.temp }}/coverage
 
       - name: Build coverage.json for the badge
         run: |
           node --input-type=module - <<'NODE'
           import { readFile, writeFile } from 'node:fs/promises'
+          import { join } from 'node:path'
 
-          const summary = JSON.parse(await readFile('coverage/coverage-summary.json', 'utf8'))
+          const temporaryDirectory = process.env.RUNNER_TEMP
+          const summary = JSON.parse(await readFile(join(temporaryDirectory, 'coverage', 'coverage-summary.json'), 'utf8'))
           const pct = Math.floor(summary.total.lines.pct)
 
           // 颜色阈值仅供观感，与仓库里的覆盖率门槛无关。
@@ -56,7 +60,7 @@ jobs:
 
           // 这正是 shields 的 endpoint 徽章格式。
           const badge = { schemaVersion: 1, label: 'coverage', message: `${pct}%`, color }
-          await writeFile('coverage.json', `${JSON.stringify(badge, null, 2)}\n`)
+          await writeFile(join(temporaryDirectory, 'coverage.json'), `${JSON.stringify(badge, null, 2)}\n`)
           console.log(`coverage badge -> ${pct}% (${color})`)
           NODE
 
@@ -75,6 +79,8 @@ jobs:
             git rm -rf . >/dev/null 2>&1 || true
           fi
 
+          # 徽章先在 runner 临时目录算好，切完分支再放进来，工作树从头到尾都是干净的。
+          cp "${RUNNER_TEMP}/coverage.json" coverage.json
           # `-f`：`coverage.json` 是个新文件，且不该被任何忽略规则挡在外面。
           git add -f coverage.json
           if git diff --cached --quiet; then
