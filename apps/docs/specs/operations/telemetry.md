@@ -184,10 +184,10 @@
 | `onboarding_finished` | 引导走完或跳过 | `skipped`: 布尔 |
 | `route_mode_changed` | 生效模式切换 | `mode`: `workflow` / `rules` |
 | `provider_created` | 新建 Provider（手工新建与导入供应商包都算，按名覆盖既有 Provider 不算） | `kind`: `builtin` / `custom` |
-| `model_created` | 新建 ProviderModel 的一个端点（界面上叫「添加模型」，导入包时按端点逐条） | `protocol`: `openai-completions` / `openai-responses` / `anthropic-messages` |
+| `model_created` | 新建 ProviderModel 的一个端点（界面上叫「添加模型」，导入包时按端点逐条） | `protocol`: `openai-completions` / `openai-responses` / `anthropic-messages` / `google-gemini` |
 | `provider_tested` | 连接测试中被测的一个目标得出了结论 | `result`: `success` / `failed` |
 | `rewrite_rule_created` | 新建请求改写规则 | `kind`: `builtin` / `custom` |
-| `protocol_conversion_used` | 一次请求发生协议转换 | `from` / `to`: 同上三值协议枚举 |
+| `protocol_conversion_used` | 一次请求发生协议转换 | `from` / `to`: 同上四值协议枚举 |
 | `failover_happened` | 一次请求发生故障转移 | `attempts`: `2` / `3` / `4+` |
 | `workflow_node_executed` | 工作流节点真的执行了一回 | `node_kind`: 节点类型枚举 |
 | `request_completed` | 一次请求被处理成功（每成功一次一条） | — |
@@ -202,7 +202,7 @@
 - **`request_completed` 是唯一没有属性的业务事件，而且必须是。** 它要回答「一共处理了多少任务」，而这个数**只能由事件次数表达**：属性里没有位置能放数字，自由文本又被禁（§3）。每成功转发一次发一条，失败与被取消的请求不发（那是 `failover_happened` / `service_start_failed` 之类的事件该答的）。它也不带耗时 / Token / 状态码——那些是用户的业务数据，属于本地观测（§15）。
 - **上报不读本地库。** `analytics-store` 是控制台图表的取数层，与上报无关；`request_completed` 在代理收尾处直接发，不经过请求日志（那是用户可关的调试功能，与统计的开关、保留期、字段要求都不一样，见 §5.4）。
 - **主语是「被测的那个目标」，不是「这一次测试」。** 界面上的「测试全部模型」把每个「供应商 × 模型 × 协议」各做成一条服务端队列任务（`POST /api/tasks/enqueue` 一批下发），`provider_tested` 是在每条任务收尾处发一条，`result` 说的是这一个目标的成败。所以一次「全测」会产出多条事件，而不是一条汇总——同一批里既有 `success` 也有 `failed` 是正常现象，「测试了几次」只能按事件条数读，不能按用户点了几次按钮读。
-- **计数口径：一件事发生几次就发几条，不问「涉及几个对象」。** `model_created` 一条端点上一次（同一模型的三个协议写三条，导入供应商包时同样按端点逐条），`provider_tested` 一个被测目标一条，`workflow_node_executed` 一个节点一条，`request_completed` 一次成功转发一条。需要「涉及了几个」时看事件条数，不额外加数字属性（§3）。
+- **计数口径：一件事发生几次就发几条，不问「涉及几个对象」。** `model_created` 一条端点上一次（同一模型的多个协议按端点逐条写，导入供应商包时同样按端点逐条），`provider_tested` 一个被测目标一条，`workflow_node_executed` 一个节点一条，`request_completed` 一次成功转发一条。需要「涉及了几个」时看事件条数，不额外加数字属性（§3）。
 - **只有用户发起的动作才计数。** 内部发起的执行（路由求解跑默认图、诊断里的连接测试请求）走的是同一条代理链路，但它们不是「用户用了一次功能」，所以带 `origin: 'internal'` 的请求不发 `request_completed` / `protocol_conversion_used` / `failover_happened`。例外是 `workflow_node_executed`：节点确实被执行了，无论谁触发的都算。
 - **「执行过」是字面意思，没跑过的步骤不算。** 路由轨迹（`WorkflowTrace`）为了给界面还原整个过程，会把两类**没有执行**的步骤也留在里面：被条件判否而跳过的节点，以及「上游缺输入」时补的占位步骤。它们带 `executed: false`，上报侧在发之前就把它们滤掉——否则一个节点被跳过会被记成「用过一次」，节点统计就同时混进了「跑过」和「没跑」。这条过滤放在 `@server/telemetry` 里，因为那是唯一知道「事件口径」的一层：引擎只管把过程如实留下来。
 - **导入供应商包与手工新建是同一个口径。** 导入是核心自己完成的写入，界面上看不到「新建 Provider」那个表单，但它确实创建了记录，所以走 `import-provider-bundle.ts` 上报：这条供应商是新建的才发 `provider_created`，它的每个端点各发一条 `model_created`。反过来说，导入时按名命中既有供应商（覆盖配置）不会发 `provider_created`——那条记录原本就在，这不是「用户又建了一个」。

@@ -320,7 +320,8 @@ function detectTransport(payload: Record<string, unknown>): TransportKind {
 }
 
 function resolveProtocolTarget(edges: Map<string, string>, nodeId: string, protocol: WorkflowProtocol): string | undefined {
-  return edgeTarget(edges, nodeId, protocol)
+  // 旧图可能还没有新协议的端口，落到 unknown 兜底，避免新增协议中断已有路由。
+  return edgeTarget(edges, nodeId, protocol) ?? edgeTarget(edges, nodeId, 'unknown')
 }
 
 function applyControlInputs(payload: Record<string, unknown>, node: ControlInputNode): void {
@@ -611,6 +612,15 @@ function discoverProtocol(_node: ProtocolDiscoveryNode, payload: Record<string, 
     return settled('openai-responses', `根据 path 判定为 openai-responses，形态 ${transport}`)
   }
 
+  if (
+    providerHeader.includes('google')
+    || providerHeader.includes('gemini')
+    || path.includes(':generatecontent')
+    || path.includes(':streamgeneratecontent')
+  ) {
+    return settled('google-gemini', `根据 header/path 判定为 google-gemini，形态 ${transport}`)
+  }
+
   if (providerHeader.includes('anthropic') || path.includes('/messages') || modelId.includes('claude')) {
     return settled('anthropic-messages', `根据 header/path/model 判定为 anthropic-messages，形态 ${transport}`)
   }
@@ -637,7 +647,13 @@ function normalizeProtocolMessages(candidate: unknown): Array<Record<string, unk
 
     const record = item as Record<string, unknown>
     const role = typeof record.role === 'string' ? record.role : 'user'
-    const content = 'content' in record ? record.content : ('text' in record ? record.text : '')
+    const partText = Array.isArray(record.parts)
+      ? record.parts
+        .map(part => part && typeof part === 'object' ? (part as Record<string, unknown>).text : undefined)
+        .filter((text): text is string => typeof text === 'string')
+        .join('')
+      : ''
+    const content = 'content' in record ? record.content : ('text' in record ? record.text : partText)
 
     return {
       ...record,

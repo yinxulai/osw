@@ -212,6 +212,11 @@ function mergeUsage(current: ExtractedUsage, incoming: ExtractedUsage): Extracte
 }
 
 export function hasOutput(data: Record<string, unknown>): boolean {
+  for (const part of geminiParts(data)) {
+    const record = asRecord(part)
+    if (hasValue(record?.text) || hasValue(record?.functionCall) || hasValue(record?.inlineData)) return true
+  }
+
   const choices = Array.isArray(data.choices) ? data.choices : []
   for (const choice of choices) {
     const record = asRecord(choice)
@@ -250,6 +255,12 @@ export function extractOutputText(data: Record<string, unknown>): string {
     else if (value !== null && value !== undefined && typeof value !== 'object') text += String(value)
   }
 
+  for (const part of geminiParts(data)) {
+    const record = asRecord(part)
+    append(record?.text)
+    if (hasValue(record?.functionCall)) append(stringifyForEstimate(record?.functionCall))
+  }
+
   const choices = Array.isArray(data.choices) ? data.choices : []
   for (const choice of choices) {
     const record = asRecord(choice)
@@ -280,6 +291,16 @@ export function extractOutputText(data: Record<string, unknown>): string {
     append(data.delta)
   }
   return text
+}
+
+function geminiParts(data: Record<string, unknown>): readonly unknown[] {
+  if (!Array.isArray(data.candidates)) return []
+  const parts: unknown[] = []
+  for (const candidate of data.candidates) {
+    const content = asRecord(asRecord(candidate)?.content)
+    if (Array.isArray(content?.parts)) parts.push(...content.parts)
+  }
+  return parts
 }
 
 function stringifyForEstimate(value: unknown): string {

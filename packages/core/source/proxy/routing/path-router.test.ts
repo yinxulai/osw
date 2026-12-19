@@ -35,3 +35,29 @@ describe('PathRouter method matching', () => {
     expect(parent.match('POST', '/v1/models')?.handler).toBe('models')
   })
 })
+
+describe('PathRouter parameter matching', () => {
+  const router = new PathRouter<string>()
+    .post('/v1beta/models/{model}:generateContent', 'generate')
+    .post('/v1beta/models/{model}:streamGenerateContent', 'stream')
+    .post('/v1beta/models/exact:generateContent', 'exact')
+
+  it('matches parameters embedded in a path segment', () => {
+    expect(router.match('POST', '/v1beta/models/gemini-2.5-pro:generateContent')?.handler).toBe('generate')
+    expect(router.match('POST', '/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse')?.handler).toBe('stream')
+  })
+
+  it('prefers an exact route over a parameterized route', () => {
+    expect(router.match('POST', '/v1beta/models/exact:generateContent')?.handler).toBe('exact')
+  })
+
+  it('does not match empty parameters or unknown actions', () => {
+    expect(router.match('POST', '/v1beta/models/:generateContent')).toBeUndefined()
+    expect(router.match('POST', '/v1beta/models/gemini:countTokens')).toBeUndefined()
+  })
+
+  it('rejects malformed parameter declarations', () => {
+    expect(() => new PathRouter<string>().post('/v1beta/models/{model', 'bad')).toThrow('Invalid path parameter')
+    expect(() => new PathRouter<string>().post('/v1beta/models/{}:generateContent', 'bad')).toThrow('Invalid path parameter')
+  })
+})

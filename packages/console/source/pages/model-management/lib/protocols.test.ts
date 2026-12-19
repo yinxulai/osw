@@ -33,6 +33,7 @@ describe('协议下拉选项', () => {
       'OpenAI Completions',
       'OpenAI Responses',
       'Anthropic Messages',
+      'Google Gemini',
     ])
   })
 })
@@ -46,9 +47,13 @@ describe('地址占位符', () => {
     }
   })
 
-  it('占位符指向的是各家自己的端点，不能三个协议共用一条', () => {
+  it('占位符指向的是各家自己的端点，不能多个协议共用一条', () => {
     const placeholders = ALL_PROTOCOLS.map(protocol => PROTOCOL_PLACEHOLDERS[protocol])
     expect(new Set(placeholders).size).toBe(ALL_PROTOCOLS.length)
+  })
+
+  it('google-gemini 填到 /v1beta/models 集合地址，模型与 action 由代理拼接', () => {
+    expect(PROTOCOL_PLACEHOLDERS['google-gemini']).toBe('https://generativelanguage.googleapis.com/v1beta/models')
   })
 })
 

@@ -19,7 +19,8 @@ OSW is a **local LLM proxy** with clear boundaries. The following are **delibera
 
 ## Protocol
 
-- **Gemini's `/v1beta/models/*` is not supported**: connect via the OpenAI-compatible or Anthropic shape instead.
+- **Gemini supports native generation endpoints only**: the proxy currently handles `generateContent` and `streamGenerateContent`, not `countTokens`, `embedContent`, file upload, or other `/v1beta` endpoints.
+- **Gemini protocol conversion is not supported yet**: it is native passthrough only. For cross-protocol access, use the provider's OpenAI-compatible endpoint.
 - **Protocol conversion is a compatibility layer**: no conversion by default. Only after you enable it explicitly may an endpoint accept requests in other protocols, and some parameters may be dropped.
 
 ## Routing & failover

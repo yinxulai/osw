@@ -54,6 +54,7 @@ export const ProtocolSchema = z.enum([
   'openai-completions',
   'openai-responses',
   'anthropic-messages',
+  'google-gemini',
 ])
 export type Protocol = z.infer<typeof ProtocolSchema>
 
@@ -124,8 +125,8 @@ export const REWRITE_SCRIPT_TIMEOUT_DEFAULT = 1_000
 export const REWRITE_SCRIPT_TIMEOUT_LIMIT = 5_000
 const JsonValueSchema: z.ZodType<unknown> = z.lazy(() => z.union([z.string(), z.number().finite(), z.boolean(), z.null(), z.array(JsonValueSchema), z.record(z.string(), JsonValueSchema)]))
 export const RequestRewriteRuleMatchSchema = z.object({
-  clientProtocols: z.array(ProtocolSchema).max(3).default([]),
-  upstreamProtocols: z.array(ProtocolSchema).max(3).default([]),
+  clientProtocols: z.array(ProtocolSchema).max(ProtocolSchema.options.length).default([]),
+  upstreamProtocols: z.array(ProtocolSchema).max(ProtocolSchema.options.length).default([]),
 })
 export type RequestRewriteRuleMatch = z.infer<typeof RequestRewriteRuleMatchSchema>
 export const RequestRewriteRuleTestCaseSchema = z.object({

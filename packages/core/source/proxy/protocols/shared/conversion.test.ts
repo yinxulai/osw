@@ -26,7 +26,8 @@ describe('isConvertible', () => {
     expect(isConvertible('anthropic-messages', 'openai-completions')).toBe(true)
     expect(isConvertible('openai-responses', 'anthropic-messages')).toBe(false)
     expect(isConvertible('openai-completions', 'openai-completions')).toBe(false)
-    expect(Object.keys(CONVERTIBLE_PROTOCOLS)).toHaveLength(3)
+    expect(Object.keys(CONVERTIBLE_PROTOCOLS)).toHaveLength(4)
+    expect(isConvertible('google-gemini', 'openai-completions')).toBe(false)
   })
 })
 

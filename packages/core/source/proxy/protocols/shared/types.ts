@@ -8,6 +8,19 @@ export interface StreamConverter {
   finish?(): string
 }
 
+export interface ProtocolRequestInput {
+  readonly context: RequestContext
+  readonly providerModelName: string
+  /** 规划器给出的协议端地址；路径携带模型的协议可据此派生本次尝试的真实地址。 */
+  readonly upstreamUrl: string
+  readonly toolNames?: ToolNameRegistry
+}
+
+export interface PreparedProtocolRequest {
+  readonly body: Buffer
+  readonly url: string
+}
+
 /**
  * 适配器实例是按方向在模块加载时创建一次并全局复用的（见 `protocols/registry.ts`），
  * 所以适配器**不能**持有请求级状态。请求上下文（`toolNames`）由 `attempt-executor.ts`
@@ -17,7 +30,7 @@ export interface StreamConverter {
 interface ProtocolAdapterBase {
   readonly clientProtocol: Protocol
   readonly endpointProtocol: Protocol
-  prepareRequest(context: RequestContext, providerModelName: string, toolNames?: ToolNameRegistry): Buffer
+  prepareRequest(input: ProtocolRequestInput): PreparedProtocolRequest
 }
 
 export interface NativeProtocolAdapter extends ProtocolAdapterBase {

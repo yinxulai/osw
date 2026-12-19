@@ -7,6 +7,7 @@
   "order": 90,
   "websiteUrl": "https://ai.google.dev",
   "endpoints": {
+    "google-gemini": "https://generativelanguage.googleapis.com/v1beta/models",
     "openai-completions": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
   }
 }

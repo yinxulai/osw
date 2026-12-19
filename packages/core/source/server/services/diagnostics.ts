@@ -14,6 +14,7 @@ import {
 } from '@common/schemas'
 import { AppError } from '@server/errors'
 import { buildDiagnosticBody } from '@server/management/diagnostics/probe-request'
+import { buildGeminiUpstreamUrl } from '@server/proxy/protocols/google-gemini/url'
 import { isWebSocketEndpoint } from '@server/proxy/routing/upstream-url'
 import { outboundClient, secretsClient } from '../clients'
 import { defineService } from '../units'
@@ -83,6 +84,11 @@ export function buildModelListUrls(baseUrl: string): string[] {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return []
 
   const segments = parsed.pathname.replace(/\/+$/, '').split('/').filter(Boolean)
+  const geminiActionIndex = segments.findIndex((segment, index) =>
+    index > 0
+    && segments[index - 1]!.toLowerCase() === 'models'
+    && /:(?:generateContent|streamGenerateContent)$/i.test(segment))
+  if (geminiActionIndex >= 0) segments.splice(geminiActionIndex)
   const resourceSegments = new Set(['chat', 'completions', 'responses', 'messages', 'models', 'embeddings'])
   const baseSegments = [...segments]
   while (baseSegments.length > 0 && resourceSegments.has(baseSegments[baseSegments.length - 1]!.toLowerCase())) {
@@ -111,25 +117,46 @@ export function parseModelListResponse(body: string): FetchedProviderModel[] | n
   } catch {
     return null
   }
-  if (json === null || typeof json !== 'object' || Array.isArray((json as { data?: unknown }).data) === false) {
-    return null
-  }
+  if (json === null || typeof json !== 'object' || Array.isArray(json)) return null
+  const root = json as { data?: unknown; models?: unknown }
+  const items: readonly unknown[] | null = Array.isArray(root.data)
+    ? root.data
+    : Array.isArray(root.models)
+      ? root.models
+      : null
+  if (items === null) return null
 
   const models: FetchedProviderModel[] = []
-  for (const item of (json as { data: unknown[] }).data) {
+  for (const item of items) {
     if (item === null || typeof item !== 'object') continue
     const record = item as Record<string, unknown>
-    const id = typeof record.id === 'string' ? record.id.trim() : ''
+    const rawId = typeof record.id === 'string'
+      ? record.id
+      : typeof record.name === 'string'
+        ? record.name.replace(/^models\//i, '')
+        : ''
+    const id = rawId.trim()
     if (!id) continue
+    const createdTime = typeof record.created === 'number'
+      ? record.created
+      : typeof record.created_at === 'string'
+        ? Math.floor(new Date(record.created_at).getTime() / 1000)
+        : typeof record.createTime === 'string'
+          ? Math.floor(new Date(record.createTime).getTime() / 1000)
+          : null
     models.push({
       id,
-      ownedBy: typeof record.owned_by === 'string' ? record.owned_by : null,
-      displayName: typeof record.display_name === 'string' ? record.display_name : null,
-      createdTime: typeof record.created === 'number'
-        ? record.created
-        : typeof record.created_at === 'string'
-          ? Math.floor(new Date(record.created_at).getTime() / 1000)
+      ownedBy: typeof record.owned_by === 'string'
+        ? record.owned_by
+        : typeof record.publisher === 'string'
+          ? record.publisher
           : null,
+      displayName: typeof record.display_name === 'string'
+        ? record.display_name
+        : typeof record.displayName === 'string'
+          ? record.displayName
+          : null,
+      createdTime: createdTime !== null && Number.isFinite(createdTime) ? createdTime : null,
     })
   }
   return models
@@ -287,12 +314,14 @@ export const diagnosticsService = defineService({
           errorMessage: 'The connectivity test does not support websocket endpoints',
         })
       }
-      const parsed = parseProbeUrl(url)
-      if (parsed === null) {
-        return fail({ errorCode: 'VALIDATION_ERROR', errorMessage: `Invalid upstream url: ${url}` })
-      }
-
       try {
+        const requestUrl = protocol === 'google-gemini'
+          ? buildGeminiUpstreamUrl(url, input.modelName, false)
+          : url
+        const parsed = parseProbeUrl(requestUrl)
+        if (parsed === null) {
+          return fail({ errorCode: 'VALIDATION_ERROR', errorMessage: `Invalid upstream url: ${requestUrl}` })
+        }
         const response = await network.requestHttpBuffered(
           parsed,
           {
@@ -313,7 +342,7 @@ export const diagnosticsService = defineService({
         const success = response.statusCode >= 200 && response.statusCode < 400
         return {
           protocol,
-          endpointUrl: url,
+          endpointUrl: requestUrl,
           success,
           statusCode: response.statusCode,
           durationMilliseconds: Date.now() - startedAt,

@@ -38,7 +38,7 @@ type WorkflowSourcePort = 'out' | 'body' | 'else' | WorkflowProtocol | (string &
 - `body`：Iteration/Loop 的循环体入口；
 - `else`：Condition 未命中任何分支时的出口；
 - 条件分支的 case id 作为端口名（如 `case-1`）；
-- 协议分支端口名来自 `WORKFLOW_PROTOCOLS`（`openai-completions`、`openai-responses`、`anthropic-messages`、`unknown`）。
+- 协议分支端口名来自 `WORKFLOW_PROTOCOLS`（`openai-completions`、`openai-responses`、`anthropic-messages`、`google-gemini`、`unknown`）。
 
 边必须引用存在的节点。每个工作流应有且只有一个 `input` 和至少一个 `output`；所有从入口可达的节点引用都必须闭合。图校验在保存和服务端执行前进行。
 
@@ -130,7 +130,7 @@ interface PromptNode extends WorkflowNodeBase {
 
 条件规则的比较值也支持来自字段（`valueSource: 'field'` + `valueFieldPath`），因此「请求模型是否在逻辑模型列表里」这类判断完全由条件节点完成，引擎不预计算业务结论。
 
-引擎不内置「跟随请求模型」这类专用语义，默认策略由 `Input → 协议发现 → Condition(request.body.model in logicalModels[*].modelId) → ModelSelect(变量) / ModelSelect(固定 default) → Output` 组合而成，见 [route-design.md](./route-design.md) §2.7。协议发现这一步不可省：入口节点不解析请求体，`request.body.model` 这个路径由它按命中的协议声明给下游。
+引擎不内置「跟随请求模型」这类专用语义，默认策略由 `Input → 协议发现 → Condition(request.body.model in logicalModels[*].modelId) → ModelSelect(变量) / ModelSelect(固定 default) → Output` 组合而成，见 [route-design.md](./route-design.md) §2.7。协议发现这一步不可省：入口节点不解析协议语义的请求体，只统一把请求模型投影到路由视图的 `request.body.model`（Gemini 从 URL 读取；代理不改写发往上游的正文），字段形状仍由协议发现节点按命中的协议声明给下游。
 
 抓不到任何逻辑模型时该节点仍产出 trace，`success` 为 `false`，但不阻断执行。
 

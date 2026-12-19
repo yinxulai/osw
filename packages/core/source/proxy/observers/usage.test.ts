@@ -26,7 +26,7 @@ describe('usage tracker', () => {
   })
 
   it.each([
-    ['Gemini camel-case metadata', { usageMetadata: { promptTokenCount: 30, candidatesTokenCount: 4, cachedContentTokenCount: 12 } }, { inputTokens: 30, outputTokens: 4, cachedInputTokens: 12 }],
+    ['Gemini camel-case metadata', { usageMetadata: { promptTokenCount: 30, candidatesTokenCount: 4, cachedContentTokenCount: 12, thoughtsTokenCount: 3 } }, { inputTokens: 30, outputTokens: 4, cachedInputTokens: 12, reasoningTokens: 3 }],
     ['Gemini total cached tokens', { usage: { input_tokens: 30, output_tokens: 4, total_cached_tokens: 12 } }, { inputTokens: 30, outputTokens: 4, cachedInputTokens: 12 }],
     ['OpenAI prompt cache write details', { usage: { prompt_tokens: 30, completion_tokens: 4, prompt_tokens_details: { cached_tokens: 12, cache_write_tokens: 6 } } }, { cachedInputTokens: 12, cacheCreationInputTokens: 6 }],
     ['OpenAI input cache write details', { usage: { input_tokens: 30, output_tokens: 4, input_tokens_details: { cached_tokens: 12, cache_write_tokens: 6 } } }, { inputTokens: 30, cachedInputTokens: 12, cacheCreationInputTokens: 6 }],
@@ -184,6 +184,12 @@ describe('first output detection', () => {
     expect(tracker.consumeSseChunk('data: {"type":"response.output_text.delta","delta":"hello"}\n\n')).toBe(true)
   })
 
+  it('recognizes text output in Gemini streams', () => {
+    const tracker = createUsageTracker()
+    expect(tracker.consumeSseChunk('data: {"candidates":[{"finishReason":"STOP"}]}\n\n')).toBe(false)
+    expect(tracker.consumeSseChunk('data: {"candidates":[{"content":{"parts":[{"text":"hello"}]}}]}\n\n')).toBe(true)
+  })
+
   it('flags JSON bodies that carry generated content', () => {
     expect(hasOutput({ choices: [{ message: { content: 'hello' } }] })).toBe(true)
     expect(hasOutput({ choices: [{ message: { content: '' } }] })).toBe(false)
@@ -262,6 +268,12 @@ describe('output token estimation', () => {
     const responses = createUsageTracker()
     responses.consumeSseChunk('data: {"type":"response.output_text.delta","delta":"hello"}\n\n')
     expect(responses.estimatedOutputTokens()).toBeGreaterThan(0)
+  })
+
+  it('counts Gemini candidate parts', () => {
+    const gemini = createUsageTracker()
+    gemini.consumeSseChunk('data: {"candidates":[{"content":{"parts":[{"text":"hello"}]}}]}\n\n')
+    expect(gemini.estimatedOutputTokens()).toBeGreaterThan(0)
   })
 
   it('estimates from a whole non-streaming JSON body too', () => {

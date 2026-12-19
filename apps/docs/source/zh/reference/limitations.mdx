@@ -19,7 +19,8 @@ OSW 是一个**本地 LLM 代理**，它有清楚的边界。下面这些是**�
 
 ## 协议
 
-- **不支持 Gemini 的 `/v1beta/models/*`**：请用 OpenAI 兼容或 Anthropic 形态接入。
+- **Gemini 只支持原生生成接口**：当前代理 `generateContent` 与 `streamGenerateContent`，不支持 `countTokens`、`embedContent`、文件上传等其它 `/v1beta` 接口。
+- **Gemini 暂不支持协议转换**：只做原生透传；需要跨协议接入时，请使用供应商的 OpenAI 兼容端点。
 - **协议转换是兼容层**：默认不转换。只有显式开启后，某端点才可能接住其他协议的请求，且部分参数可能丢失。
 
 ## 路由与故障转移

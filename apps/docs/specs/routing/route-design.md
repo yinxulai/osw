@@ -66,15 +66,15 @@ OSW 既是本地代理，也是一套请求路由与模型选择系统。为了�
 
 `request` 只保留归一化之后的最小形状：`method` / `path` / `headers` / `body`。`headers` 是**扁平的字符串字典**（`Record<string, string>`）——代理入口已经把同名头按 `,` 合并，路由侧不需要多值头，因此也不再为它展开字段路径。
 
-**入口节点不解析请求体**：`body` 对入口来说是不透明的——它只知道「有一个体」，不知道体里有哪些字段，更不知道是什么格式。请求体的格式与字段语义**属于协议层**：消息在 `messages` 还是 `input`、系统提示词在 `system` 还是 `instructions`，三种协议各不相同。要入口节点报出 `request.body.model`，就等于要求它兼容所有协议，这显然办不到——而是入口**本来就不该知道**这件事。所以这一层交给**协议发现节点**：它按命中的协议把请求体的形状声明给下游，字段候选表也按协议分支给出（声明表在 `packages/contracts/source/router/request-shape.ts`）。声明的是**请求体里的真实位置，不是解析结果的副本**——副本会多出第二个事实源。`unknown`（认不出协议）刻意不声明任何字段：不确定就别声称。
+**入口节点不解析请求体**：`body` 对入口来说是不透明的——它只知道「有一个体」，不知道体里有哪些字段，更不知道是什么格式。请求体的格式与字段语义**属于协议层**：消息在 `messages` / `input` / `contents`、系统提示词在 `system` / `instructions` / `systemInstruction`，四种协议各不相同。要入口节点报出 `request.body.model`，就等于要求它兼容所有协议，这显然办不到——而是入口**本来就不该知道**这件事。所以这一层交给**协议发现节点**：它按命中的协议把请求体的形状声明给下游，字段候选表也按协议分支给出（声明表在 `packages/contracts/source/router/request-shape.ts`）。声明的是**请求体里的真实位置，不是解析结果的副本**——副本会多出第二个事实源。唯一的例外是 Gemini 这类模型名在 URL 里的协议：**入口**从路径读出逻辑模型并投影到路由视图的 `request.body.model`（这是路由投影，不改发往上游的正文），这样协议发现节点与下游规则仍可统一读 `request.body.model`。`unknown`（认不出协议）刻意不声明任何字段：不确定就别声称。
 
 声明表同时是**引擎读体的唯一入口**：引擎自己要用到的两条（模型名、消息列表）在表里各占一个 `role`，引擎按 role 取路径（`requestBodyField`），而不是在代码里再写一遍「先找 `messages`、找不到再找 `input`」——那种兜底顺序就是声明表的第二份副本，今天恰好对、换种协议就静默跑偏（`/v1/responses` 的消息在 `input` 里，而 `messages` 可能另有所指）。协议发现节点的 trace 归一化视图与运行面板上那一行「请求模型」都取自这同一处。
 
-这条规矩一直贯穿到运行面板：输入节点的运行输出**只报 `logicalModels`**，请求模型显示在协议发现节点上——只有它知道模型名写在哪；认不出协议时那个值就是空的，不按别的协议猜。
+这条规矩一直贯穿到运行面板：输入节点的运行输出**只报 `logicalModels`**，请求模型仍由协议发现节点按声明表读出并显示；认不出协议时那个值就是空的，不按别的协议猜。
 
-上下文里还可以带上调用方已经确定的两个值：`protocol`（`openai-completions` / `openai-responses` / `anthropic-messages`）与 `transport`（`http` / `http-stream` / `websocket`，**传输形态**：这条对话在线上长什么样）。入口在认路径时就已经知道协议，从请求体拿出 `stream` 后就知道形态；引擎优先采信声明值，只有缺省时才按路径与请求头做启发式识别——避免同一次运行里两套依据各算一遍。
+上下文里还可以带上调用方已经确定的两个值：`protocol`（`openai-completions` / `openai-responses` / `anthropic-messages` / `google-gemini`）与 `transport`（`http` / `http-stream` / `websocket`，**传输形态**：这条对话在线上长什么样）。入口在认路径时就已经知道协议，再从协议封装读出形态（OpenAI / Anthropic 看正文 `stream`，Gemini 看 URL 的 action）；引擎优先采信声明值，只有缺省时才按路径与请求头做启发式识别——避免同一次运行里两套依据各算一遍。
 
-这两个词表共用 `@common/schemas`，不要再立一套「工作流传输」枚举。它们都是**一手事实**：`protocol` 由端点匹配得出，`transport` 由客户端请求体里的 `stream` 直接读出——`stream: true` 就是 `http-stream`，不存在需要算的乘积，也不存在回推不出的投影。所以图上裸露的就是 `route.protocol` 与 `route.transport` **两个字段**，它们就是 [proxy-engine.md](../proxy/proxy-engine.md) §1.1 里定义的那两个词，不在路由层另起含义。这根轴只有一格：连接形态由端点地址的 scheme 表达（`wss://` = WebSocket），不存在按跳复制的第三个枚举（`engine.ts` 的 `writeRouteProtocol` 与 `field-hints.ts` 都有逐字说明）。
+这两个词表共用 `@common/schemas`，不要再立一套「工作流传输」枚举。它们都是**一手事实**：`protocol` 由端点匹配得出，`transport` 由协议封装直接读出（OpenAI / Anthropic 看正文里的 `stream`，Gemini 看 URL 的 action）——不存在需要算的乘积，也不存在回推不出的投影。所以图上裸露的就是 `route.protocol` 与 `route.transport` **两个字段**，它们就是 [proxy-engine.md](../proxy/proxy-engine.md) §1.1 里定义的那两个词，不在路由层另起含义。这根轴只有一格：连接形态由端点地址的 scheme 表达（`wss://` = WebSocket），不存在按跳复制的第三个枚举（`engine.ts` 的 `writeRouteProtocol` 与 `field-hints.ts` 都有逐字说明）。
 
 后续节点统一对该对象读取或写入，而不是去猜测 API 差异。
 
@@ -118,8 +118,8 @@ interface RouteDecision {
 约定：
 
 - **决策结果**（`modelIds`）与**决策依据**（`protocol` / `transport` / `controls` …）都放在 `route` 下，条件节点可直接按 `route.*` 选字段；
-- **请求模型不存副本**：「客户端请求的是哪个模型」就是请求自己的字段（`request.body.model`），图里的条件与变量取值直接按那个路径读。在 `route` 下再存一份只会多出第二个事实源：一旦副本与请求不同步（脚本节点改过请求体、入口与引擎各自读一遍），就没人说得清哪个是真的。入口仍然会用协议的**封装描述**（`ProtocolEnvelope.readModel`）读一次模型名，但那是它自己的事（400 校验 + 它自己的 `[proxy]` 日志），不进图 —— 那一次读到的值只在日志里就地引用，`RouteResolutionInput` 里没有这个字段，也没有为它留过任何变量。要注意这条路径**不是入口节点报出来的**：入口只给 `request.body` 整体，`request.body.model` 由协议发现节点按命中的协议声明，因此默认策略里协议发现是必经的一环（§2.7）。运行面板也一样：输入节点下没有「请求模型」这一行，它在协议发现节点下 —— 引擎没有任何地方绕过声明表去读请求体；
-- **协议与形态是同一层的两个平级事实**：`route.protocol` 与 `route.transport` 都是**一手事实**，分别由端点匹配和请求体里的 `stream` 读出，谁也不是谁的投影，也没有需要按跳复制的第三个词。要注意的是：**流式不属于「连接方式」**——SSE 只是 `http-stream` 这一档的线格式，连接本身还是一根 HTTP 请求；也**不要把客户端形态喂给规划器**——上游跳用 `http` 还是 `http-stream` 由 `resolveUpstreamTransport()` 从上游端点地址与客户端跳推出来（`wss://` → `websocket`，否则镜像客户端跳），而客户端偏好从来不改变哪个上游端点合法：`PlannerInput` 里没有任何传输字段。详见 [proxy-engine.md](../proxy/proxy-engine.md) §1.1 与 §2.3；
+- **请求模型不存副本**：「客户端请求的是哪个模型」就是请求自己的字段（`request.body.model`），图里的条件与变量取值直接按那个路径读。在 `route` 下再存一份只会多出第二个事实源：一旦副本与请求不同步（脚本节点改过请求体、入口与引擎各自读一遍），就没人说得清哪个是真的。入口用协议的**封装描述**（`ProtocolEnvelope.readModel`）读取并校验模型名（400 校验 + `[proxy]` 日志）；OpenAI / Anthropic 的模型本来就在正文里，Gemini 的模型在 URL 里，因此入口把它投影到路由视图的 `request.body.model`（不改发往上游的正文）。`RouteResolutionInput` 里不另设模型字段，也不在 `route` 下保存副本，后继节点统一读请求视图。要注意这条路径**不是入口节点报出来的**：`request.body.model` 由协议发现节点按命中的协议声明给下游，因此默认策略里协议发现是必经的一环（§2.7）。运行面板也一样：输入节点下没有「请求模型」这一行，它在协议发现节点下。
+- **协议与形态是同一层的两个平级事实**：`route.protocol` 与 `route.transport` 都是**一手事实**，分别由端点匹配和协议封装读出（OpenAI / Anthropic 看正文里的 `stream`，Gemini 看 URL 的 action），谁也不是谁的投影，也没有需要按跳复制的第三个词。要注意的是：**流式不属于「连接方式」**——SSE 只是 `http-stream` 这一档的线格式，连接本身还是一根 HTTP 请求；也**不要把客户端形态喂给规划器**——上游跳用 `http` 还是 `http-stream` 由 `resolveUpstreamTransport()` 从上游端点地址与客户端跳推出来（`wss://` → `websocket`，否则镜像客户端跳），而客户端偏好从来不改变哪个上游端点合法：`PlannerInput` 里没有任何传输字段。详见 [proxy-engine.md](../proxy/proxy-engine.md) §1.1 与 §2.3；
 - **可推导的数据不落库**：像「本次可见的逻辑模型 modelId 列表」这种由 `logicalModels` 直接推出来的数组不再单独写进 `route`，需要时用通配投影 `logicalModels[*].modelId` 现算（见 §2.8）；
 - **过程性数据**只进 trace，不进 payload —— 例如协议归一化后的请求体（`{protocol, transport, model, messages}`）与每个节点的判定明细，避免 payload 里出现只有调试才看的字段；
 - **引擎不预计算业务判定**：像「请求模型是否命中逻辑模型列表」这种结论由条件节点在图上现场算出，引擎只提供原始字段（`request.body.model` 与 `logicalModels`）；
@@ -140,7 +140,7 @@ Input ─▶ 协议发现 ─▶ Condition（request.body.model in logicalModels
                        └─ ELSE ─▶ ModelSelect（取值来源 = 固定逻辑模型 default）───▶ Output
 ```
 
-中间必须过一道协议发现节点：请求模型是**协议层**的事实，入口节点不解析请求体（§2.3），所以 `request.body.model` 这个路径由协议发现节点按命中的协议声明给下游。四条协议分支（含 `unknown`）都接同一个条件——认不出协议也要按同一套策略兜底。
+中间必须过一道协议发现节点：请求模型是**协议层**的事实，入口节点不解析协议语义的请求体（§2.3）；Gemini 的 URL 模型虽由入口投影到路由视图的 `request.body.model`，该路径仍由协议发现节点按命中的协议声明给下游。所有协议分支（四个协议 + `unknown`）都接同一个条件——认不出协议也要按同一套策略兜底。
 
 两个基础节点各自提供一种通用能力：
 
@@ -180,9 +180,9 @@ Input ─▶ 协议发现 ─▶ Condition（request.body.model in logicalModels
 
 四个预设覆盖四种「判定依据」：请求模型（读上下文）→ 请求头（循环遍历）→ LLM（自然语言判定）→ JS 脚本（确定性计算）。同类型的拼法只留一个，需要变体时在画布上改比多一个菜单项更好用。
 
-读请求体的预设都得先接上协议发现节点：`model-direct` 读 `request.body.model`、`script-routing` 读 `request.body.messages` / `request.body.tools`，这些路径都由协议发现节点按命中的协议声明（§2.3），所以这两张图里都有它。UA 预设读的是 `request.headers`（与协议无关），不需要。`script-routing` 还多一层：消息列表在哪是协议层的事，脚本读 `route.protocol`（协议发现节点写的一手事实）决定读 `request.body.messages` 还是 `request.body.input` —— 「先试 `messages`、取不到再试 `input`」在体里两者都有时会读错那一个（`/v1/responses` 的请求体里可能同时带着这两者）。`llm-complexity-routing` 拼的是 `request.body` **整体**——那是入口节点保证得了的东西（协议无关），所以它也不需要协议发现节点：要精确到消息列表，就自己加一个协议发现节点、把模板改成 `${request.body.messages}`；预设刻意不替用户猜协议，因为 `/v1/responses` 的消息在 `input` 里，猜错就是静默判定成「简单」。
+读请求体的预设都得先接上协议发现节点：`model-direct` 读 `request.body.model`、`script-routing` 读 `request.body.tools` 并按 `route.protocol` 选消息列表字段，这些路径都由协议发现节点按命中的协议声明（§2.3），所以这两张图里都有它。UA 预设读的是 `request.headers`（与协议无关），不需要。`script-routing` 还多一层：消息列表在哪是协议层的事，脚本读 `route.protocol`（协议发现节点写的一手事实）决定读 `request.body.messages`、`request.body.input` 还是 `request.body.contents` —— 「先试 `messages`、取不到再试 `input`」在体里两者都有时会读错那一个（`/v1/responses` 的请求体里可能同时带着这两者）。`llm-complexity-routing` 拼的是 `request.body` **整体**——那是入口节点保证得了的东西（协议无关），所以它也不需要协议发现节点：要精确到消息列表，就自己加一个协议发现节点、把模板改成 `${request.body.messages}`；预设刻意不替用户猜协议，因为 `/v1/responses` 的消息在 `input` 里、Gemini 在 `contents` 里，猜错就是静默判定成「简单」。
 
-这两条契约都不是靠自觉，而是有回归用例兜着（`pages/router/field-hints.test.ts` 的「内置策略 × 字段候选表」）：用例把每个预设节点真正读的路径抽出来（条件字段与比较字段、变量取值、遍历来源、脚本里的 `get('…')`、提示词里的 `${…}`），要求它必须出现在**该节点自己的候选表**里，候选表口径与面板共用同一份实现（`pages/router/panel/field-candidates.ts`）。图「能跑」和「改得动」是两件事：payload 里本来就有整个请求体，读一条没人声明过的路径照样算得出结果，但用户在脚本编辑器里补全不出来、在条件下拉里选不到，这张图就是死的。同一组用例还有一条「只在某一种协议里存在的请求体字段，预设必须按 `route.protocol` 取舍」：像 `messages` / `input` / `system` / `instructions` 这种只在部分协议里存在的字段，预设只要读了其中一个，就必须显式引用 `route.protocol` 来取舍（`model` / `tools` 这种每种协议都有的不受约束）。
+这两条契约都不是靠自觉，而是有回归用例兜着（`pages/router/field-hints.test.ts` 的「内置策略 × 字段候选表」）：用例把每个预设节点真正读的路径抽出来（条件字段与比较字段、变量取值、遍历来源、脚本里的 `get('…')`、提示词里的 `${…}`），要求它必须出现在**该节点自己的候选表**里，候选表口径与面板共用同一份实现（`pages/router/panel/field-candidates.ts`）。图「能跑」和「改得动」是两件事：payload 里本来就有整个请求体，读一条没人声明过的路径照样算得出结果，但用户在脚本编辑器里补全不出来、在条件下拉里选不到，这张图就是死的。同一组用例还有一条「只在某一种协议里存在的请求体字段，预设必须按 `route.protocol` 取舍」：像 `messages` / `input` / `contents` / `system` / `instructions` / `systemInstruction` 这种只在部分协议里存在的字段，预设只要读了其中一个，就必须显式引用 `route.protocol` 来取舍（`model` / `tools` 这种每种协议都有的不受约束）。
 
 内置脚本预设里那段代码是真的会被跑一遍再断言的（`packages/core/source/proxy/capabilities/script-sandbox.test.ts`）：引擎侧的脚本节点测试都注入假 `runScript`、只能比对代码文本，少了一层就逼不出「换个协议就读错字段」；沙箱本身只依赖 `node:vm`，所以能脱离代理执行栈单独跑。
 
@@ -198,7 +198,7 @@ Input ─▶ 协议发现 ─▶ Condition（request.body.model in logicalModels
 两个复杂度预设的骨架完全一致（判定 → 条件 → 两个固定落点），差别只在「谁来判定」：
 
 - **LLM 节点**：提示词只要求回答一个词，回复自由度高，所以条件用不锚定首尾的**正则匹配** `[Cc]omplex`，兼顾多余空白与首字母大写；代价是每次路由都会多一次模型调用，且判定结果不可完全预期。
-- **JS 脚本节点**：返回值是确定的字符串，所以条件用**等于**精确判定；`console.log` 会进 trace 的「控制台」，打分过程可以在测试运行面板里核对；消息列表由 `route.protocol` 决定读 `messages` 还是 `input`；代价是规则要自己维护。
+- **JS 脚本节点**：返回值是确定的字符串，所以条件用**等于**精确判定；`console.log` 会进 trace 的「控制台」，打分过程可以在测试运行面板里核对；消息列表由 `route.protocol` 决定读 `messages`、`input` 还是 `contents`；代价是规则要自己维护。
 
 两者的判定结果都写在 `route.complexity`。LLM / 脚本节点失败时该字段读不到值，条件自然走「其余」（简单）分支，判定失败倾向于走便宜模型。想让判定绝对可靠，可以把 LLM 提示词改成「只回答 JSON」，再用脚本节点解析它。
 
@@ -442,7 +442,7 @@ Input ─▶ 协议发现 ─▶ Condition（request.body.model in logicalModels
 
 说明：
 - 这是所有后续节点的统一起点；
-- **入口节点不解析请求体**：它只保证「有一个体」，不声称体里有哪些字段。`request.body.model` / `messages` / `tools` 这类**协议形状的路径不在它的候选表里**，由协议发现节点在命中的协议分支上声明（声明表在 `packages/contracts/source/router/request-shape.ts`，控制台侧可直接 import）。同一条规则写在多个协议分支上也不会冲突，候选表按路径去重；
+- **入口节点不解析请求体**：它只保证「有一个体」，不声称体里有哪些字段；Gemini 的 URL 模型只投影到路由视图，不改写正文。`request.body.model` / `messages` / `tools` 这类**协议形状的路径不在它的候选表里**，由协议发现节点在命中的协议分支上声明（声明表在 `packages/contracts/source/router/request-shape.ts`，控制台侧可直接 import）。同一条规则写在多个协议分支上也不会冲突，候选表按路径去重；
 - **运行输出也只有它保证得了的那一条**：本次可见的逻辑模型 `modelId` 列表。请求模型不在这里（那是协议层的事实，见 §2.3），运行面板上它显示在协议发现节点下；
 - 输入端口可以多，但必须是清晰的上下文对象。
 

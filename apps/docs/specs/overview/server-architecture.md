@@ -169,7 +169,7 @@ Client request
   -> Client response
 ```
 
-`proxy/request/` 负责入口解析，`proxy/execution/` 负责编排候选尝试；协议注册、协议转换、传输、响应管线和观测分别由对应模块负责。当前协议范围以 `packages/contracts/source/protocols.ts` 为准，不包含 Gemini。
+`proxy/request/` 负责入口解析，`proxy/execution/` 负责编排候选尝试；协议注册、协议转换、传输、响应管线和观测分别由对应模块负责。当前协议范围以 `packages/contracts/source/protocols.ts` 为准，包含 `openai-completions`、`openai-responses`、`anthropic-messages` 与 `google-gemini`；Gemini 目前只有原生适配器与生成接口，不参与协议转换。
 
 ## 生命周期
 

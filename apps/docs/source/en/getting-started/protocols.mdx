@@ -1,31 +1,34 @@
 ---
 title: Supported protocols
-description: OpenAI Chat Completions / Responses, Anthropic Messages, and protocol conversion.
+description: OpenAI Chat Completions / Responses, Anthropic Messages, Google Gemini, and protocol conversion.
 keywords:
   - protocol
   - Chat Completions
   - Responses
   - Anthropic
+  - Gemini
   - protocol conversion
 ---
 
 # Supported protocols
 
-OSW accepts three upstream protocols and recognizes them on the same port.
+OSW accepts four upstream protocols and recognizes them on the same port.
 
 | Protocol | Endpoint | Typical clients |
 | --- | --- | --- |
 | OpenAI Chat Completions | `/v1/chat/completions` | The vast majority of OpenAI-compatible tools |
 | OpenAI Responses | `/v1/responses` | Codex and others |
 | Anthropic Messages | `/v1/messages` | Claude Code and others |
+| Google Gemini | `/v1beta/models/{model}:generateContent`, `:streamGenerateContent` | Native Gemini SDKs and clients |
 
 ## How paths are recognized
 
-One port serves all three protocols, and paths are recognized **with or without the `/v1` prefix**:
+One port serves all four protocols, and paths are recognized **with or without the `/v1` prefix**:
 
 ```
 http://127.0.0.1:9300/v1/chat/completions
 http://127.0.0.1:9300/chat/completions
+http://127.0.0.1:9300/v1beta/models/gemini-2.5-pro:generateContent
 ```
 
 ## How to fill in the Base URL
@@ -34,9 +37,14 @@ http://127.0.0.1:9300/chat/completions
 | --- | --- |
 | OpenAI-compatible | `http://127.0.0.1:9300/v1` |
 | Anthropic | `http://127.0.0.1:9300` |
+| Google Gemini | `http://127.0.0.1:9300/v1beta` |
 
 <Callout title="Anthropic takes no /v1" type="warning">
 Anthropic clients append `/v1/messages` themselves. Adding `/v1` makes it `/v1/v1/messages`, which the proxy does not recognize, and it returns 404.
+</Callout>
+
+<Callout title="Gemini carries the model in the URL" type="info">
+The native Gemini protocol reads the logical model from `/models/{model}:generateContent` or `:streamGenerateContent`, then rewrites the upstream URL with the matched channel model. Configure the channel endpoint as the full URL up to `/v1beta/models`, for example `https://generativelanguage.googleapis.com/v1beta/models`; the proxy appends `/{model}` and the matching action, adds `alt=sse` for streaming, and leaves the JSON body sent upstream untouched.
 </Callout>
 
 ## `GET /v1/models`
@@ -58,6 +66,7 @@ Served locally, returning your configured model names (that is, the logical mode
 - **Native requests come first**: when a request's protocol matches what the channel supports, the native channel is used directly.
 - **Converted requests** are used only when there is no native candidate.
 - Conversion is a **compatibility layer**: some parameters may be lost, and you should not expect it to be fully equivalent to native.
+- **Google Gemini is native passthrough only for now** and does not participate in cross-protocol conversion. The OpenAI-compatible endpoint remains available as an ordinary `openai-completions` channel.
 
 <Callout title="Enabling conversion affects one protocol endpoint at a time" type="info">
 The conversion toggle lives on the protocol endpoint row in the provider model edit dialog (see [Providers & models](/upstreams/providers)).

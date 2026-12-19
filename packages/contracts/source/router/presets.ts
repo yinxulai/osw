@@ -332,7 +332,7 @@ const SCRIPT_ROUTING_NOTE = `## JS 脚本分流
 4. 复杂 → 复杂落点；其余 → 简单落点
 
 **注意**
-- 脚本先看 route.protocol，再决定消息列表读 messages 还是 input
+- 脚本先看 route.protocol，再决定消息列表读 messages、input 还是 contents
 - console.log 会进测试运行的「控制台」，打分过程可以直接核对
 - 阈值（6 条消息 / 8000 字 / 带工具）按自己的业务调`
 
@@ -440,11 +440,11 @@ export function resolveLandingModelIds(pool: PresetModelPool, index: number | nu
  *          └─ ELSE → 逻辑模型选择（兜底落点，生成时定好具体 id）→ 出口
  *
  * 为什么中间要过一道协议发现：请求模型是**协议层**的事实。入口节点不解析请求体，
- * 它不知道体里有什么、更不知道模型名写在哪（`/v1/responses` 在 `input` 旁边，
- * 其余协议在 `messages` 旁边）。要入口节点报出 `request.body.model`，
+ * 它不知道体里有什么、更不知道模型名写在哪（`/v1/responses` 的消息在 `input` 旁边，
+ * Gemini 在 `contents` 旁边，其余协议在 `messages` 旁边）。要入口节点报出 `request.body.model`，
  * 就等于要求它兼容所有协议。所以这一步交给协议发现节点：
  * 它按命中的协议声明请求体形状，下游条件读到的就是协议解析后的位置。
- * 四条协议分支都接同一个条件（包括 `unknown`）—— 认不出协议也要按同一套策略兜底。
+ * 每个协议分支都接同一个条件（包括 `unknown`）—— 认不出协议也要按同一套策略兜底。
  *
  * 左侧直接读请求里写的模型名，不在 `route` 下另存一份副本：
  * 派生副本会多出第二个事实源，副本与请求不同步时没人说得清哪个是真的。
@@ -583,6 +583,7 @@ export function createBlankGraph(): WorkflowGraph {
     { id: 'edge-protocol-completions', sourceNodeId: 'protocol', sourcePort: 'openai-completions', targetNodeId: 'condition' },
     { id: 'edge-protocol-responses', sourceNodeId: 'protocol', sourcePort: 'openai-responses', targetNodeId: 'condition' },
     { id: 'edge-protocol-anthropic', sourceNodeId: 'protocol', sourcePort: 'anthropic-messages', targetNodeId: 'condition' },
+    { id: 'edge-protocol-google', sourceNodeId: 'protocol', sourcePort: 'google-gemini', targetNodeId: 'condition' },
     { id: 'edge-protocol-unknown', sourceNodeId: 'protocol', sourcePort: 'unknown', targetNodeId: 'model' },
     { id: 'edge-condition-case', sourceNodeId: 'condition', sourcePort: conditionCase.id, targetNodeId: 'model' },
     { id: 'edge-condition-else', sourceNodeId: 'condition', sourcePort: 'else', targetNodeId: 'model' },
@@ -748,7 +749,8 @@ export function createUserAgentGraph(models: RuntimeLogicalModel[]): WorkflowGra
  * 提示词拼的是**请求体整体**（`${request.body}`）：那是入口节点保证得了的东西（协议无关），
  * 所以这条策略不需要协议发现节点。要精确到「消息列表」，就在前面加一个协议发现节点、
  * 把模板改成 `${request.body.messages}` —— 这里刻意不替用户猜协议：
- * `/v1/responses` 的消息在 `input` 里而不在 `messages` 里，猜错就是静默判定成「简单」。
+ * `/v1/responses` 的消息在 `input` 里、Gemini 在 `contents` 里而不在 `messages` 里，
+ * 猜错就是静默判定成「简单」。
  *
  * LLM 节点默认借用兜底逻辑模型（生成时定好），换成专门的判定用小模型更省；
  * 两个落点也在生成时按传入的逻辑模型列表定好，套用后直接能跑。
@@ -848,11 +850,12 @@ export function createLlmComplexityGraph(models: RuntimeLogicalModel[]): Workflo
  *
  * 中间那道协议发现是必须的：脚本读的是**请求体里的具体字段**（消息列表、工具数），
  * 那是协议层的事实。入口节点不解析请求体，它只保证 `request.body` 整体存在；
- * 要拿到 `request.body.messages`，得让协议发现节点按命中的协议声明下来 ——
+ * 要拿到协议对应的消息列表路径，得让协议发现节点按命中的协议声明下来 ——
  * 少了这道节点，脚本编辑器里就补全不出这个路径，图能跑但改不动。
  * 认出协议的同时它也把协议名写进 `route.protocol`，脚本照着这个一手事实决定
- * 消息列表读 `messages` 还是 `input`：体里同时有这两者时，只有协议说得清哪个是真的。
- * 协议分支（四种，含 `unknown`）全部接同一个脚本：认不出协议也要按同一套策略兜底。
+ * 消息列表读 `messages`、`input` 还是 `contents`：体里同时有这些字段时，
+ * 只有协议说得清哪个是真的。所有协议分支（含 `unknown`）全部接同一个脚本：
+ * 认不出协议也要按同一套策略兜底。
  *
  * 与 LLM 模板的分流骨架完全一致，差别只在「谁来判定」：
  * 脚本的返回值是确定的字符串，所以这里用「等于」精确判定，不需要正则去容错。
@@ -896,10 +899,11 @@ export function createScriptRoutingGraph(models: RuntimeLogicalModel[]): Workflo
       description: '按消息数 / 上下文字数 / 工具数打分，返回 simple 或 complex 写进 route.complexity。',
       position: { x: 600, y: 300 },
       code: `// payload 是本次运行数据的深拷贝；get(路径) 支持 a[*].b 通配投影。
-// 消息列表写在哪是协议层的事实：completions / anthropic 在 messages 里，responses 在 input 里。
+// 消息列表写在哪是协议层的事实：completions / anthropic 在 messages 里，responses 在 input 里，Gemini 在 contents 里。
 // 上游「协议发现」节点已经把认出的协议写进 route.protocol，照着它取**那一条**路径 ——
 // 「先取 messages、取不到再取 input」这种兜底顺序在体里两者都有时会读错那一个。
-const messages = get(get('route.protocol') === 'openai-responses' ? 'request.body.input' : 'request.body.messages')
+const protocol = get('route.protocol')
+const messages = get(protocol === 'openai-responses' ? 'request.body.input' : protocol === 'google-gemini' ? 'request.body.contents' : 'request.body.messages')
 const tools = get('request.body.tools')
 const messageCount = Array.isArray(messages) ? messages.length : 0
 const toolCount = Array.isArray(tools) ? tools.length : 0

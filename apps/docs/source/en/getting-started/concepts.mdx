@@ -31,7 +31,7 @@ A provider model can declare support for several **protocols** (one model row, s
 
 ## Protocols and transport modes
 
-- **Protocol**: the language a request speaks. This service accepts OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages (see [Supported protocols](/getting-started/protocols)).
+- **Protocol**: the language a request speaks. This service accepts OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini (see [Supported protocols](/getting-started/protocols)).
 - **Transport mode**: non-streaming, streaming, or WebSocket. Whether a request streams is decided by the request itself.
 
 **Protocol conversion** is optional: by default there is none, and requests pass through as-is. Only once an endpoint explicitly enables conversion can it accept requests in another protocol (a compatibility layer, where some parameters may be lost).

@@ -151,4 +151,50 @@ describe('router rule routes', () => {
       data: { matchedRuleId: null, logicalModelIds: ['model-fallback'], fallback: true, stopReason: 'fallback' },
     })
   })
+
+  it('projects the Gemini URL model before evaluating rule conditions and variable landings', async () => {
+    const response = mockResponse()
+    await routerRuleRoutes.invoke('/api/router/rules/run', response, {
+      ruleSet: {
+        version: 1,
+        rules: [
+          {
+            id: 'rule_gemini_model',
+            name: 'Gemini 模型直连',
+            enabled: true,
+            logicalOperator: 'and',
+            conditions: [
+              {
+                fieldPath: 'request.body.model',
+                valueType: 'string',
+                operator: 'startsWith',
+                valueSource: 'literal',
+                valueFieldPath: '',
+                value: 'gemini-',
+              },
+            ],
+            landing: {
+              source: 'variable',
+              logicalModelIds: [],
+              variablePath: 'request.body.model',
+            },
+          },
+        ],
+        fallbackModelIds: ['model-fallback'],
+      },
+      inputPayload: {
+        request: {
+          method: 'POST',
+          path: '/v1beta/models/gemini-2.5-pro:generateContent',
+          headers: { 'content-type': 'application/json' },
+          body: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
+        },
+      },
+    })
+
+    expect(responseData(response)).toMatchObject({
+      status: 'SUCCESS',
+      data: { matchedRuleId: 'rule_gemini_model', logicalModelIds: ['gemini-2.5-pro'], fallback: false, stopReason: 'rule' },
+    })
+  })
 })

@@ -27,6 +27,30 @@ describe('buildModelListUrls', () => {
     ])
   })
 
+  it('builds the Gemini models endpoint from /v1beta or /v1beta/models', () => {
+    expect(buildModelListUrls('https://generativelanguage.googleapis.com/v1beta')).toEqual([
+      'https://generativelanguage.googleapis.com/v1beta/models',
+    ])
+    expect(buildModelListUrls('https://generativelanguage.googleapis.com/v1beta/models')).toEqual([
+      'https://generativelanguage.googleapis.com/v1beta/models',
+    ])
+  })
+
+  it('reduces a full Gemini model action URL back to its models collection', () => {
+    expect(buildModelListUrls('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent')).toEqual([
+      'https://generativelanguage.googleapis.com/v1beta/models',
+    ])
+    expect(buildModelListUrls('https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent')).toEqual([
+      'https://generativelanguage.googleapis.com/v1beta/models',
+    ])
+  })
+
+  it('keeps ordinary gateway paths that happen to contain a models segment', () => {
+    expect(buildModelListUrls('https://gateway.example.com/models/v1/chat/completions')).toEqual([
+      'https://gateway.example.com/models/v1/models',
+    ])
+  })
+
   it('returns empty for invalid urls', () => {
     expect(buildModelListUrls('not-a-url')).toEqual([])
     expect(buildModelListUrls('ftp://example.com')).toEqual([])
@@ -55,6 +79,25 @@ describe('parseModelListResponse', () => {
     expect(models![0].id).toBe('claude-3-5-sonnet-20241022')
     expect(models![0].displayName).toBe('Claude 3.5 Sonnet (New)')
     expect(models![0].createdTime).toBe(Math.floor(new Date('2024-10-22T00:00:00Z').getTime() / 1000))
+  })
+
+  it('parses Gemini models and strips the models/ resource prefix', () => {
+    const models = parseModelListResponse(JSON.stringify({
+      models: [
+        {
+          name: 'models/gemini-2.5-pro',
+          displayName: 'Gemini 2.5 Pro',
+          publisher: 'google',
+          createTime: '2025-03-25T00:00:00Z',
+        },
+      ],
+    }))
+    expect(models).toEqual([{
+      id: 'gemini-2.5-pro',
+      ownedBy: 'google',
+      displayName: 'Gemini 2.5 Pro',
+      createdTime: Math.floor(new Date('2025-03-25T00:00:00Z').getTime() / 1000),
+    }])
   })
 
   it('skips entries without a valid id', () => {

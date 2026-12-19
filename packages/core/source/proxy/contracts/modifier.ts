@@ -22,6 +22,8 @@ export type ModifierFrameMode = 'buffered' | 'frame' | 'skip'
 export interface BufferedPayload {
   body: Buffer
   headers: HeaderMap
+  /** 本次尝试实际要连接的上游地址；协议适配器可以按模型名派生它。 */
+  url: string
 }
 
 export interface ModifierContext {
