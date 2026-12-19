@@ -1,4 +1,4 @@
-import { BotMessageSquare, MessageSquareCode, Repeat, Sparkles } from 'lucide-react'
+import { BotMessageSquare, Gem, MessageSquareCode, Repeat, Sparkles } from 'lucide-react'
 import type { Protocol, ProviderModelRouteEndpoint } from '@common/schemas'
 import { CONVERTIBLE_PROTOCOLS, PROTOCOL_DISPLAY_NAMES } from '@common/protocols'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -14,6 +14,7 @@ export const PROTOCOL_ICONS: Record<Protocol, typeof MessageSquareCode> = {
   'openai-completions': MessageSquareCode,
   'openai-responses': Sparkles,
   'anthropic-messages': BotMessageSquare,
+  'google-gemini': Gem,
 }
 
 interface ProtocolIconsProps {

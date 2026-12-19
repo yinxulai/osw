@@ -161,7 +161,7 @@ beforeEach(() => {
 })
 
 /** 协议下拉的真实顺序（与 `ProtocolSchema` 同序）。 */
-const PROTOCOLS = ['openai-completions', 'openai-responses', 'anthropic-messages'] as const
+const PROTOCOLS = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-gemini'] as const
 
 describe('useModelDialog 打开时的草稿', () => {
   it('编辑既有模型：带出模型名，只勾选它已有的协议并还原覆盖地址', async () => {
@@ -190,6 +190,7 @@ describe('useModelDialog 打开时的草稿', () => {
       protocolConversionEnabled: true,
     })
     expect(entries[2]).toMatchObject({ enabled: true, overrideUrl: false, endpointUrl: '' })
+    expect(entries[3]).toMatchObject({ protocol: 'google-gemini', enabled: false, overrideUrl: false, endpointUrl: '' })
     // 没配过的协议保持未勾选。
     expect(entries[1]).toMatchObject({ enabled: false, overrideUrl: false, endpointUrl: '' })
   })
@@ -365,6 +366,10 @@ describe('useModelDialog 拉取模型列表', () => {
       errorCode: 'UPSTREAM_TIMEOUT',
       errorMessage: 'Upstream timed out',
     })
+    state.fetchFailures.set(PROTOCOLS[3], {
+      errorCode: 'UPSTREAM_UNAVAILABLE',
+      errorMessage: 'Upstream is unreachable',
+    })
 
     await act(async () => { await view.result.current.fetchModels() })
 
@@ -377,7 +382,7 @@ describe('useModelDialog 拉取模型列表', () => {
     expect(view.result.current.fetchingModels).toBe(false)
     await act(async () => { await view.result.current.fetchModels() })
     expect(view.result.current.fetchingModels).toBe(false)
-    expect(state.fetchPayloads).toHaveLength(3)
+    expect(state.fetchPayloads).toHaveLength(4)
   })
 
   it('供应商不存在时整个拉取是空操作', async () => {

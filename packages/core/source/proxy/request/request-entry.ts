@@ -10,6 +10,7 @@ import { proxyTargetPlanner } from '../planners/target-planner'
 import { matchProtocolEndpoint } from '../protocols/registry'
 import { NO_LANDING_DETAIL, planLandingTargets } from '../routing/landing-planner'
 import { parseRouteBody, resolveRoute, toRouteHeaders } from '../routing/route-resolver'
+import { withRouteRequestModel } from '../routing/route-request'
 import { resolveUpstreamTransport } from '../routing/upstream-url'
 import { collectRequestAttributes, extractClientRequestId } from '@server/proxy/observability/request-attribute-collector'
 import { startRequestLogLease } from '@server/proxy/observability/request-log-lease'
@@ -215,6 +216,14 @@ async function processProxyExchange(exchange: ProxyExchange): Promise<void> {
     await reject({ statusCode: 400, errorCode: 'INVALID_MODEL', errorMessage: modelResult.reason }, { logicalModelId: null, clientProtocol: protocol, requestBody, transport })
     return
   }
+  // 路由投影统一用 `request.body.model` 暴露权威模型名：正文携带模型的协议本来就是同值；
+  // Gemini 从 URL 读取模型，因此这里只补投影，不改真正发往上游的 requestBody。
+  const routeRequest = withRouteRequestModel({
+    path: requestUrl.pathname,
+    method,
+    headers: toRouteHeaders(req.headers),
+    body: parseRouteBody(requestBody),
+  }, modelResult.model)
 
   // 路由决策：把这次请求交给当前生效的那一份路由定义（工作流图或规则表），
   // 拿回一串按优先级排的落点逻辑模型。生效的是哪一份由设置决定，入口不选、也不问。
@@ -224,7 +233,7 @@ async function processProxyExchange(exchange: ProxyExchange): Promise<void> {
   // 下面那两条日志**就地**引用上面那次模型校验读到的值，它不是第二份事实：
   // 「没落点」那条恰恰是持久化的请求日志里 `logicalModelId` 为空的场景，控制台不记就没人知道客户端要的是哪个模型。
   const route = await resolveRoute({
-    request: { path: requestUrl.pathname, method, headers: toRouteHeaders(req.headers), body: parseRouteBody(requestBody) },
+    request: routeRequest,
     clientProtocol: protocol,
     // 形态如实上报：这个入口就是 HTTP，客户端「要不要增量」由封装描述解析出的 `transport` 表达。
     // 图与代理层说的是同一个词、同一个取值集合。

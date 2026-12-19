@@ -15,6 +15,7 @@ export const PROTOCOL_PLACEHOLDERS: Record<Protocol, string> = {
   'openai-completions': 'https://api.openai.com/v1/chat/completions',
   'openai-responses': 'https://api.openai.com/v1/responses',
   'anthropic-messages': 'https://api.anthropic.com/v1/messages',
+  'google-gemini': 'https://generativelanguage.googleapis.com/v1beta/models',
 }
 
 export const PROTOCOL_EXAMPLES: Record<Protocol, ProtocolExample[]> = {
@@ -29,6 +30,9 @@ export const PROTOCOL_EXAMPLES: Record<Protocol, ProtocolExample[]> = {
   ],
   'anthropic-messages': [
     { provider: 'Anthropic', url: 'https://api.anthropic.com/v1/messages' },
+  ],
+  'google-gemini': [
+    { provider: 'Google', url: 'https://generativelanguage.googleapis.com/v1beta/models' },
   ],
 }
 

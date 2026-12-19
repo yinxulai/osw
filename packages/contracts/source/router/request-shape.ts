@@ -51,7 +51,7 @@ export interface ProtocolRequestShape {
 }
 
 /**
- * 三种协议的请求体形状。
+ * 所有已支持协议的请求体形状。
  *
  * `unknown` 不在表里：认不出协议时**一个字段都保证不了**，这正是「不确定就别声称」。
  * 谁想加一种协议，就在词表（`@common/schemas` 的 `ProtocolSchema`）、
@@ -90,6 +90,17 @@ export const PROTOCOL_REQUEST_SHAPES: Readonly<Record<Protocol, ProtocolRequestS
       { path: 'request.body.messages[*].content', valueType: 'string' },
       { path: 'request.body.tools', valueType: 'array', noteKey: 'router.fieldNote.protocolTools' },
       { path: 'request.body.stream', valueType: 'boolean', noteKey: 'router.fieldNote.protocolStream' },
+    ],
+  },
+  'google-gemini': {
+    format: 'json',
+    fields: [
+      { path: 'request.body.model', valueType: 'string', role: 'model', noteKey: 'router.fieldNote.protocolModelFromPath' },
+      { path: 'request.body.systemInstruction', valueType: 'object', noteKey: 'router.fieldNote.protocolSystem' },
+      { path: 'request.body.contents', valueType: 'array', role: 'messages', noteKey: 'router.fieldNote.protocolMessages' },
+      { path: 'request.body.contents[*].role', valueType: 'string' },
+      { path: 'request.body.contents[*].parts', valueType: 'array' },
+      { path: 'request.body.tools', valueType: 'array', noteKey: 'router.fieldNote.protocolTools' },
     ],
   },
 }

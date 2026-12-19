@@ -192,7 +192,7 @@ export function ModelDialog(props: ModelDialogProps) {
         {/*
            * 探测结果放在页脚上方、紧挨着按钮：它是「刚点了那个按钮」的产物，
            * 跟里面的表单是两件事——表单是输入，这里是结论。
-           * 逐协议一行：三个协议里通了两个，用户要看见的是哪一个没过。
+           * 逐协议一行：多个协议里只通了部分，用户要看见的是哪一个没过。
            */}
         {connectivityTest.status !== 'idle' && (
           <div className="grid gap-1">

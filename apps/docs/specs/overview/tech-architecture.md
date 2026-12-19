@@ -180,7 +180,7 @@ osw/
 | `apps/app/source` | Electron 主进程：窗口、托盘、开机自启、自动更新、密钥存储 | [desktop.md](../platform/desktop.md) |
 | `packages/console/source` | React 控制台：五层分层（组装 / 视图 / 绑定 / 领域 / 传输），业务逻辑不依赖 React | [console-architecture.md](./console-architecture.md) |
 
-代理服务与管理服务是两个独立监听器：代理可单独停止、重启而不影响管理服务，两者都由 `ServerRuntime` 持有。协议范围以 `packages/contracts/source/protocols.ts` 为准，当前不支持 Gemini 或 Custom 协议。
+代理服务与管理服务是两个独立监听器：代理可单独停止、重启而不影响管理服务，两者都由 `ServerRuntime` 持有。协议范围以 `packages/contracts/source/protocols.ts` 为准，当前包含 OpenAI Completions / Responses、Anthropic Messages 与 Google Gemini 四种协议；Gemini 仅支持原生透传，不参与协议转换；Custom 协议暂不支持。
 
 ### 管理 API 契约
 

@@ -11,6 +11,6 @@ export const geminiUsageAdapter: UsageAdapter = {
     output: [raw.candidatesTokenCount],
     cachedInput: [raw.cachedContentTokenCount],
     cacheCreation: [],
-    reasoning: [],
+    reasoning: [raw.thoughtsTokenCount],
   }),
 }

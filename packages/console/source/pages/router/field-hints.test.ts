@@ -118,7 +118,7 @@ describe('resolveInputHints', () => {
   })
 
   it('协议发现节点按连接端口给出该协议解析后的请求体字段', () => {
-    // 三种协议的消息在不同位置：`/v1/responses` 在 `input`，其余在 `messages`。
+    // 不同协议的消息在不同位置：`/v1/responses` 在 `input`，Gemini 在 `contents`，其余在 `messages`。
     // 这正是入口节点不可能知道的事，所以字段只能由协议节点按端口给。
     const target = condition('target')
     const hints = resolveInputHints(
@@ -317,7 +317,7 @@ describe('内置策略 × 字段候选表', () => {
 
   it('只在某一种协议里存在的请求体字段，预设必须按 route.protocol 取舍', () => {
     // 少这一条就会漏掉「只覆盖了其中一种协议」的写法：`request.body.messages` 在
-    // completions / anthropic 下是消息列表，在 responses 下压根不存在（那里叫 `input`）。
+    // completions / anthropic 下是消息列表，在 responses / Gemini 下压根不存在（那里叫 `input` / `contents`）。
     // 预设是给「协议还没确定」的用户看的样板，所以读这种协议专有字段时，
     // 必须显式引用 `route.protocol`（协议发现节点写的一手事实）来决定读哪一条，
     // 而不是「先试 messages、取不到再试 input」——体里两者都有时会读错那一个。

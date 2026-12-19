@@ -4,6 +4,7 @@ import type { ProtocolEnvelope } from '@server/proxy/contracts'
 import type { ProtocolAdapter, ProtocolAdapterRegistry } from './shared/types'
 import type { ProtocolDescriptor } from './descriptor'
 import { anthropicMessagesDescriptor } from './anthropic-messages/descriptor'
+import { googleGeminiDescriptor } from './google-gemini/descriptor'
 import { openAiCompletionsDescriptor } from './openai-completions/descriptor'
 import { openAiResponsesDescriptor } from './openai-responses/descriptor'
 import type { ProtocolEndpointSpec } from '@server/proxy/contracts'
@@ -13,6 +14,7 @@ export const protocolDescriptors: readonly ProtocolDescriptor[] = [
   openAiCompletionsDescriptor,
   openAiResponsesDescriptor,
   anthropicMessagesDescriptor,
+  googleGeminiDescriptor,
 ]
 
 export interface DeclaredProtocolRoute {

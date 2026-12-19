@@ -51,7 +51,7 @@ export const MAX_ROUTE_RULES = 50
  */
 export const MAX_ROUTE_RULE_VERSIONS = 30
 
-/** 「落点用请求里的模型名」默认读的字段：三种协议的请求模型名都在这一处。 */
+/** 「落点用请求里的模型名」默认读的字段：路由视图把所有协议的请求模型名都投影到这一处（Gemini 来自 URL）。 */
 export const ROUTE_RULE_DEFAULT_VARIABLE_PATH = 'request.body.model'
 
 /**
@@ -170,7 +170,7 @@ export interface RouteRuleSetSaveResult extends RouteRuleSetVersionSummary {
 export type RouteRuleFieldKind =
   /** 请求头；头名由用户填，引擎按大小写不敏感解析 */
   | 'header'
-  /** 请求模型名：三种协议的请求模型名都在 `request.body.model` */
+  /** 请求模型名：所有协议的请求模型名在路由视图里都归一化为 `request.body.model`（Gemini 由入口从 URL 投影） */
   | 'model'
   /** 请求体里的任意字段（不做协议归一化，读的就是客户端发来的原样结构） */
   | 'body'

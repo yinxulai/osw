@@ -49,8 +49,9 @@ const USER_AGENT_VALUE = `OSW/${__APP_VERSION__}`
  * 模板清单。
  *
  * 三个模板各演示一种基础形态：Header 覆盖、Header 删除、Body 字段设置。
- * 示例字段刻意选三个协议根级都有的名字（`temperature`），示例 Header 用通用的 `user-agent` / `cookie`，
- * 因此模板都不写 `match`，在任一协议下都能直接跑通。
+ * 示例字段选的是 OpenAI / Anthropic / Responses 常见的根级字段（`temperature`；
+ * Gemini 对应的是 `generationConfig.temperature`），示例 Header 用通用的 `user-agent` / `cookie`，
+ * 因此模板都不写 `match`，直接按通用 JSON 操作执行。
  */
 export const RULE_PRESETS: readonly RulePreset[] = [
   {

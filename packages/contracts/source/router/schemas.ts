@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { LogicalModelIdSchema, TransportKindSchema } from '@common/schemas'
+import { LogicalModelIdSchema, ProtocolSchema, TransportKindSchema } from '@common/schemas'
 import {
   NOTE_DEFAULT_HEIGHT,
   NOTE_DEFAULT_WIDTH,
@@ -205,6 +205,6 @@ export const RouteContextInputSchema = z.object({
   logicalModels: z.array(LogicalModelContextSchema).optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   /** 调用方已经确定的请求协议 / 传输形态；缺省时引擎自行推演 */
-  protocol: z.enum(['openai-completions', 'openai-responses', 'anthropic-messages', 'unknown']).optional(),
+  protocol: z.union([ProtocolSchema, z.literal('unknown')]).optional(),
   transport: TransportKindSchema.optional(),
 })

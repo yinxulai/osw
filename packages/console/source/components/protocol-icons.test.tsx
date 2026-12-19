@@ -60,16 +60,18 @@ describe('原生协议图标', () => {
     expect(screen.getByLabelText('OpenAI Completions')).toBeTruthy()
   })
 
-  it('三种协议各有自己的叫法（都是产品名，不翻译）', () => {
+  it('四种协议各有自己的叫法（都是产品名，不翻译）', () => {
     renderIcons([
       endpoint({ protocol: 'openai-completions' }),
       endpoint({ protocol: 'openai-responses' }),
       endpoint({ protocol: 'anthropic-messages' }),
+      endpoint({ protocol: 'google-gemini' }),
     ])
 
     expect(screen.getByLabelText('OpenAI Completions')).toBeTruthy()
     expect(screen.getByLabelText('OpenAI Responses')).toBeTruthy()
     expect(screen.getByLabelText('Anthropic Messages')).toBeTruthy()
+    expect(screen.getByLabelText('Google Gemini')).toBeTruthy()
   })
 
   it('一个端点都没有时是个空容器，不崩', () => {
@@ -114,6 +116,12 @@ describe('协议转换图标', () => {
 
     expect(iconLabels()).toHaveLength(1)
     expect(iconLabels()[0]).toBe('OpenAI Responses')
+  })
+
+  it('google-gemini 暂不支持协议转换，启用转换也不补图标', () => {
+    renderIcons([endpoint({ protocol: 'google-gemini', protocolConversionEnabled: true })])
+
+    expect(iconLabels()).toEqual(['Google Gemini'])
   })
 
   it('多个端点各自算各自的，互不影响', () => {

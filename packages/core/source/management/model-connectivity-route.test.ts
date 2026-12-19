@@ -224,6 +224,39 @@ describe('model connectivity test route', () => {
     expect(headers).toMatchObject({ 'x-api-key': 'sk-secret', 'anthropic-version': '2023-06-01' })
   })
 
+  it('Google Gemini 把草稿模型拼进真实 generateContent 地址并使用 x-goog-api-key', async () => {
+    const provider = await createProvider({ name: 'Google', apiKeyReference: 'key_google', enabled: true })
+    await createProviderEndpoint({
+      providerId: provider.id,
+      protocol: 'google-gemini',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models',
+    })
+    mockUpstream(200)
+
+    const response = mockResponse()
+    await modelConnectivityRoutes.invoke('/api/model/connectivity-test', response, {
+      providerId: provider.id,
+      modelName: 'gemini-2.5-pro',
+      endpoints: [{ protocol: 'google-gemini', endpointUrl: '' }],
+    })
+
+    expect(requestedUrl()).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent')
+    expect(requestedOptions()).toMatchObject({
+      hostname: 'generativelanguage.googleapis.com',
+      path: '/v1beta/models/gemini-2.5-pro:generateContent',
+    })
+    expect((vi.mocked(coreNetworkClient.requestHttpBuffered).mock.calls[0][1].headers as Record<string, string>))
+      .toMatchObject({ 'x-goog-api-key': 'sk-secret' })
+    expect(JSON.parse(String(vi.mocked(coreNetworkClient.requestHttpBuffered).mock.calls[0][2]))).toEqual({
+      contents: [{ role: 'user', parts: [{ text: 'Hi' }] }],
+    })
+    expect(resultsOf(response)[0]).toMatchObject({
+      protocol: 'google-gemini',
+      endpointUrl: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent',
+      success: true,
+    })
+  })
+
   it('上游 401 单列为凭证被拒，并带上供应商自己的超时', async () => {
     const provider = await createProvider({ name: 'Rejected', apiKeyReference: 'key_rejected', enabled: true })
     await createProviderEndpoint({ providerId: provider.id, protocol: 'openai-completions', url: 'https://api.example.com/v1/chat/completions' })

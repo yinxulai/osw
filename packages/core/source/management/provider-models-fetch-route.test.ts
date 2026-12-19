@@ -103,6 +103,35 @@ describe('fetch provider models route', () => {
     expect(data.attempts).toEqual([])
   })
 
+  it('Gemini 端点填到 /v1beta/models 时按模型集合拉取并使用 x-goog-api-key', async () => {
+    const provider = await createProvider({ name: 'Google', apiKeyReference: 'key_google', enabled: true })
+    await createProviderEndpoint({
+      providerId: provider.id,
+      protocol: 'google-gemini',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models',
+    })
+    vi.mocked(secretStore.get).mockResolvedValue('sk-google')
+    mockUpstream(200, JSON.stringify({
+      models: [{ name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', publisher: 'google' }],
+    }))
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'google-gemini',
+      providerId: provider.id,
+    })
+
+    const data = payloadData(response) as { models: unknown[]; matchedUrl: string }
+    expect(data.matchedUrl).toBe('https://generativelanguage.googleapis.com/v1beta/models')
+    expect(data.models).toEqual([
+      { id: 'gemini-2.5-pro', ownedBy: 'google', displayName: 'Gemini 2.5 Pro', createdTime: null },
+    ])
+    expect(coreNetworkClient.requestHttpBuffered).toHaveBeenCalledTimes(1)
+    const options = vi.mocked(coreNetworkClient.requestHttpBuffered).mock.calls[0][1]
+    expect(options.path).toBe('/v1beta/models')
+    expect(options.headers).toMatchObject({ 'x-goog-api-key': 'sk-google' })
+  })
+
   it('用端点地址之外传来的 baseUrl 与 apiKey 也能探测，不查库', async () => {
     mockUpstream(200, JSON.stringify({ data: [{ id: 'claude-3' }] }))
 

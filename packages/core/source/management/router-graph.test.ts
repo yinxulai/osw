@@ -133,6 +133,31 @@ describe('router run route', () => {
     expect(reported).toEqual(result!.trace.map(step => ({ name: 'workflow_node_executed', node_kind: step.kind })))
   })
 
+  it('试运行也会把 Gemini 的 URL 模型投影到 request.body.model，与真实入口一致', async () => {
+    const response = mockResponse()
+    await routerRunRoutes.invoke('/api/router/run', response, {
+      graph: createDefaultPolicyGraph([
+        { modelId: 'default', enabled: true },
+        { modelId: 'gemini-2.5-pro', enabled: true },
+      ]),
+      inputPayload: {
+        logicalModels: [
+          { modelId: 'default', enabled: true },
+          { modelId: 'gemini-2.5-pro', enabled: true },
+        ],
+        request: {
+          path: '/v1beta/models/gemini-2.5-pro:generateContent',
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
+        },
+      },
+    })
+
+    const result = responseData(response) as { outputPayload: { route: { modelIds: string[] } } }
+    expect(result.outputPayload.route.modelIds).toEqual(['gemini-2.5-pro'])
+  })
+
   it('图不合法时拒绝执行', async () => {
     const response = mockResponse()
     await routerRunRoutes.invoke('/api/router/run', response, {

@@ -32,13 +32,13 @@
 
 | 词 | 类型 | 取值 | 含义 | 从哪读出来 |
 | --- | --- | --- | --- | --- |
-| **协议** | `Protocol` | `openai-completions` / `openai-responses` / `anthropic-messages` | 报文怎么读 | 端点匹配（method + path） |
+| **协议** | `Protocol` | `openai-completions` / `openai-responses` / `anthropic-messages` / `google-gemini` | 报文怎么读 | 端点匹配（method + path） |
 | **传输形态** | `TransportKind` | `http` / `http-stream` / `websocket` | 这一跳的字节在线上长什么样 | 客户端跳：封装描述；上游跳：URL scheme |
 
 `TransportKind` 是**每一跳各自一个**的事实，两跳的读法不同但都不需要猜：
 
-- **客户端跳**：入口认路径选出端点声明之后，读该端点的**唯一封装** `ProtocolEnvelope.resolveTransport(input)` —— 对 JSON 封装就是看请求体里的 `stream` 字段（`stream: true` → `http-stream`，否则 `http`）。它是**事实陈述**，不是凭印象写死的假设；返回取值而不是 `boolean`，调用方不必自己把 `true` 翻译成 `'http-stream'`，也就不会有两处翻得不一样。
-- **上游跳**：`routing/upstream-url.ts` 的 `resolveUpstreamTransport(url, 客户端形态)` —— `wss://` / `ws://` 得 `websocket`，否则**镜像客户端跳**。镜像不是「客户端偏好决定上游」，而是**忠实转发**：我们原样把 `stream` 字段转发过去（`native-adapter.ts` 的 `prepareRequest` 只重写模型名），客户端要什么形态就发什么形态，上游该回什么由它自己那份请求决定。
+- **客户端跳**：入口认路径选出端点声明之后，读该端点的**唯一封装** `ProtocolEnvelope.resolveTransport(input)` —— OpenAI / Anthropic 的 JSON 封装看请求体里的 `stream` 字段（`stream: true` → `http-stream`，否则 `http`）；Gemini 的封装看路径里的 action（`:streamGenerateContent` → `http-stream`，`:generateContent` → `http`）。它是**事实陈述**，不是凭印象写死的假设；返回取值而不是 `boolean`，调用方不必自己把 `true` 翻译成 `'http-stream'`，也就不会有两处翻得不一样。
+- **上游跳**：`routing/upstream-url.ts` 的 `resolveUpstreamTransport(url, 客户端形态)` —— `wss://` / `ws://` 得 `websocket`，否则**镜像客户端跳**。镜像不是「客户端偏好决定上游」，而是**忠实转发**：OpenAI / Anthropic 原样把 `stream` 字段转发过去，Gemini 原生适配器在渠道的 `/v1beta/models` 端点后拼上模型名与客户端形态对应的 action（流式补 `alt=sse`），正文都不被添加 `model` 或 `stream` 字段。
 
 **实现层怎么表达「连接方式」**：传输实现自己声明它服务哪几档——`transports/http.ts` 写 `transports: ['http', 'http-stream']`。这两档在建连、TLS、超时、abort、出网方式上**一字不差**（该文件全文不读响应头），差别只在响应体怎么分帧，而那是**封装**的属性。因此同一条 HTTP 实现天然覆盖两档，不需要两套执行器，也不存在「把流式需求漏进连接层」的机会。
 
@@ -76,12 +76,12 @@
 
 出口的分派依据只有客户端跳的 `transport`（预期），响应头只用来选解析器与**校验**预期；两者不一致时该次尝试记 `transportMismatch` → 按切换策略换下一个候选，并打一条 `[proxy] transport mismatch …` 的告警。比较是**双向**的：客户端要非流式而收到 SSE、以及客户端要流式而收到整包，都算预期落空——只查一个方向时，「客户端没要流、上游硬塞流」这一类会被当成成功交给协议层解析。
 
-**为什么预期不是响应期才知道的。** 「客户端要流式还是非流式」只在客户端跳存在，而上游跳根本没有这个声明——上游只会收到一个请求体。关键在于：我们**自己把 `stream` 字段转发过去**（`native-adapter.ts:13` 的 `prepareRequest` 只重写模型名，`stream` 原样透传），并且当我们转发 `stream: false` 时上游看到的就是 `stream: false`。因此：
+**为什么预期不是响应期才知道的。** 「客户端要流式还是非流式」只在客户端跳存在，而上游跳根本没有这个声明——上游只会收到一个请求体。关键在于：我们**把客户端的流式形态忠实转成上游请求**——OpenAI / Anthropic 由 `native-adapter.ts` 的 `prepareRequest` 原样转发 `stream` 字段（只重写模型名），Gemini 由原生适配器在渠道端点后拼上对应 action（`:streamGenerateContent` 补 `alt=sse`，非流式用 `:generateContent`）。因此：
 
 | 客户端 `transport` | 我们转发给上游的 | 上游**应当**回的 | 上游回了另一个 |
 | --- | --- | --- | --- |
-| `http-stream` | `stream: true` | SSE 分帧 | 上游违约 |
-| `http` | `stream: false` | 整包 JSON | 上游违约 |
+| `http-stream` | `stream: true`（Gemini 为 `:streamGenerateContent`） | SSE 分帧 | 上游违约 |
+| `http` | `stream: false`（Gemini 为 `:generateContent`） | 整包 JSON | 上游违约 |
 
 两行对称：上游回了另一个，都是它没有按我们转发的请求作答。**没有哪一行需要代它兜底。** 于是：
 
@@ -165,7 +165,7 @@ flowchart TD
   end
   subgraph L1[适配层 adapters]
     A1[HttpTransport]
-    A3[openai-completions / openai-responses / anthropic-messages]
+    A3[openai-completions / openai-responses / anthropic-messages / google-gemini]
   end
   L4 -->|只依赖| C
   L3 -->|只依赖| C
@@ -210,7 +210,7 @@ ingress(protocol, 客户端跳形态) ──protocol→protocol 转换──► 
 
 形态是**每一跳各自的事实**，两跳各有各的来源：
 
-- **客户端跳**：入口认路径选出 `EndpointSpec` 之后，读它的封装 `resolveTransport(input)`（JSON 封装看请求体里的 `stream`）；
+- **客户端跳**：入口认路径选出 `EndpointSpec` 之后，读它的封装 `resolveTransport(input)`（OpenAI / Anthropic 的 JSON 封装看请求体里的 `stream`，Gemini 的封装看 URL 里的 action）；
 - **上游跳**：`resolveUpstreamTransport(target.url, 客户端跳形态)`——`wss://` 得 `websocket`，否则镜像客户端跳。
 
 **上游目标上不存形态。** `UpstreamTarget` 只有地址，没有形态字段：形态是每次尝试前现算的，存一份只会多一个会漂移的副本。规划器唯一需要知道的形态事实是「这个端点的地址是不是 WS」（`isWebSocketEndpoint`），用来拒绝跨形态的协议转换。
@@ -617,9 +617,9 @@ flowchart TD
 - [x] 新增一个修改能力只需注册 `Modifier`，不改内核；未匹配修改器时字节逐帧透传
 - [x] 无匹配的 `buffered` 修改器时，流式响应不做任何缓冲（与 [proxy.md](./proxy.md) 行为一致）
 - [x] `attempt-executor.ts` 保留为候选循环编排，帧搬运在 `kernel/relay.ts`（有意的分工，不是待办）
-- [x] HTTP 路径（`chat/completions`、`completions`、`embeddings`、`messages`、`responses`）行为与 [proxy.md](./proxy.md) 的契约一致
+- [x] HTTP 路径（`chat/completions`、`completions`、`embeddings`、`messages`、`responses`、Gemini `generateContent` / `streamGenerateContent`）行为与 [proxy.md](./proxy.md) 的契约一致
 - [x] 形态不进入接口身份：`openai-responses` 只有 `responses` 一个 endpoint（`match` 里两条入口路由都不带形态条件），不存在 `responses-websocket` 这样的 id（`registry.test.ts`）
-- [x] 形态不是匹配条件：`RouteMatcher` 只有 `(method, path)`，封装描述里没有形态字段；同一个 `(method, path)` 会同时接受 `http` 与 `http-stream`（形态由 `Envelope.resolveTransport` 从请求体读出，`json-envelope.test.ts` 断言 `stream: true` → `http-stream`）
+- [x] 形态不是匹配条件：`RouteMatcher` 只有 `(method, path)`，封装描述里没有形态字段；同一个 `(method, path)` 会同时接受 `http` 与 `http-stream`（形态由 `Envelope.resolveTransport` 从请求体或 URL action 读出，`json-envelope.test.ts` / `google-gemini/envelope.test.ts` 各自钉住两类封装）
 - [x] 客户端跳的形态是显式事实：`ExchangeView.transport` / `RequestContext.transport` 由入口从封装描述写入，`request-entry` 有断言
 - [x] 双向交换与单工尝试共用同一份搬运与收尾：`relayAttempt` 与 `relayConnected` 共用 `runRelay`，上游只断一次是内核不变式（`kernel/relay.test.ts` 断言 abort 次数为 1）
 - [x] `/v1/models` 由 `LocalEndpoint` 提供（`local/registry.ts` 是唯一声明处），`proxy-runtime.ts` 不再包含任何业务分支

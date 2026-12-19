@@ -22,8 +22,9 @@
 |------|----------|------|
 | OpenAI Completions / OpenAI Responses | Bearer Token | `Authorization: Bearer <apiKey>` |
 | Anthropic Messages | Header | `x-api-key: <apiKey>`，并附带协议版本头 |
+| Google Gemini | Header | `x-goog-api-key: <apiKey>` |
 
-协议清单与认证预设以 `packages/contracts/source/protocols.ts` 的 `PROTOCOL_AUTH_PRESETS` 为准；当前不支持 Gemini 或自定义协议，因此没有「由适配器自定认证」这类行。
+协议清单与认证预设以 `packages/contracts/source/protocols.ts` 的 `PROTOCOL_AUTH_PRESETS` 为准；当前包含以上四种协议，自定义协议暂不支持，因此没有「由适配器自定认证」这类行。Gemini 的渠道端点 URL 填完整地址到 `/v1beta/models` 即可；发往上游时由代理在其后拼接 `/{model}:generateContent` 或 `/{model}:streamGenerateContent?alt=sse`（模型变量以 `{model}` 表示）。
 
 ### 健康状态（运行时）
 

@@ -2,8 +2,9 @@
  * 代理入口的路径匹配器（与 `node:http` 分发无关）。
  *
  * 管理服务的 HTTP 分发已经迁到 `defineServer` / `defineRouter`，这里只保留代理侧
- * 「按方法与路径挑选本地端点或协议入口」所需的最小匹配能力。入口路径都是字面量
- * （不含参数占位），因此按归一化后的字符串精确比较即可。
+ * 「按方法与路径挑选本地端点或协议入口」所需的最小匹配能力。路径可以是字面量，
+ * 也可以包含 `{name}` 参数段（例如 Gemini 的 `/models/{model}:generateContent`）。
+ * 字面量优先于参数模式，避免动态入口吞掉更具体的接口。
  */
 export type HttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT'
 
@@ -13,6 +14,7 @@ export const HTTP_METHODS: readonly HttpMethod[] = ['DELETE', 'GET', 'PATCH', 'P
 interface PathRoute<THandler> {
   method: HttpMethod
   path: string
+  pattern: RegExp | null
   handler: THandler
 }
 
@@ -53,7 +55,8 @@ export class PathRouter<THandler> {
   }
 
   private add(method: HttpMethod, path: string, handler: THandler): this {
-    this.routes.push({ method, path: normalizePathname(path), handler })
+    const normalized = normalizePathname(path)
+    this.routes.push({ method, path: normalized, pattern: compilePathPattern(normalized), handler })
     return this
   }
 }
@@ -68,4 +71,33 @@ function findRoute<THandler>(routes: readonly PathRoute<THandler>[], method: str
   const normalizedMethod = method?.toUpperCase()
   const normalizedPath = normalizePathname(pathname)
   return routes.find(route => route.method === normalizedMethod && route.path === normalizedPath)
+    ?? routes.find(route => route.method === normalizedMethod && route.pattern?.test(normalizedPath) === true)
+}
+
+function compilePathPattern(path: string): RegExp | null {
+  if (!path.includes('{') && !path.includes('}')) return null
+
+  let source = '^'
+  let cursor = 0
+  for (const match of path.matchAll(/\{([^{}]*)\}/g)) {
+    const index = match.index ?? 0
+    const literal = path.slice(cursor, index)
+    assertNoStrayBraces(literal, path)
+    source += escapeRegExp(literal)
+    const name = match[1]
+    if (!/^[A-Za-z0-9_]+$/.test(name)) throw new Error(`Invalid path parameter in route pattern: ${path}`)
+    source += '([^/]+)'
+    cursor = index + match[0].length
+  }
+  const tail = path.slice(cursor)
+  assertNoStrayBraces(tail, path)
+  return new RegExp(`${source}${escapeRegExp(tail)}$`)
+}
+
+function assertNoStrayBraces(part: string, path: string): void {
+  if (part.includes('{') || part.includes('}')) throw new Error(`Invalid path parameter in route pattern: ${path}`)
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
