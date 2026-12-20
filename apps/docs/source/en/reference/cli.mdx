@@ -66,7 +66,7 @@ docker compose up --build -d
 
 The console is at `http://127.0.0.1:9301` and the proxy is at `http://127.0.0.1:9300`. Data persists in the `osw-data` named volume mounted at `/data`.
 
-Released images are published to GitHub Container Registry as `ghcr.io/yinxulai/osw`. `latest` tracks stable releases, `next` tracks prereleases, and every release keeps its exact version tag:
+Released images are published to GitHub Container Registry as `ghcr.io/yinxulai/osw` for `linux/amd64` and `linux/arm64`. `latest` tracks stable releases, `next` tracks prereleases, and every release keeps its exact version tag:
 
 ```bash
 docker pull ghcr.io/yinxulai/osw:latest

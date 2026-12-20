@@ -433,7 +433,7 @@ CI（`.github/workflows/ci.yml`）与发布（`release.yml`）共用 `.github/ac
 **Docker 镜像发布**是 `release.yml` 里的 `publish-docker` job（同样 `needs: [prepare, publish]`），推送到 GitHub Container Registry 的 `ghcr.io/<owner>/<repo>`，当前仓库即 `ghcr.io/yinxulai/osw`。
 
 - 每次发布都推精确版本标签（如 `1.3.5` 或 `1.4.0-beta.1`）；正式版额外推 `latest`，预发布版额外推 `next`，与 npm 的 dist-tag 同语义，避免 beta 覆盖默认拉取的镜像。
-- 当前只构建 `linux/amd64`，与已实测的容器运行架构一致。
+- 通过 QEMU + Buildx 交叉构建 `linux/amd64` 与 `linux/arm64`，每个标签都指向包含两个平台的多架构 manifest list。
 - job 独立声明 `contents: read` + `packages: write`，使用内置 `GITHUB_TOKEN` 登录 GHCR，不需要仓库级 PAT。
 - 构建时通过 build arg 把 `NPM_REGISTRY` 固定为 `https://registry.npmjs.org/`；Dockerfile 的 `pnpm install --ignore-scripts` 跳过 Electron 下载，镜像层缓存使用 GitHub Actions cache。
 - 新 package 的可见性由 GitHub package 设置控制；若要支持匿名 `docker pull`，首次发布后需要在 package 设置里把可见性设为 public。

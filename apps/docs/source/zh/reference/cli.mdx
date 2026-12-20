@@ -66,7 +66,7 @@ docker compose up --build -d
 
 控制台地址是 `http://127.0.0.1:9301`，代理地址是 `http://127.0.0.1:9300`。数据保存在挂载到 `/data` 的 `osw-data` 命名卷里。
 
-发布版本同时推送到 GitHub Container Registry，镜像名为 `ghcr.io/yinxulai/osw`。`latest` 跟随正式版，`next` 跟随预发布版，每个版本还会保留精确版本号标签：
+发布版本同时推送到 GitHub Container Registry，镜像名为 `ghcr.io/yinxulai/osw`，支持 `linux/amd64` 与 `linux/arm64`。`latest` 跟随正式版，`next` 跟随预发布版，每个版本还会保留精确版本号标签：
 
 ```bash
 docker pull ghcr.io/yinxulai/osw:latest

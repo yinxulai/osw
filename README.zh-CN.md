@@ -86,7 +86,7 @@ docker compose up --build -d
 
 控制台地址是 `http://127.0.0.1:9301`，代理地址是 `http://127.0.0.1:9300`；`osw-data` 卷会持久化数据库、日志和加密密钥。直接使用 `docker run` 的命令与安全边界见 [CLI Docker 指南](./apps/cli/README.md#docker)。
 
-发布镜像同时提供在 GitHub Container Registry：`ghcr.io/yinxulai/osw`（正式版用 `latest`，预发布版用 `next`，并保留精确版本标签）。
+发布镜像同时提供在 GitHub Container Registry：`ghcr.io/yinxulai/osw`，支持 `linux/amd64` 与 `linux/arm64`（正式版用 `latest`，预发布版用 `next`，并保留精确版本标签）。
 
 ## 界面预览
 

@@ -86,7 +86,7 @@ docker compose up --build -d
 
 The console listens at `http://127.0.0.1:9301` and the proxy at `http://127.0.0.1:9300`; the `osw-data` volume keeps databases, logs, and encrypted secrets. See [the CLI Docker guide](./apps/cli/README.md#docker) for the direct `docker run` command and security boundary.
 
-Released images are also available from GitHub Container Registry at `ghcr.io/yinxulai/osw` (`latest` for stable, `next` for prereleases, plus exact version tags).
+Released images are also available from GitHub Container Registry at `ghcr.io/yinxulai/osw` for `linux/amd64` and `linux/arm64` (`latest` for stable, `next` for prereleases, plus exact version tags).
 
 ## Screenshots
 

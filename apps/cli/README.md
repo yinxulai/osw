@@ -28,7 +28,7 @@ The data directory is `~/.osw` (`~/.osw-development` in development builds), sha
 
 ## Docker
 
-Released versions are published to GitHub Container Registry as `ghcr.io/yinxulai/osw`. `latest` tracks stable releases, `next` tracks prereleases, and every release keeps its exact version tag:
+Released versions are published to GitHub Container Registry as `ghcr.io/yinxulai/osw`. `latest` tracks stable releases, `next` tracks prereleases, and every release keeps its exact version tag. The published images support `linux/amd64` and `linux/arm64`:
 
 ```sh
 docker pull ghcr.io/yinxulai/osw:latest
