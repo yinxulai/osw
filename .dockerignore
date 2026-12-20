@@ -1,0 +1,16 @@
+.git
+.github
+.playwright-cli
+.turbo
+.local
+.native-build
+coverage
+node_modules
+**/node_modules
+output
+**/output
+release
+apps/cli/packages
+*.log
+npm-debug.log*
+pnpm-debug.log*

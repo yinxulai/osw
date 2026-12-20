@@ -283,7 +283,7 @@ async function main() {
   // 带对凭证 = 200：`osw --web` 能用、`osw stop` / `osw status` 也能用的根本原因。
   const statusWithToken = await postJson(managementPort, '/api/proxy/status', { token: apiToken, origin: browserOrigin })
   assert.equal(statusWithToken.status, 200, `POST /api/proxy/status with the token → ${statusWithToken.status}`)
-  assert.equal(statusWithToken.body?.success, true, 'the management API must answer with success: true')
+  assert.equal(statusWithToken.body?.status, 'SUCCESS', 'the management API must answer with status SUCCESS')
   const localStatus = await postJson(managementPort, '/api/proxy/status', { token: apiToken })
   assert.equal(localStatus.status, 200, 'the same token must work without any browser headers')
   // `Host` 不是访问控制：带着攻击者域名的请求照样拿得到页面（前端产物本来就是公开的）。
@@ -387,12 +387,15 @@ async function main() {
     'the stale instance lock must be taken over by the new instance',
   )
   const noWebIndex = await fetch(`http://127.0.0.1:${managementPort}/`)
-  assert.equal(noWebIndex.status, 404, '--no-web must not serve the console')
+  const noWebContentType = noWebIndex.headers.get('content-type') ?? ''
+  const noWebBody = await noWebIndex.text()
+  assert.doesNotMatch(noWebContentType, /text\/html/, '--no-web must not serve the console')
+  assert.equal(noWebBody.includes('window.__OSW__'), false, '--no-web must not inject the management token')
   // 页面没发出去，于是凭证只能从数据目录里读——`osw stop` / `osw status` 走的正是这条路。
   // 这一步因此同时证明了「没有页面也能用 API」与「凭证文件是真的能被另一个进程读到」。
   const stillAlive = await postJson(managementPort, '/api/proxy/status', { token: readManagementToken(dataDir) })
   assert.equal(stillAlive.status, 200, '--no-web must still expose the management API')
-  assert.equal(stillAlive.body?.success, true, '--no-web must still expose the management API')
+  assert.equal(stillAlive.body?.status, 'SUCCESS', '--no-web must still expose the management API')
   assertExitCode(await runOnce(['stop', '--data-dir', dataDir]), 0)
   assert.equal(
     fs.existsSync(path.join(dataDir, 'management.token')),

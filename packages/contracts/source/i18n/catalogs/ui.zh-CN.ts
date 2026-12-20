@@ -2157,12 +2157,13 @@ export const uiZhCN: Record<keyof typeof uiEn, MessageValue> = {
   'native.cli.option.version': '输出版本号',
   'native.cli.option.dataDir': '数据目录（默认：{default}）',
   'native.cli.option.host': '代理监听地址（默认：{default}）',
+  'native.cli.option.managementHost': '管理服务监听地址（默认：{default}）',
   'native.cli.option.proxyPort': '代理端口（默认：{default}）',
   'native.cli.option.managementPort': '管理端口（默认：{default}）',
   'native.cli.option.web': '由管理服务托管控制台（默认开启）',
   'native.cli.option.noWeb': '不托管控制台，只提供 HTTP API',
   'native.cli.option.json': '以 JSON 输出（仅 status）',
-  'native.cli.managementLoopback': '管理服务固定只监听 127.0.0.1：它本身没有鉴权，需要在别的机器上访问时请走 SSH 隧道。',
+  'native.cli.managementDefault': '管理服务默认只监听 127.0.0.1；Docker 映射端口时传 --management-host 0.0.0.0，并只把宿主机端口发布到 127.0.0.1。',
 
   'native.cli.start.title': 'OSW {version}（{environment}）',
   'native.cli.start.console': '控制台：{url}',
@@ -2173,6 +2174,8 @@ export const uiZhCN: Record<keyof typeof uiEn, MessageValue> = {
   'native.cli.start.hint': '按 Ctrl+C 停止。',
   'native.cli.start.exposedWarning': '注意：代理监听在 {host} 上，同网络内的其它设备可以直接访问它。',
   'native.cli.start.exposedHint': '代理不带鉴权。只想本机使用，就去掉 --host（默认只监听 127.0.0.1）。',
+  'native.cli.start.managementExposedWarning': '注意：管理服务监听在 {host} 上；控制台只会向 Host 为回环地址的请求注入本次启动凭证。',
+  'native.cli.start.managementExposedHint': '非回环监听仅用于容器端口映射或可信转发；宿主机只应把该端口发布到 127.0.0.1，不要直接暴露到公网。',
 
   'native.cli.stop.requesting': '正在请求 pid {pid} 退出……',
   'native.cli.stop.done': 'OSW 已停止。',

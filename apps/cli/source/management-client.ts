@@ -60,10 +60,10 @@ export async function callManagementApi(options: ManagementCallOptions): Promise
   if (!response.ok) return { ok: false, reason: 'rejected', status: response.status }
 
   try {
-    const payload = (await response.json()) as { success?: unknown; data?: unknown }
-    // 只认 `success: true`：管理 API 的响应体固定是 `ApiResponse`（见 @common/schemas），
+    const payload = (await response.json()) as { status?: unknown; data?: unknown }
+    // 只认 common 的统一成功信封：管理 API 固定返回 `ApiResponse`（见 @common/schemas），
     // 走到这里还拿到别的形状，说明对面不是我们的服务。
-    if (payload.success !== true) return { ok: false, reason: 'rejected', status: response.status }
+    if (payload.status !== 'SUCCESS') return { ok: false, reason: 'rejected', status: response.status }
     return { ok: true, data: payload.data }
   } catch {
     return { ok: false, reason: 'rejected', status: response.status }

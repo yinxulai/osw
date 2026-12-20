@@ -35,6 +35,7 @@ osw [command] [options]
 | --- | --- |
 | `--data-dir` | Data directory. |
 | `--host` | Proxy listen address. |
+| `--management-host` | Management listen address (default `127.0.0.1`). Set it to `0.0.0.0` for container port mapping. |
 | `--proxy-port` | Proxy port. |
 | `--management-port` | Management port. |
 | `--web` | Serve the console from the management service (on by default). |
@@ -43,8 +44,8 @@ osw [command] [options]
 | `--help` | Show help. |
 | `--version` | Print the version number. |
 
-<Callout title="The management service listens locally only" type="note">
-The management service always listens on `127.0.0.1` only: it has **no auth** of its own. To reach it from another machine, use an SSH tunnel.
+<Callout title="The management service defaults to loopback" type="note">
+The management service defaults to `127.0.0.1`, and every management API request must carry the launch token. For Docker port mapping, pass `--management-host 0.0.0.0`, but publish the host port on `127.0.0.1` only: the console injects its token only into requests whose `Host` is loopback.
 </Callout>
 
 ## Start
@@ -54,6 +55,47 @@ After starting it prints the console address, proxy address, management service 
 <Callout title="--host exposes an unauthenticated proxy" type="warning">
 When the proxy listens on a non-loopback address, other devices on the same network can reach it directly, and it **carries no auth**. If you only want local use, don't pass `--host` (it defaults to listening on `127.0.0.1` only).
 </Callout>
+
+## Docker
+
+The repository includes a multi-stage `Dockerfile` and `compose.yaml` that run the same CLI, databases, and configuration in a container:
+
+```bash
+docker compose up --build -d
+```
+
+The console is at `http://127.0.0.1:9301` and the proxy is at `http://127.0.0.1:9300`. Data persists in the `osw-data` named volume mounted at `/data`.
+
+Released images are published to GitHub Container Registry as `ghcr.io/yinxulai/osw`. `latest` tracks stable releases, `next` tracks prereleases, and every release keeps its exact version tag:
+
+```bash
+docker pull ghcr.io/yinxulai/osw:latest
+```
+
+Run the published image without Compose:
+
+```bash
+docker run --rm \
+  -p 127.0.0.1:9300:9300 \
+  -p 127.0.0.1:9301:9301 \
+  -v osw-data:/data \
+  ghcr.io/yinxulai/osw:latest
+```
+
+To build the current checkout locally instead:
+
+```bash
+docker build -t osw:local .
+```
+
+The image entrypoint is `osw`, so other commands follow the image name directly:
+
+```bash
+docker run --rm -v osw-data:/data osw:local status --data-dir /data --json
+docker run --rm osw:local --help
+```
+
+The default command is `start --data-dir /data --host 0.0.0.0 --management-host 0.0.0.0`. Those wildcard addresses are **inside the container**; Compose publishes the host ports on `127.0.0.1` only. Do not expose the management port directly to the public network: the proxy has no caller authentication, and console token injection is still bounded by a loopback `Host`.
 
 ## Status
 

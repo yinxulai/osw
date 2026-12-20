@@ -353,3 +353,62 @@ jobs:
           # `prepack`（apps/cli/scripts/prepack.mjs）会把迁移基线搬进包内的
           # `packages/core/drizzle`，这一步由 npm 自动触发。
           npm publish --access public --tag "$TAG"
+
+  # Docker 镜像与桌面安装包、npm CLI 共享同一个版本号，并且同样等 GitHub Release
+  # 创建成功后再发布，保证任何 registry 上的版本都能回溯到一份已发布的 Release。
+  #
+  # 推到 GHCR 而不是外部 registry：仓库内置的 GITHUB_TOKEN 就够用，不需要长期 PAT。
+  # job 级 permissions 会整体覆盖 workflow 级（后者要 contents: write 打 tag），
+  # 所以这里显式声明 checkout 所需的 contents: read 与推包所需的 packages: write。
+  publish-docker:
+    name: Publish Docker image to GHCR
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 精确版本标签始终发布；`latest` 只给正式版、`next` 只给预发布版，语义与 npm
+      # 的 dist-tag 一致，避免 beta 覆盖默认拉取的镜像。
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=${{ needs.prepare.outputs.version }}
+            type=raw,value=latest,enable=${{ needs.prepare.outputs.prerelease != 'true' }}
+            type=raw,value=next,enable=${{ needs.prepare.outputs.prerelease == 'true' }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.prepare.outputs.commit }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # 本地开发默认走 npmmirror；GitHub runner 上固定回官方 registry，
+          # 避免镜像构建依赖第三方镜像源的可用性。
+          build-args: |
+            NPM_REGISTRY=https://registry.npmjs.org/
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
