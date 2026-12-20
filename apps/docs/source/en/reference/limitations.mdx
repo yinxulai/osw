@@ -14,8 +14,8 @@ OSW is a **local LLM proxy** with clear boundaries. The following are **delibera
 ## Network & access
 
 - **No system-level proxy**: OSW does not take over global traffic; it serves only clients that explicitly point their Base URL at it.
-- **No remote access**: it is designed to run on this machine, listening on `127.0.0.1` by default. Exposing it to a LAN is a risk you take on yourself (it carries no auth).
-- **The management service listens locally only**: the management API always binds to `127.0.0.1`; to access it from another machine, use an SSH tunnel.
+- **No remote multi-user mode**: it is designed to run on this machine or in a local Docker container, listening on `127.0.0.1` by default. Exposing it to a LAN is a risk you take on yourself (the proxy carries no caller auth).
+- **The management service defaults to loopback**: the management API binds to `127.0.0.1` by default and requires the per-launch token. Docker port mapping can bind the container listener to `0.0.0.0`, but the host port must be published on `127.0.0.1` only; there is still no account login or remote multi-user mode.
 
 ## Protocol
 

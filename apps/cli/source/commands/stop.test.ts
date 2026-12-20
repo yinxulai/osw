@@ -77,6 +77,7 @@ const values: CliArguments = {
   version: false,
   dataDir: null,
   host: null,
+  managementHost: null,
   proxyPort: null,
   managementPort: null,
   serveWeb: true,

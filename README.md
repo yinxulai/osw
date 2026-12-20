@@ -76,6 +76,18 @@ Once installed, OSW lives in the system tray and checks for updates itself. Wind
 
 Next: [Up and running in three steps](#up-and-running-in-three-steps). For a feature-by-feature walkthrough, see the [`apps/docs`](./apps/docs) handbook (English and Chinese, a [Clarify](https://github.com/taicode-labs/clarify) site published to Cloudflare Workers).
 
+### Docker
+
+Run the headless CLI with the repository's `compose.yaml`:
+
+```bash
+docker compose up --build -d
+```
+
+The console listens at `http://127.0.0.1:9301` and the proxy at `http://127.0.0.1:9300`; the `osw-data` volume keeps databases, logs, and encrypted secrets. See [the CLI Docker guide](./apps/cli/README.md#docker) for the direct `docker run` command and security boundary.
+
+Released images are also available from GitHub Container Registry at `ghcr.io/yinxulai/osw` for `linux/amd64` and `linux/arm64` (`latest` for stable, `next` for prereleases, plus exact version tags).
+
 ## Screenshots
 
 The images below follow your GitHub theme and show the English interface.

@@ -182,6 +182,7 @@ function cliArguments(overrides: Partial<CliArguments> = {}): CliArguments {
     version: false,
     dataDir: DATA_DIRECTORY,
     host: null,
+    managementHost: null,
     proxyPort: null,
     managementPort: null,
     serveWeb: true,
@@ -322,7 +323,12 @@ describe('refusals before anything is started', () => {
 
 describe('a successful start', () => {
   it('hands core the same data directory, runtime config and a shutdown handshake', async () => {
-    const finished = await launch({ host: '0.0.0.0', proxyPort: 9400, managementPort: 9401 })
+    const finished = await launch({
+      host: '0.0.0.0',
+      managementHost: '0.0.0.0',
+      proxyPort: 9400,
+      managementPort: 9401,
+    })
     expect(await stopAndWait(finished)).toBe(0)
 
     const options = mocks.startOptions!
@@ -332,6 +338,7 @@ describe('a successful start', () => {
     expect(options.runtimeConfig.appVersion).toBe(__CLI_VERSION__)
     expect(options.runtimeConfig.proxyHost).toBe('0.0.0.0')
     expect(options.runtimeConfig.proxyPort).toBe(9400)
+    expect(options.runtimeConfig.managementHost).toBe('0.0.0.0')
     expect(options.runtimeConfig.managementPort).toBe(9401)
     // 凭证属于「这一次进程启动」：由命令行自己生成后交给 core，不是服务里再算一遍。
     expect(options.runtimeConfig.managementToken).toBeTypeOf('string')
@@ -416,6 +423,16 @@ describe('a successful start', () => {
 
     // 只看代理暴露那句：stderr 上还可能躺着 Node 自己的原生警告，那些不归这里管。
     expect(stderr.join('')).not.toContain('Warning: the proxy')
+  })
+
+  it('warns when the management service is reachable outside the container loopback', async () => {
+    const finished = await launch({ managementHost: '0.0.0.0' })
+    expect(await stopAndWait(finished)).toBe(0)
+
+    const output = stderr.join('')
+    expect(output).toContain('Warning: the management service listens on 0.0.0.0')
+    expect(output).toContain('publish the host port on 127.0.0.1 only')
+    expect(stdout.join('')).not.toContain('Warning:')
   })
 })
 

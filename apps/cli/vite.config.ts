@@ -33,6 +33,11 @@ export default defineConfig({
       '@common': fileURLToPath(new URL('../../packages/contracts/source', import.meta.url)),
       '@server': fileURLToPath(new URL('../../packages/core/source', import.meta.url)),
     },
+    // CLI 的产物在 Node 里运行，但 Vite 默认按浏览器偏好解析依赖。Fastify 依赖的 pino
+    // 一旦落到 browser.js，就没有 module.exports.symbols，启动时会崩在
+    // `Cannot destructure property 'serializersSym'`（桌面服务构建也踩过同一处）。
+    // `platform: 'node'` 只影响条件与 CJS 互操作，不改变 entry 字段优先级，所以显式去掉 browser。
+    mainFields: ['module', 'main'],
   },
   build: {
     outDir: fileURLToPath(new URL('./output', import.meta.url)),

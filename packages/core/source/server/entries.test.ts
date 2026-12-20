@@ -66,6 +66,17 @@ describe('startManagementServer', () => {
     await expect(first).resolves.toBe(await second)
   })
 
+  it('leaves process signal ownership to the host', async () => {
+    const events = ['SIGINT', 'SIGTERM', 'uncaughtException', 'unhandledRejection'] as const
+    const before = new Map(events.map(event => [event, new Set(process.listeners(event))]))
+
+    await start()
+
+    for (const event of events) {
+      expect(process.listeners(event)).toHaveLength(before.get(event)!.size)
+    }
+  })
+
   it('rejects a port it cannot bind and forgets the failed attempt', async () => {
     const blocker = http.createServer()
     await new Promise<void>(resolve => blocker.listen(0, '127.0.0.1', resolve))

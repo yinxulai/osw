@@ -2163,12 +2163,13 @@ Score request size in a sandbox script, then route by score band to different lo
   'native.cli.option.version': 'Print the version',
   'native.cli.option.dataDir': 'Data directory (default: {default})',
   'native.cli.option.host': 'Proxy listen host (default: {default})',
+  'native.cli.option.managementHost': 'Management listen host (default: {default})',
   'native.cli.option.proxyPort': 'Proxy port (default: {default})',
   'native.cli.option.managementPort': 'Management port (default: {default})',
   'native.cli.option.web': 'Serve the console from the management service (default: on)',
   'native.cli.option.noWeb': 'Do not serve the console; only the HTTP API is available',
   'native.cli.option.json': 'Print JSON instead of text (status only)',
-  'native.cli.managementLoopback': 'The management service always listens on 127.0.0.1: it has no authentication, so remote access has to go through an SSH tunnel.',
+  'native.cli.managementDefault': 'The management service defaults to 127.0.0.1. For Docker port mapping, pass --management-host 0.0.0.0 and publish host ports on 127.0.0.1 only.',
 
   'native.cli.start.title': 'OSW {version} ({environment})',
   'native.cli.start.console': 'Console: {url}',
@@ -2179,6 +2180,8 @@ Score request size in a sandbox script, then route by score band to different lo
   'native.cli.start.hint': 'Press Ctrl+C to stop.',
   'native.cli.start.exposedWarning': 'Warning: the proxy listens on {host}, so any device on the same network can reach it.',
   'native.cli.start.exposedHint': 'The proxy is not authenticated. Drop --host to keep it on 127.0.0.1.',
+  'native.cli.start.managementExposedWarning': 'Warning: the management service listens on {host}; the console injects its launch token only into requests whose Host is loopback.',
+  'native.cli.start.managementExposedHint': 'Non-loopback management listeners are for container port mapping or trusted forwarding; publish the host port on 127.0.0.1 only and do not expose it to the public network.',
 
   'native.cli.stop.requesting': 'Asking pid {pid} to stop...',
   'native.cli.stop.done': 'OSW stopped.',

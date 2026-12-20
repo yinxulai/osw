@@ -22,6 +22,39 @@ let instance: FastifyInstance | null = null
 let startupPromise: Promise<Server> | null = null
 let tokenFileDataDir: string | null = null
 
+const FRAMEWORK_SIGNAL_EVENTS = ['SIGINT', 'SIGTERM', 'uncaughtException', 'unhandledRejection'] as const
+type FrameworkSignalEvent = (typeof FRAMEWORK_SIGNAL_EVENTS)[number]
+type ProcessListener = (...args: unknown[]) => void
+
+/**
+ * `@taicode/common-server` 的 `startServer()` 默认把当前进程当成最终宿主：收到
+ * `SIGTERM` / `SIGINT` 时先关 Fastify，再用 `process.exit()` 结束整个进程。
+ *
+ * OSW 的进程归属恰好相反：桌面形态由 Electron 主进程通过 RPC 关闭服务；CLI 形态
+ * 还要先停代理、关数据库、删运行时文件与 token。框架若抢先 `process.exit()`，
+ * 命令行会在收尾中途被截断（Docker 的 `SIGTERM` 就能稳定复现），留下旧锁与凭证。
+ *
+ * 因而在 `startServer()` 返回后摘掉它新增的四个进程级监听器，进程信号统一由宿主
+ * 管理。Fastify 自己的 `onClose` 清理不受影响，关闭实例时框架再次 remove 也只是 no-op。
+ */
+function snapshotProcessListeners(): Map<FrameworkSignalEvent, Set<ProcessListener>> {
+  return new Map(
+    FRAMEWORK_SIGNAL_EVENTS.map(event => [
+      event,
+      new Set(process.listeners(event) as unknown as ProcessListener[]),
+    ]),
+  )
+}
+
+function removeAddedProcessListeners(snapshot: Map<FrameworkSignalEvent, Set<ProcessListener>>): void {
+  for (const event of FRAMEWORK_SIGNAL_EVENTS) {
+    const previous = snapshot.get(event) ?? new Set<ProcessListener>()
+    for (const listener of process.listeners(event) as unknown as ProcessListener[]) {
+      if (!previous.has(listener)) process.removeListener(event, listener)
+    }
+  }
+}
+
 /**
  * 启动管理服务：构造 `defineServer` 产物 → common `startServer` → 监听成功后写凭证文件 →
  * 返回底层 Node `Server`（`ServerRuntime` 用它读 `listening` 与强制断开连接）。
@@ -45,6 +78,7 @@ export function startManagementServer(options: ManagementServerOptions = {}): Pr
 
   const startup = (async (): Promise<Server> => {
     let started: FastifyInstance
+    const listenersBefore = snapshotProcessListeners()
     try {
       started = await startServer(server, { host, port })
     } catch (error) {
@@ -52,6 +86,7 @@ export function startManagementServer(options: ManagementServerOptions = {}): Pr
       tokenFileDataDir = null
       throw error
     }
+    removeAddedProcessListeners(listenersBefore)
     // 凭证文件必须在 resolve 之前写好：调用方拿到 server 就会去用（或者去停），
     // 而 `osw stop` 靠的正是这份文件。
     try {
