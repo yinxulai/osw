@@ -49,7 +49,7 @@ vi.mock('@/api/runtime', () => ({
   settingsApi: {
     get: async () => {
       state.requests += 1
-      return { success: true, data: state.value }
+      return { status: 'SUCCESS', message: '', data: state.value }
     },
   },
 }))

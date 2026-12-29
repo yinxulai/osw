@@ -1,17 +1,17 @@
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { useCore } from '@taicode/common-web/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleSlash, RefreshCw } from 'lucide-react'
 import { PageContent, PageHeader, PageLayout } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useTranslation } from '@/i18n/provider'
-import { clientConfigKeys, useClientConfigOverview } from '@/data/client-config'
+import { clientConfigKeys } from '@/data/client-config'
 import { routePaths } from '@/routing/routes'
 import { ClientDetailSkeleton } from './components/client-detail-skeleton'
-import { CoverageBadge } from './components/coverage-badge'
 import { ConfigEditorBody } from './components/config-editor-body'
 import { VersionMenu } from './components/version-menu'
 import { useClientConfigEditor } from './hooks/use-client-config-editor'
+import { useAppearanceSearch } from '@/web/search'
 
 /**
  * 单个客户端的详情与编辑。
@@ -31,12 +31,15 @@ import { useClientConfigEditor } from './hooks/use-client-config-editor'
  *
  * 所有文件读写都走管理服务，界面只报「客户端 X 的 Y 文件」，路径永远不由界面拼出来。
  */
-export function ClientConfigDetailPage() {
+interface ClientConfigDetailPageProps {
+  params: { clientKey: string }
+}
+
+export function ClientConfigDetailPage(props: ClientConfigDetailPageProps) {
   const t = useTranslation()
-  const navigate = useNavigate()
-  // 详情子路由带 `$clientKey`，列表索引页没有，`strict: false` 拿到整个路由树的参数并集。
-  const { clientKey = '' } = useParams({ strict: false })
-  const overviewItem = useClientConfigOverview().find(item => item.clientKey === clientKey)
+  const { router } = useCore()
+  const appearance = useAppearanceSearch()
+  const clientKey = props.params.clientKey ?? ''
   const queryClient = useQueryClient()
 
   /*
@@ -51,20 +54,13 @@ export function ClientConfigDetailPage() {
   const active = editor.files.find(file => file.filePath === editor.activeFilePath) ?? editor.files[0]
   const dirtyCount = dirtyFilePaths.length
 
-  const backToList = () => void navigate({ to: routePaths.clientConfig })
+  const backToList = () => router.navigate(routePaths.clientConfig, { search: appearance })
 
   return (
     <PageLayout>
       <PageHeader
         breadcrumb={client?.name ?? clientKey}
         title={client?.name ?? clientKey}
-        // 标题后面只挂状态徽标：名字本身已经把身份说清楚了，再塞一枚品牌图标，读起来是「名字 + 两个徽标」
-        // ——需要图标帮忙分辨的是列表页的每一行，那里才有它的位置。
-        titleAdornment={
-          overviewItem && (
-            <CoverageBadge autoFill={overviewItem.autoFill} coverage={overviewItem.coverage} pendingChanges={overviewItem.pendingChanges} />
-          )
-        }
         description={t(configurable ? 'clientConfig.detail.description' : 'clientConfig.detail.descriptionManual')}
         // 写入这件事只有一处：保存写的是编辑器里全部改动过的文件，撤销只退当前展开的那一份。
         // 客户端还没到手时不摆这两颗按钮——那会儿既没有「当前文件」，也谈不上改动。

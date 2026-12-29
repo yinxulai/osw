@@ -117,7 +117,7 @@ export function LogRow(props: LogRowProps) {
         {formatLogTimestamp(log.timestamp, locale)}
       </TableCell>
       <TableCell className={cn(tableCellClass, 'py-1.5')}>
-        <span className={cn('inline-flex items-center rounded px-1.5 py-0.5 font-mono system-2xs-medium tracking-wide', meta.badgeClass)}>
+        <span className={cn('inline-flex items-center rounded px-1.5 py-0.5 font-mono system-2xs-medium', meta.badgeClass)}>
           {meta.label}
         </span>
       </TableCell>

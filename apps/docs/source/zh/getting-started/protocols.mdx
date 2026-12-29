@@ -1,31 +1,34 @@
 ---
 title: 本服务支持的协议
-description: OpenAI Chat Completions / Responses、Anthropic Messages 三种协议，以及协议转换。
+description: OpenAI Chat Completions / Responses、Anthropic Messages、Google Gemini 四种协议，以及协议转换。
 keywords:
   - 协议
   - Chat Completions
   - Responses
   - Anthropic
+  - Gemini
   - 协议转换
 ---
 
 # 本服务支持的协议
 
-OSW 接受三种上游协议，并在同一个端口上识别它们。
+OSW 接受四种上游协议，并在同一个端口上识别它们。
 
 | 协议 | 端点 | 典型客户端 |
 | --- | --- | --- |
 | OpenAI Chat Completions | `/v1/chat/completions` | 绝大多数 OpenAI 兼容工具 |
 | OpenAI Responses | `/v1/responses` | Codex 等 |
 | Anthropic Messages | `/v1/messages` | Claude Code 等 |
+| Google Gemini | `/v1beta/models/{model}:generateContent`、`:streamGenerateContent` | Gemini 原生 SDK / 客户端 |
 
 ## 路径怎么认
 
-同一个端口同时服务这三种协议，路径**带不带 `/v1` 前缀都识别**：
+同一个端口同时服务这四种协议，路径**带不带 `/v1` 前缀都识别**：
 
 ```
 http://127.0.0.1:9300/v1/chat/completions
 http://127.0.0.1:9300/chat/completions
+http://127.0.0.1:9300/v1beta/models/gemini-2.5-pro:generateContent
 ```
 
 ## Base URL 怎么填
@@ -34,9 +37,14 @@ http://127.0.0.1:9300/chat/completions
 | --- | --- |
 | OpenAI 兼容 | `http://127.0.0.1:9300/v1` |
 | Anthropic | `http://127.0.0.1:9300` |
+| Google Gemini | `http://127.0.0.1:9300/v1beta` |
 
 <Callout title="Anthropic 不加 /v1" type="warning">
 Anthropic 客户端会自己在地址后追加 `/v1/messages`。加 `/v1` 会变成 `/v1/v1/messages`，代理不认识，返回 404。
+</Callout>
+
+<Callout title="Gemini 的模型在 URL 里" type="info">
+Gemini 原生协议从 `/models/{model}:generateContent` 或 `:streamGenerateContent` 读取逻辑模型名，再按命中的渠道模型改写上游 URL。配置渠道端点时填完整地址到 `/v1beta/models` 即可，例如 `https://generativelanguage.googleapis.com/v1beta/models`；代理会拼上 `/{model}` 与对应 action，流式自动补 `alt=sse`，发往上游的 JSON 正文保持原样。
 </Callout>
 
 ## `GET /v1/models`
@@ -58,6 +66,7 @@ Anthropic 客户端会自己在地址后追加 `/v1/messages`。加 `/v1` 会变
 - **原生请求优先**：请求的协议与渠道支持的协议一致时，直接用原生渠道。
 - **转换请求**仅在没有原生候选时使用。
 - 转换是**兼容层**，部分参数可能丢失，不能指望与原生完全等价。
+- **Google Gemini 当前仅支持原生透传**，不参与跨协议转换；OpenAI 兼容端点仍可作为普通 `openai-completions` 渠道接入。
 
 <Callout title="转换开启一次只作用于这个协议端点" type="info">
 转换开关在供应商模型编辑弹窗的协议端点行上（见[供应商与模型](/upstreams/providers)）。

@@ -98,6 +98,21 @@ export function getDataDb(): Database {
 }
 
 /**
+ * 同时拿到两个已初始化的句柄。
+ *
+ * 只有连接层与开发种子允许同时持有两个库（见文件头第 3 条）。`defineStore` 生产装配用它在
+ * 启动时注入句柄；`ServerRuntime` 仍然负责初始化和关闭，store 的 `dispose` 不重复关库。
+ */
+export function getInitializedDatabases(): { config: Database; data: Database } {
+  if (!configDatabase || !dataDatabase) throw new Error('Databases not initialized')
+  return { config: configDatabase.database, data: dataDatabase.database }
+}
+
+export function areDatabasesInitialized(): boolean {
+  return configDatabase !== null && dataDatabase !== null
+}
+
+/**
  * 观测库当前在磁盘上占用的字节数——主文件 `data-v<n>.db` 加上尚未 checkpoint 的 `-wal`。
  *
  * 报的是**文件**大小而不是 `PRAGMA page_count * page_size`：两个数在这里本来就不一样，
@@ -279,6 +294,9 @@ function applyPragmas(role: DatabaseRole, client: DatabaseSync): void {
   // 默认页缓存只有 2MB，150k 行的日志表随便扫一遍就把它冲干净了，而分析查询又会连着访问
   // 同样的页。64MB 上限对桌面应用是可接受的开销。
   client.exec('PRAGMA cache_size = -64000')
+  // 观测库可能增长到数十 GB；按 256MB 映射文件后，分析查询反复扫描的索引页
+  // 不用在用户态与页缓存之间来回复制。只给 data 库设，配置库保持默认。
+  client.exec('PRAGMA mmap_size = 268435456')
 }
 
 function finishRoleSpecificInitialization(role: DatabaseRole, client: DatabaseSync): void {

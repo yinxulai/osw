@@ -4,13 +4,17 @@ import { BufferedProxyResponse } from '../../proxy/response/proxy-response'
 /**
  * 从诊断响应里读出用量。
  *
- * 三种协议的字段名不同，但都只给「输入 / 输出」两个数；读不到就返回 `null`，
+ * 四种协议的字段名不同，但都只给「输入 / 输出」两个数；读不到就返回 `null`，
  * 界面用 `—` 占位——诊断面板宁可显示未知，也不编一个 0 出来。
  */
 export function readUsage(body: string): DiagnosticUsage {
   const empty: DiagnosticUsage = { inputTokens: null, outputTokens: null, cachedInputTokens: null }
   try {
-    const usage = (JSON.parse(body) as { usage?: Record<string, unknown> }).usage
+    const parsed = JSON.parse(body) as {
+      usage?: Record<string, unknown>
+      usageMetadata?: Record<string, unknown>
+    }
+    const usage = parsed.usage ?? parsed.usageMetadata
     if (!usage) return empty
     // 与 `observers/usage/` 同一口径：有些网关在同一个 usage 里既给 Chat 风格字段
     // （占位 0）又给 Responses 风格字段（真实值），按顺序取「第一个数字」会先撞上占位 0。
@@ -27,10 +31,10 @@ export function readUsage(body: string): DiagnosticUsage {
     }
     const promptDetails = usage.prompt_tokens_details as { cached_tokens?: unknown } | undefined
     return {
-      inputTokens: pick('prompt_tokens', 'input_tokens'),
-      outputTokens: pick('completion_tokens', 'output_tokens'),
+      inputTokens: pick('prompt_tokens', 'input_tokens', 'promptTokenCount'),
+      outputTokens: pick('completion_tokens', 'output_tokens', 'candidatesTokenCount'),
       // 缓存命中与 Input 一样是「上游报没报」的问题：检出 0 个也算报过，没这个字段才是 `null`。
-      cachedInputTokens: pick('cached_input_tokens', 'cache_read_input_tokens')
+      cachedInputTokens: pick('cached_input_tokens', 'cache_read_input_tokens', 'cachedContentTokenCount')
         ?? (typeof promptDetails?.cached_tokens === 'number' ? promptDetails.cached_tokens : null),
     }
   } catch {

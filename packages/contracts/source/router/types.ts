@@ -35,6 +35,7 @@ export const ALL_WORKFLOW_PROTOCOLS: WorkflowProtocol[] = [
   'openai-completions',
   'openai-responses',
   'anthropic-messages',
+  'google-gemini',
   'unknown',
 ]
 

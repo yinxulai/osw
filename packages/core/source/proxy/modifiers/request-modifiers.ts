@@ -73,6 +73,7 @@ function createUpstreamHeadersModifier(options: RequestModifierOptions): Modifie
       return {
         body: payload.body,
         headers: createUpstreamRequestHeaders(context.exchange.headers, options.auth, payload.body.length),
+        url: payload.url,
       }
     },
   }
@@ -87,7 +88,13 @@ function createBodyPrepareModifier(options: RequestModifierOptions): Modifier {
     match: () => true,
     applyBuffered(_context: ModifierContext, payload) {
       // 适配器读的是客户端原文，不是上一步的产物：模型改写与协议转换都以原始请求为输入。
-      return { body: options.adapter.prepareRequest(options.requestContext, options.providerModelName, options.toolNames), headers: payload.headers }
+      const prepared = options.adapter.prepareRequest({
+        context: options.requestContext,
+        providerModelName: options.providerModelName,
+        upstreamUrl: payload.url,
+        toolNames: options.toolNames,
+      })
+      return { ...prepared, headers: payload.headers }
     },
   }
 }
@@ -111,7 +118,7 @@ function createRequestRewriteModifier(options: RequestModifierOptions): Modifier
         bodyBytesBefore: payload.body.length,
         bodyBytesAfter: modified.body.length,
       })
-      return { body: modified.body, headers: modified.headers }
+      return { body: modified.body, headers: modified.headers, url: payload.url }
     },
   }
 }

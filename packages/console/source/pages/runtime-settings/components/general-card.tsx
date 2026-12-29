@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useCore } from '@taicode/common-web/core'
 import { MonitorCog, RotateCcw } from 'lucide-react'
 import type { LanguagePreference } from '@common/schemas'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import type { ThemeMode } from '@/lib/theme-mode'
 import { useTranslation } from '@/i18n/provider'
 import { routePaths } from '@/routing/routes'
 import { useAppUiStore } from '@/store/app-ui-store'
+import { useAppearanceSearch } from '@/web/search'
 
 interface GeneralCardProps {
   autoLaunch: boolean
@@ -34,7 +35,8 @@ const LANGUAGE_LABELS = {
 export function GeneralCard(props: GeneralCardProps) {
   const { autoLaunch, onAutoLaunchChange, themeMode, onThemeModeChange, language, onLanguageChange } = props
   const t = useTranslation()
-  const navigate = useNavigate()
+  const { router } = useCore()
+  const appearance = useAppearanceSearch()
   const setOnboardingComplete = useAppUiStore(state => state.setOnboardingComplete)
 
   /**
@@ -46,7 +48,7 @@ export function GeneralCard(props: GeneralCardProps) {
    */
   const restartOnboarding = () => {
     setOnboardingComplete(false)
-    void navigate({ to: routePaths.onboarding })
+    router.navigate(routePaths.onboarding, { search: appearance })
   }
 
   const themeOptions = useMemo<FormOption[]>(() => [

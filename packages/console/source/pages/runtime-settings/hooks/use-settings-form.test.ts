@@ -22,7 +22,7 @@ const state = vi.hoisted(() => ({
   restart: vi.fn(),
   globalSettings: null as Settings | null,
   proxyStatus: null as { host: string; port: number; running: boolean } | null,
-  proxyRestart: { success: true, errorMessage: '' } as { success: boolean; errorMessage: string },
+  proxyRestart: { status: 'SUCCESS' as const, message: '', data: null },
 }))
 
 vi.mock('@/components/ui/toast', () => ({
@@ -94,7 +94,7 @@ beforeEach(() => {
   state.error.mockClear()
   state.updateApi.mockReset()
   state.restart.mockReset()
-  state.restart.mockResolvedValue({ success: true, errorMessage: '' })
+  state.restart.mockResolvedValue({ status: 'SUCCESS', message: '', data: null })
   state.globalSettings = settings()
   state.proxyStatus = { host: '127.0.0.1', port: 19300, running: true }
   state.updateApi.mockImplementation(async (input: Partial<Settings>) => settings(input))
@@ -293,7 +293,7 @@ describe('保存', () => {
   })
 
   it('重启失败：提示里带出服务端说的原因，并且不说保存成功', async () => {
-    state.restart.mockResolvedValue({ success: false, errorMessage: '端口被占用' })
+    state.restart.mockResolvedValue({ status: 'SOME_FUTURE_CODE', message: '端口被占用', data: null })
     const { result } = setup()
     await act(async () => {
       await Promise.resolve()

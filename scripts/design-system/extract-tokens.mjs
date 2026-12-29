@@ -2,7 +2,8 @@
 /**
  * 设计系统取证脚本。
  *
- * 只读 `packages/console/source/styles/index.css` 与 `packages/console/source/**` 的真实源码，
+ * 只读 `packages/console/source/styles/index.css` 及其本地 `@import`
+ * 与 `packages/console/source/**` 的真实源码，
  * 输出 `apps/docs/specs/design/preview/tokens.generated.json` 与同目录的预览页。
  *
  * 原则：
@@ -68,7 +69,7 @@ const lineAt = (starts, index) => {
 /** 注释替换成等长空白（保留换行），这样行号与原文一致。 */
 const stripCssComments = text => text.replace(/\/\*[\s\S]*?\*\//g, block => block.replace(/[^\n]/g, ' '))
 
-export const parseCss = text => {
+export const parseCss = (text, file = null) => {
   const stripped = stripCssComments(text)
   const starts = lineStartsOf(stripped)
   const declarations = []
@@ -93,6 +94,7 @@ export const parseCss = text => {
       name,
       value,
       line: lineAt(starts, offset),
+      file,
       stack: [...stack],
       property: inUtility,
     })
@@ -245,8 +247,35 @@ const contrastRatio = (foreground, background) => {
 /* 源码装载                                                                    */
 /* -------------------------------------------------------------------------- */
 
-const cssText = normalize(read(STYLE_ABS))
-const declarations = parseCss(cssText)
+const LOCAL_IMPORT_PATTERN = /@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?\s*;/g
+
+const loadStyleSheets = entryAbs => {
+  const sheets = []
+  const seen = new Set()
+  const visit = file => {
+    const absolute = path.resolve(file)
+    if (seen.has(absolute)) return
+    seen.add(absolute)
+    const text = normalize(read(absolute))
+    for (const match of text.matchAll(LOCAL_IMPORT_PATTERN)) {
+      const specifier = match[1]
+      if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue
+      visit(path.resolve(path.dirname(absolute), specifier))
+    }
+    sheets.push({
+      file: absolute,
+      rel: rel(absolute),
+      text,
+      lineCount: text.split('\n').length,
+    })
+  }
+  visit(entryAbs)
+  return sheets
+}
+
+const styleSheets = loadStyleSheets(STYLE_ABS)
+const declarations = styleSheets.flatMap(sheet => parseCss(sheet.text, sheet.rel))
+const cssText = styleSheets.map(sheet => `/* ${sheet.rel} */\n${sheet.text}`).join('\n')
 
 const buildScope = (items, base = new Map()) => {
   const map = new Map(base)
@@ -325,6 +354,7 @@ const colorsOf = mode =>
     return {
       name,
       group: groupOf(name),
+      file: decl?.file ?? null,
       raw: decl ? decl.value : null,
       line: decl ? decl.line : null,
       hex: resolved?.hex ?? null,
@@ -460,7 +490,7 @@ const typography = declarations
     const name = utility.replace('@utility', '').trim()
     let record = list.find(entry => entry.name === name)
     if (!record) {
-      record = { name, line: item.line, properties: {} }
+      record = { name, file: item.file, line: item.line, properties: {} }
       list.push(record)
     }
     record.properties[item.name] = item.value
@@ -468,6 +498,7 @@ const typography = declarations
   }, [])
   .map(record => ({
     name: record.name,
+    file: record.file,
     line: record.line,
     fontSize: record.properties['font-size'] ?? null,
     fontWeight: record.properties['font-weight'] ?? null,
@@ -487,7 +518,11 @@ const usageCount = needle => {
 
 for (const record of typography) record.usage = usageCount(record.name)
 
-const textVariable = themeLight.get('--text-2xs')
+const textVariables = ['--text-2xs', '--text-compact']
+  .map(name => themeLight.get(name))
+  .filter(Boolean)
+  .map(decl => ({ name: decl.name, value: decl.value, file: decl.file, line: decl.line }))
+const textVariable = textVariables[0] ?? null
 
 /* -------------------------------------------------------------------------- */
 /* 圆角 / 阴影 / 字体                                                          */
@@ -530,23 +565,30 @@ const radii = [...themeLight.entries()]
   .filter(([name]) => name === '--radius' || name.startsWith('--radius-') || name === '--button-radius')
   .map(([name, decl]) => ({
     name,
+    file: decl.file,
     raw: decl.value,
     line: decl.line,
     px: evalLength(decl.value, 'light'),
   }))
   .sort((a, b) => (a.px ?? 0) - (b.px ?? 0))
 
-const shadowNames = [...new Set([...themeLight.keys(), ...themeDark.keys()])].filter(name => name.startsWith('--shadow-')).sort()
+const shadowNames = [...new Set([...themeLight.keys(), ...themeDark.keys()])]
+  .filter(name => name.startsWith('--shadow-') && themeInline.has(name))
+  .sort()
 const shadows = shadowNames.map(name => ({
   name,
+  file: themeLight.get(name)?.file ?? themeDark.get(name)?.file ?? null,
   light: themeLight.get(name)?.value ?? null,
   dark: themeDark.get(name)?.value ?? null,
+  lightResolved: resolveRaw(name, 'light') ?? null,
+  darkResolved: resolveRaw(name, 'dark') ?? null,
   line: themeLight.get(name)?.line ?? themeDark.get(name)?.line ?? null,
 }))
 
 const fonts = ['--font-sans', '--font-mono', '--font-heading']
   .map(name => ({
     name,
+    file: themeLight.get(name)?.file ?? null,
     value: themeLight.get(name)?.value ?? null,
     line: themeLight.get(name)?.line ?? null,
     declared: themeLight.has(name),
@@ -587,15 +629,21 @@ const breakpoints = ['sm', 'md', 'lg', 'xl', '2xl'].map(name => {
   return { name, minWidthPx: defaults[name], count }
 })
 
-const zIndexPattern = /(?<![\w-])z-(\d+|\[[^\]]+\])/g
+const semanticZIndex = new Map(
+  [...themeLight.entries()]
+    .filter(([name]) => name.startsWith('--z-index-'))
+    .map(([name, decl]) => [name.slice('--z-index-'.length), Number(decl.value)]),
+)
+const zIndexPattern = /(?<![\w-])z-(\d+|\[[^\]]+\]|content|sticky|sidebar|floating|portal)/g
 const zIndexMap = new Map()
 for (const [file, content] of sourceContents) {
-  if (!file.endsWith('.tsx')) continue
+  if (!file.endsWith('.tsx') && !file.endsWith('.ts')) continue
   const lines = content.split('\n')
   lines.forEach((line, index) => {
     for (const match of line.matchAll(zIndexPattern)) {
       const key = match[1]
-      if (!zIndexMap.has(key)) zIndexMap.set(key, { value: key, count: 0, examples: [] })
+      const level = /^\d+$/.test(key) ? Number(key) : semanticZIndex.get(key) ?? null
+      if (!zIndexMap.has(key)) zIndexMap.set(key, { value: key, level, count: 0, examples: [] })
       const record = zIndexMap.get(key)
       record.count += 1
       if (record.examples.length < 3) {
@@ -604,7 +652,9 @@ for (const [file, content] of sourceContents) {
     }
   })
 }
-const zIndex = [...zIndexMap.values()].sort((a, b) => Number.parseInt(a.value, 10) - Number.parseInt(b.value, 10))
+const zIndex = [...zIndexMap.values()].sort(
+  (a, b) => (a.level ?? Number.POSITIVE_INFINITY) - (b.level ?? Number.POSITIVE_INFINITY) || a.value.localeCompare(b.value),
+)
 
 /* -------------------------------------------------------------------------- */
 /* 动效                                                                        */
@@ -628,10 +678,10 @@ for (const [file, content] of sourceContents) {
 }
 
 const keyframes = []
-{
-  const starts = lineStartsOf(cssText)
-  for (const match of cssText.matchAll(/@keyframes\s+([\w-]+)/g)) {
-    keyframes.push({ name: match[1], line: lineAt(starts, match.index) })
+for (const sheet of styleSheets) {
+  const starts = lineStartsOf(sheet.text)
+  for (const match of sheet.text.matchAll(/@keyframes\s+([\w-]+)/g)) {
+    keyframes.push({ name: match[1], file: sheet.rel, line: lineAt(starts, match.index) })
   }
 }
 
@@ -661,10 +711,6 @@ for (const [file, content] of sourceContents) {
 
 const referenced = new Set()
 const varRefs = []
-const scannedFiles = [
-  ...sourceContents.keys(),
-  ...walk(path.join(ROOT, 'apps/docs')).filter(file => file.endsWith('.css')).slice(0, 0),
-]
 
 const exampleLine = (content, index) => content.slice(0, index).split('\n').length
 
@@ -676,7 +722,6 @@ for (const [file, content] of sourceContents) {
   // Tailwind v4 简写：`bg-(--color-bg)`、`px-(--card-spacing)`。
   for (const match of content.matchAll(/\((--[a-zA-Z0-9-]+)\)/g)) referenced.add(match[1])
 }
-for (const file of scannedFiles) void file
 
 const tailwindPrefixes = ['bg', 'text', 'border', 'ring', 'inset-ring', 'outline', 'fill', 'stroke', 'from', 'via', 'to', 'decoration', 'divide', 'accent', 'caret', 'placeholder']
 const referencedByClass = (tokenName, mode) => {
@@ -685,7 +730,11 @@ const referencedByClass = (tokenName, mode) => {
   if (tokenName.startsWith('--radius-')) names.push({ prefix: ['rounded', 'rounded-t', 'rounded-r', 'rounded-b', 'rounded-l', 'rounded-tl', 'rounded-tr', 'rounded-br', 'rounded-bl'], suffix: tokenName.slice('--radius-'.length) })
   if (tokenName.startsWith('--shadow-')) names.push({ prefix: ['shadow'], suffix: tokenName.slice('--shadow-'.length) })
   if (tokenName.startsWith('--font-')) names.push({ prefix: ['font'], suffix: tokenName.slice('--font-'.length) })
-  if (tokenName === '--text-2xs') names.push({ prefix: ['text'], suffix: '2xs' })
+  if (tokenName.startsWith('--blur-')) names.push({ prefix: ['backdrop-blur'], suffix: tokenName.slice('--blur-'.length) })
+  if (tokenName.startsWith('--z-index-')) names.push({ prefix: ['z'], suffix: tokenName.slice('--z-index-'.length) })
+  if (tokenName.startsWith('--text-') && !tokenName.endsWith('--line-height')) {
+    names.push({ prefix: ['text'], suffix: tokenName.slice('--text-'.length) })
+  }
   void mode
   for (const entry of names) {
     for (const prefix of entry.prefix) {
@@ -704,6 +753,11 @@ const tokenWhitelist = new Map([
   ['--color-heat-2', '同上'],
   ['--color-heat-3', '同上'],
   ['--color-heat-4', '同上'],
+  ['--color-chart-1', 'trend-chart 直接读取 HSL 通道变量 `var(--chart-1)`'],
+  ['--color-chart-2', 'trend-chart 直接读取 HSL 通道变量 `var(--chart-2)`'],
+  ['--color-chart-3', 'trend-chart 直接读取 HSL 通道变量 `var(--chart-3)`'],
+  ['--color-chart-4', 'trend-chart 直接读取 HSL 通道变量 `var(--chart-4)`'],
+  ['--color-chart-5', 'trend-chart 直接读取 HSL 通道变量 `var(--chart-5)`'],
   ['--color-util-colors-blue-brand-blue-brand-500', 'provider-icon 由数据表动态拼接类名'],
   ['--color-util-colors-indigo-indigo-500', '同上'],
   ['--color-util-colors-blue-blue-500', '同上'],
@@ -732,6 +786,7 @@ const unreferenced = [...declared]
   .filter(name => !referenced.has(name))
   .filter(name => !referencedByClass(name, 'light'))
   .filter(name => !tokenWhitelist.has(name))
+  .filter(name => !name.endsWith('--line-height'))
   .sort()
 
 const undeclaredWhitelist = new Map([
@@ -763,6 +818,11 @@ const undeclaredRefs = [...new Set(varRefs.map(item => item.name))]
   .map(name => ({ name, refs: varRefs.filter(item => item.name === name).slice(0, 5) }))
 
 const literalColorSites = []
+const literalFontSites = []
+const paletteClassSites = []
+const arbitraryBlurSites = []
+const palettePattern =
+  /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|via|to|decoration|divide|accent|caret|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?:\/\d+)?(?![\w-])/g
 for (const [file, content] of sourceContents) {
   if (!file.endsWith('.tsx') && !file.endsWith('.ts')) continue
   const lines = content.split('\n')
@@ -776,6 +836,15 @@ for (const [file, content] of sourceContents) {
         value: match[0],
         comment: trimmed.startsWith('*') || trimmed.startsWith('//') || trimmed.startsWith('/*'),
       })
+    }
+    for (const match of line.matchAll(/(?<![\w-])text-\[[0-9.]+px\](?![\w-])/g)) {
+      literalFontSites.push({ file: rel(file), line: index + 1, value: match[0] })
+    }
+    for (const match of line.matchAll(palettePattern)) {
+      paletteClassSites.push({ file: rel(file), line: index + 1, value: match[0] })
+    }
+    for (const match of line.matchAll(/(?<![\w-])backdrop-blur-\[[0-9.]+px\](?![\w-])/g)) {
+      arbitraryBlurSites.push({ file: rel(file), line: index + 1, value: match[0] })
     }
   })
 }
@@ -806,11 +875,28 @@ const sourceHash = createHash('sha256').update(cssText).digest('hex')
 
 const loc = token => {
   const decl = themeLight.get(token) ?? darkOverrides.get(token) ?? rootLight.get(token) ?? rootDark.get(token)
-  return decl ? `${STYLE_REL}:${decl.line}` : `${STYLE_REL}:?`
+  return decl ? `${decl.file ?? STYLE_REL}:${decl.line}` : `${STYLE_REL}:?`
 }
 
-const issues = buildIssues({ loc, colorByName, contrast, contrastByToken, unreferenced, undeclaredRefs, cssUndeclared, typography, radii, spacing, zIndex, literalColorSites })
-const openQuestions = buildOpenQuestions({ colorByName, spacing })
+const issues = buildIssues({
+  loc,
+  colorByName,
+  contrast,
+  contrastByToken,
+  unreferenced,
+  undeclaredRefs,
+  cssUndeclared,
+  typography,
+  radii,
+  spacing,
+  zIndex,
+  literalColorSites,
+  literalFontSites,
+  paletteClassSites,
+  arbitraryBlurSites,
+  semanticZIndexTokens: [...semanticZIndex.keys()],
+})
+const openQuestions = buildOpenQuestions({ colorByName, spacing, unreferenced })
 
 // 组件规格：数字从组件源码的 class 串解析，anchor 对不上会直接抛错。
 const components = buildComponentSpecs({
@@ -827,8 +913,9 @@ const data = {
   meta: {
     generator: 'scripts/design-system/extract-tokens.mjs',
     source: STYLE_REL,
+    sources: styleSheets.map(sheet => sheet.rel),
     sourceSha256: sourceHash,
-    styleLineCount: cssText.split('\n').length,
+    styleLineCount: styleSheets.reduce((total, sheet) => total + sheet.lineCount, 0),
     counts: {
       cssDeclarations: declarations.length,
       colorTokens: colorNames.length,
@@ -837,6 +924,10 @@ const data = {
       contrastPairs: contrast.length,
       componentSpecs: components.length,
       literalColorSites: literalColorSites.length,
+      literalFontSites: literalFontSites.length,
+      paletteClassSites: paletteClassSites.length,
+      arbitraryBlurSites: arbitraryBlurSites.length,
+      unreferencedTokens: unreferenced.length,
       unverified: openQuestions.unverified.length,
       decisions: openQuestions.decisions.length,
     },
@@ -844,14 +935,15 @@ const data = {
   },
   colors,
   primitives: {
-    light: [...rootLight.values()].map(item => ({ name: item.name, value: item.value, line: item.line })),
-    dark: [...rootDark.values()].map(item => ({ name: item.name, value: item.value, line: rootBase.get(item.name)?.line ?? item.line })),
+    light: [...rootLight.values()].map(item => ({ name: item.name, value: item.value, file: item.file, line: item.line })),
+    dark: [...rootDark.values()].map(item => ({ name: item.name, value: item.value, file: item.file, line: item.line })),
   },
   colorRefs: Object.fromEntries([...contrastByToken.entries()].map(([token, pairs]) => [token, pairs])),
   contrast,
   typography,
   components,
-  textVariable: textVariable ? { name: '--text-2xs', value: textVariable.value, line: textVariable.line } : null,
+  textVariable,
+  textVariables,
   radii,
   shadows,
   fonts,

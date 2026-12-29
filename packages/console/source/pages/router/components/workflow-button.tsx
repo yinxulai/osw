@@ -9,7 +9,7 @@ export type WorkflowButtonSize = 'small' | 'medium'
 
 const SIZE_CLASSNAME: Record<WorkflowButtonSize, string> = {
   small: 'h-6 gap-1 rounded-md px-2.25 text-xs font-medium',
-  medium: 'h-8 gap-1 rounded-lg px-3.5 text-[13px] leading-4 font-medium',
+  medium: 'h-8 gap-1 rounded-lg px-3.5 text-compact font-medium',
 }
 
 const VARIANT_CLASSNAME: Record<WorkflowButtonVariant, string> = {

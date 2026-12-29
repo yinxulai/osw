@@ -79,7 +79,7 @@ export function LogicalModelsPage() {
         actions={(
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => setCreateLogicalModelOpen(true)}>
-              <Plus size={13} /> {t('logicalModels.create.open')}
+              <Plus size={14} /> {t('logicalModels.create.open')}
             </Button>
             <ProxyToggleButton running={proxyRunning} onToggle={service.toggleProxy} />
           </div>

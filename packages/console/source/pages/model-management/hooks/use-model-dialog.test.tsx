@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   fetchPayloads: [] as Array<Record<string, unknown>>,
   // 拉取结果按协议分派；没配就返回空模型列表。
   fetchResults: new Map<string, Array<{ id: string }>>(),
+  fetchFailures: new Map<string, { errorCode: string; errorMessage: string; errorParams?: Record<string, string | number> }>(),
   toasts: [] as Array<{ level: 'success' | 'error'; message: string; params?: unknown }>,
   connectivityPayloads: [] as Array<Record<string, unknown>>,
   // 默认逻辑模型及其调度绑定。模型列表上的 `priority` 是占位 0，创建时的优先级必须从这里取。
@@ -36,19 +37,20 @@ vi.mock('@/api/models', () => ({
   providerModelApi: {
     create: async (payload: Record<string, unknown>) => {
       state.createPayloads.push(payload)
-      return { success: true, data: { id: `pm_${state.createPayloads.length}` } }
+      return { status: 'SUCCESS', message: '', data: { id: `pm_${state.createPayloads.length}` } }
     },
     update: async (id: string, payload: Record<string, unknown>) => {
       state.updatePayloads.push({ id, ...payload })
-      return { success: true, data: { id } }
+      return { status: 'SUCCESS', message: '', data: { id } }
     },
     listByLogicalModel: async (logicalModelId: string) => ({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: state.bindingsByLogicalModelId[logicalModelId] ?? [],
     }),
   },
   logicalModelApi: {
-    list: async () => ({ success: true, data: state.logicalModels }),
+    list: async () => ({ status: 'SUCCESS', message: '', data: state.logicalModels }),
   },
 }))
 
@@ -57,13 +59,17 @@ vi.mock('@/api/providers', () => ({
   providerApi: {
     fetchModels: async (payload: Record<string, unknown>) => {
       state.fetchPayloads.push(payload)
-      return { success: true, data: { models: state.fetchResults.get(String(payload.protocol)) ?? [] } }
+      const failure = state.fetchFailures.get(String(payload.protocol))
+      if (failure) {
+        return { status: failure.errorCode, message: failure.errorMessage, data: null }
+      }
+      return { status: 'SUCCESS', message: '', data: { models: state.fetchResults.get(String(payload.protocol)) ?? [] } }
     },
   },
 }))
 
-// `unwrap` 只是把 `{ success, data }` 拆成 `data`，真实的那个还要拉 i18n 运行时，这里直接剥壳。
-type ApiEnvelope = { success: boolean; data: unknown }
+// `unwrap` 只是把信封拆成 `data`，真实的那个还要拉 i18n 运行时，这里直接剥壳。
+type ApiEnvelope = { status: string; message: string; data: unknown }
 type ApiEnvelopePromise = Promise<ApiEnvelope>
 
 vi.mock('@/api/unwrap', () => ({
@@ -87,7 +93,7 @@ vi.mock('@/api/tools', () => ({
   modelConnectivityApi: {
     test: async (payload: Record<string, unknown>) => {
       state.connectivityPayloads.push(payload)
-      return { success: true, data: { results: [] } }
+      return { status: 'SUCCESS', message: '', data: { results: [] } }
     },
   },
 }))
@@ -147,6 +153,7 @@ beforeEach(() => {
   state.updatePayloads.length = 0
   state.fetchPayloads.length = 0
   state.fetchResults.clear()
+  state.fetchFailures.clear()
   state.toasts.length = 0
   state.connectivityPayloads.length = 0
   state.logicalModels = []
@@ -154,7 +161,7 @@ beforeEach(() => {
 })
 
 /** 协议下拉的真实顺序（与 `ProtocolSchema` 同序）。 */
-const PROTOCOLS = ['openai-completions', 'openai-responses', 'anthropic-messages'] as const
+const PROTOCOLS = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-gemini'] as const
 
 describe('useModelDialog 打开时的草稿', () => {
   it('编辑既有模型：带出模型名，只勾选它已有的协议并还原覆盖地址', async () => {
@@ -183,6 +190,7 @@ describe('useModelDialog 打开时的草稿', () => {
       protocolConversionEnabled: true,
     })
     expect(entries[2]).toMatchObject({ enabled: true, overrideUrl: false, endpointUrl: '' })
+    expect(entries[3]).toMatchObject({ protocol: 'google-gemini', enabled: false, overrideUrl: false, endpointUrl: '' })
     // 没配过的协议保持未勾选。
     expect(entries[1]).toMatchObject({ enabled: false, overrideUrl: false, endpointUrl: '' })
   })
@@ -326,7 +334,7 @@ describe('useModelDialog 拉取模型列表', () => {
     expect(view.result.current.fetchedModels.map(model => model.id)).toEqual(['alpha', 'beta', 'zeta'])
   })
 
-  // 一个都没拉到跟「拉取失败」是两回事，但用户看到的是同一件事：没有可选项。
+  // 一个都没拉到跟「拉取失败」是两回事：只有请求成功但结果为空时才该提示空列表。
   it('一个模型都没拉到时提示「没有拉到模型」，并保留原有列表', async () => {
     const view = open()
     state.fetchResults.set('openai-completions', [{ id: 'kept' }])
@@ -344,12 +352,37 @@ describe('useModelDialog 拉取模型列表', () => {
     expect(view.result.current.fetchedModels.map(model => model.id)).toEqual(['kept'])
   })
 
+  it('断网时展示真实的上游连接错误，而不是旧的地址/API Key 提示', async () => {
+    const view = open()
+    state.fetchFailures.set(PROTOCOLS[0], {
+      errorCode: 'UPSTREAM_UNAVAILABLE',
+      errorMessage: 'Upstream is unreachable',
+    })
+    state.fetchFailures.set(PROTOCOLS[1], {
+      errorCode: 'INTERNET_UNAVAILABLE',
+      errorMessage: 'This device cannot access the internet',
+    })
+    state.fetchFailures.set(PROTOCOLS[2], {
+      errorCode: 'UPSTREAM_TIMEOUT',
+      errorMessage: 'Upstream timed out',
+    })
+    state.fetchFailures.set(PROTOCOLS[3], {
+      errorCode: 'UPSTREAM_UNAVAILABLE',
+      errorMessage: 'Upstream is unreachable',
+    })
+
+    await act(async () => { await view.result.current.fetchModels() })
+
+    expect(state.toasts).toEqual([{ level: 'error', message: 'INTERNET_UNAVAILABLE' }])
+    expect(view.result.current.fetchedModels).toEqual([])
+  })
+
   it('拉取过程中 `fetchingModels` 会亮起再落下', async () => {
     const view = open()
     expect(view.result.current.fetchingModels).toBe(false)
     await act(async () => { await view.result.current.fetchModels() })
     expect(view.result.current.fetchingModels).toBe(false)
-    expect(state.fetchPayloads).toHaveLength(3)
+    expect(state.fetchPayloads).toHaveLength(4)
   })
 
   it('供应商不存在时整个拉取是空操作', async () => {

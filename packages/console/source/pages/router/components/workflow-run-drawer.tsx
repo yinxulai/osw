@@ -49,7 +49,7 @@ export function WorkflowRunDrawer(props: WorkflowRunDrawerProps) {
               value={props.payloadText}
               onChange={event => props.onPayloadTextChange(event.target.value)}
               rows={props.payloadRows}
-              className="min-h-24 resize-none font-mono text-[12px] leading-5"
+              className="min-h-24 resize-none font-mono text-xs leading-5"
             />
             {props.payloadError && <div className="system-xs-regular text-text-destructive">{props.payloadError}</div>}
           </div>

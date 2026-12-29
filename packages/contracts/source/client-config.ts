@@ -212,23 +212,7 @@ export const ClientConfigVersionRestoreRequestSchema = ClientConfigFileRequestSc
   id: z.string().min(1),
 })
 
-// ========== 列表页：每个客户端的覆盖状态 ==========
-
-/**
- * 「这个客户端的配置现在被我们覆盖到什么程度」。
- *
- * 判据是一次 **dry run**：拿服务端自己那套默认值（本地地址、固定密钥、兜底模型）先算一遍
- * 「如果现在点一键生效会改哪些键」，改动为空就是 `applied`。这样列表上的状态与按钮的真实行为
- * 永远同源，不会出现「显示已生效、点一下却改了三处」这种自相矛盾。
- *
- * 四个值的区别在于用户要做什么：
- * - `applied`：什么都不用做；
- * - `pending`：点一下就好（还会改 N 处）；
- * - `absent`：配置文件还不存在，一键生效会直接建一个；
- * - `unavailable`：没有配方 / 格式不支持 / 内容语法坏了，只能手改（具体是哪种看 `autoFill`）。
- */
-export const ClientConfigCoverageSchema = z.enum(['applied', 'pending', 'absent', 'unavailable'])
-export type ClientConfigCoverage = z.infer<typeof ClientConfigCoverageSchema>
+// ========== 列表页：每个客户端的配置概况 ==========
 
 export const ClientConfigOverviewItemSchema = z.object({
   clientKey: z.string(),
@@ -240,11 +224,8 @@ export const ClientConfigOverviewItemSchema = z.object({
   sizeBytes: z.number().int().nonnegative(),
   /** 主配置文件的最后修改时间（毫秒）；文件不存在时为 null。 */
   modifiedTime: z.number().int().nullable(),
-  /** 主配置文件的自动填充可用性，也是 `unavailable` 时的具体原因。 */
+  /** 主配置文件的自动填充可用性。 */
   autoFill: ClientConfigAutoFillSchema,
-  coverage: ClientConfigCoverageSchema,
-  /** 现在的配置距离「已生效」还差几处改动；`applied` 时恒为 0。 */
-  pendingChanges: z.number().int().nonnegative(),
   /** 这个客户端名下所有文件存过的版本总数。 */
   versionCount: z.number().int().nonnegative(),
   /** 最近一次备份的时间；没有版本时为 null。 */
@@ -254,7 +235,7 @@ export const ClientConfigOverviewItemSchema = z.object({
 export type ClientConfigOverviewItem = z.infer<typeof ClientConfigOverviewItemSchema>
 
 /**
- * 概览不需要任何入参：看哪个客户端的哪个文件是注册表定死的，状态由服务端自己算。
+ * 概览不需要任何入参：看哪个客户端的哪个文件是注册表定死的，概况由服务端自己读。
  * 仍然留一个（空的）请求体校验，好在路由层一眼看出「这个入口不吃参数」。
  */
 export const ClientConfigOverviewRequestSchema = z.object({})

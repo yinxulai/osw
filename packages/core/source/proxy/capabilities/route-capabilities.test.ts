@@ -65,7 +65,7 @@ function bodyOf(protocol: Protocol, overrides: Partial<PromptInvocation> = {}): 
 }
 
 describe('LLM 能力 · 调用协议', () => {
-  it.each(['openai-completions', 'openai-responses', 'anthropic-messages'] as Protocol[])('聊天协议 %s 原样透传', (protocol) => {
+  it.each(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-gemini'] as Protocol[])('聊天协议 %s 原样透传', (protocol) => {
     expect(promptProtocol(protocol)).toBe(protocol)
   })
 
@@ -73,10 +73,10 @@ describe('LLM 能力 · 调用协议', () => {
     expect(promptProtocol('unknown')).toBe('openai-completions')
   })
 
-  it('四种工作流协议都能得到一个可调用的协议', () => {
-    const protocols: WorkflowProtocol[] = ['openai-completions', 'openai-responses', 'anthropic-messages', 'unknown']
+  it('每种工作流协议都能得到一个可调用的协议', () => {
+    const protocols: WorkflowProtocol[] = [...ALL_WORKFLOW_PROTOCOLS]
 
-    for (const protocol of protocols) expect(['openai-completions', 'openai-responses', 'anthropic-messages']).toContain(promptProtocol(protocol))
+    for (const protocol of protocols) expect(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-gemini']).toContain(promptProtocol(protocol))
   })
 })
 
@@ -135,18 +135,35 @@ describe('LLM 能力 · 请求体构造', () => {
     expect(bodyOf('anthropic-messages', { systemPrompt: '' })).not.toHaveProperty('system')
   })
 
-  it('空提示词不会伪造一条空消息（三种协议一致）', () => {
+  it('Gemini：模型不进 body，系统提示词与采样参数使用原生字段', () => {
+    const body = bodyOf('google-gemini')
+
+    expect(body).toEqual({
+      systemInstruction: { parts: [{ text: 'You are a routing helper.' }] },
+      contents: [{ role: 'user', parts: [{ text: 'Which model fits?' }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 32 },
+    })
+    expect(body).not.toHaveProperty('model')
+    expect(bodyOf('google-gemini', { systemPrompt: '' })).not.toHaveProperty('systemInstruction')
+  })
+
+  it('空提示词不会伪造一条空消息（各协议一致）', () => {
     expect(bodyOf('openai-completions', { prompt: '', systemPrompt: '' })).toMatchObject({ messages: [] })
     expect(bodyOf('openai-responses', { prompt: '', systemPrompt: '' })).toMatchObject({ input: [] })
     expect(bodyOf('anthropic-messages', { prompt: '', systemPrompt: '' })).toMatchObject({ messages: [] })
+    expect(bodyOf('google-gemini', { prompt: '', systemPrompt: '' })).toMatchObject({ contents: [] })
   })
 
-  it('三种协议的请求体都是合法 JSON，且带上逻辑模型 id 与采样参数', () => {
-    for (const protocol of ['openai-completions', 'openai-responses', 'anthropic-messages'] as Protocol[]) {
+  it('各协议的请求体都是合法 JSON，且带上采样参数', () => {
+    for (const protocol of ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-gemini'] as Protocol[]) {
       const body = bodyOf(protocol, { logicalModelId: 'model-smart', temperature: 1, maxTokens: 512 })
 
-      expect(body.model).toBe('model-smart')
-      expect(body.temperature).toBe(1)
+      if (protocol === 'google-gemini') {
+        expect(body.generationConfig).toEqual({ temperature: 1, maxOutputTokens: 512 })
+      } else {
+        expect(body.model).toBe('model-smart')
+        expect(body.temperature).toBe(1)
+      }
       expect(JSON.stringify(body)).not.toContain('undefined')
     }
   })
@@ -222,8 +239,20 @@ describe('LLM 能力 · 回复正文提取', () => {
     expect(extractReplyText('openai-responses', { output: [{ content: 'not-an-array' }, 'not-an-object', null] })).toBe('')
   })
 
-  it('三种协议拿不到正文时给的都是空字符串而不是 undefined', () => {
-    for (const protocol of ['openai-completions', 'openai-responses', 'anthropic-messages'] as Protocol[]) {
+  it('Gemini：拼接 candidates[].content.parts[].text，并跳过思考块', () => {
+    const payload = {
+      candidates: [
+        { content: { parts: [{ thought: true, text: '思考' }, { text: 'com' }, { text: 'plex' }] } },
+        { content: { parts: [{ text: '!' }] } },
+      ],
+    }
+
+    expect(extractReplyText('google-gemini', payload)).toBe('complex!')
+    expect(extractReplyText('google-gemini', {})).toBe('')
+  })
+
+  it('各协议拿不到正文时给的都是空字符串而不是 undefined', () => {
+    for (const protocol of ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-gemini'] as Protocol[]) {
       expect(extractReplyText(protocol, {})).toBe('')
     }
   })
@@ -503,7 +532,7 @@ async function runComplexityPolicy(protocol: WorkflowProtocol, options: Complexi
   return runWorkflow(graph, input, { capabilities: createRouteCapabilities() })
 }
 
-/** 给预设图前面接一道协议发现节点（脚本预设就是这么接的），四种协议分支全接判定节点。 */
+/** 给预设图前面接一道协议发现节点（脚本预设就是这么接的），所有协议分支全接判定节点。 */
 function withProtocolDiscovery(graph: WorkflowGraph): WorkflowGraph {
   const discovery: WorkflowNodeModel = {
     id: 'discovery',

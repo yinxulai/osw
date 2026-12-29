@@ -50,13 +50,17 @@ describe('应用外壳', () => {
     expect(screen.getByText('侧栏内容')).toBeTruthy()
     expect(screen.getByText('正文')).toBeTruthy()
     expect(container.querySelector('aside')).toBeTruthy()
-    expect(container.querySelector('main')).toBeTruthy()
+    const main = container.querySelector('main')
+    expect(main).toBeTruthy()
+    expect(main?.className).toContain('bg-inset')
+    expect(main?.className).toContain('ps-(--layout-shell-inset-start)')
+    expect(container.querySelector('aside')?.className).toContain('z-sidebar')
 
     expect(container.firstElementChild?.className).toContain('grid-cols-[3rem_minmax(0,1fr)]')
     rerender(<AppLayout sidebar={<span>侧栏内容</span>} sidebarExpanded><span>正文</span></AppLayout>)
     expect(container.firstElementChild?.className).toContain('grid-cols-[14rem_minmax(0,1fr)]')
   })
-  it('正文不设全局最大宽度、不居中，只保留响应式内边距', () => {
+  it('正文不设全局最大宽度、不居中，内边距由页面壳 token 驱动', () => {
     const { container } = render(
       <AppLayout sidebar={<span>侧栏内容</span>}><span>正文</span></AppLayout>,
     )
@@ -68,11 +72,10 @@ describe('应用外壳', () => {
 
     expect(content?.className).not.toContain('max-w-7xl')
     expect(content?.className).not.toContain('mx-auto')
-    // 窄屏 16px、>=768px 24px、>=1536px 32px；纵向保持 20px。
-    expect(content?.className).toContain('px-4')
-    expect(content?.className).toContain('py-5')
-    expect(content?.className).toContain('md:px-6')
-    expect(content?.className).toContain('2xl:px-8')
+    // 断点值集中在 tokens/spacing.css，页面壳只引用语义变量。
+    expect(content?.className).toContain('px-(--layout-page-gutter)')
+    expect(content?.className).toContain('py-(--layout-page-padding-block)')
+    expect(content?.className).toContain('z-content')
     // 高度链路：滚动容器可收缩，内层靠 flex-1 撑满（内层加 min-h-0 会吃掉尾部留白）。
     expect(panel?.className).toContain('min-h-0')
     expect(content?.className).toContain('flex-1')
@@ -82,19 +85,19 @@ describe('应用外壳', () => {
     const { container } = render(<PageHeader title="概览" />)
     const header = container.querySelector('header')
 
-    expect(header?.className).toContain('-mx-4')
-    expect(header?.className).toContain('px-4')
-    expect(header?.className).toContain('md:-mx-6')
-    expect(header?.className).toContain('md:px-6')
-    expect(header?.className).toContain('2xl:-mx-8')
-    expect(header?.className).toContain('2xl:px-8')
+    expect(header?.className).toContain('py-(--layout-header-padding-block)')
+    expect(header?.className).toContain('-mx-(--layout-page-gutter)')
+    expect(header?.className).toContain('px-(--layout-page-gutter)')
+    expect(header?.className).toContain('-mt-(--layout-page-padding-block)')
+    expect(header?.className).toContain('z-page-header')
   })
 })
 
 describe('页面容器', () => {
-  it('只负责纵向间距，额外类名会并进去', () => {
+  it('纵向堆叠间距走页面壳 token，额外类名会并进去', () => {
     const { container } = render(<PageLayout className="pb-4"><span>内容</span></PageLayout>)
 
+    expect(container.firstElementChild?.className).toContain('gap-(--layout-page-stack-gap)')
     expect(container.firstElementChild?.className).toContain('pb-4')
     expect(screen.getByText('内容')).toBeTruthy()
   })
@@ -113,6 +116,25 @@ describe('页头', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('请求记录')
     expect(screen.getByText('最近的代理请求')).toBeTruthy()
     expect(screen.getByRole('button', { name: '试运行' })).toBeTruthy()
+  })
+
+  it('标题说明并排成紧凑的一行，说明过长时截断并保留完整提示', () => {
+    render(
+      <PageHeader
+        title="请求记录"
+        description="最近的代理请求"
+        actions={<button type="button">试运行</button>}
+      />,
+    )
+
+    const heading = screen.getByRole('heading', { level: 1 })
+    const description = screen.getByText('最近的代理请求')
+    const content = heading.parentElement?.parentElement
+
+    expect(content?.className).toContain('flex-1')
+    expect(content?.contains(description)).toBe(true)
+    expect(description.className).toContain('truncate')
+    expect(description.getAttribute('title')).toBe('最近的代理请求')
   })
 
   it('标题后面的附属控件跟标题并排，而不是跑到右侧动作区', () => {

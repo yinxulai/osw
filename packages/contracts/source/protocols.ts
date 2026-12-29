@@ -3,8 +3,8 @@ import type { Protocol } from './schemas'
 /**
  * 协议的展示名，也是**全系统唯一的协议写法**。
  *
- * `OpenAI Completions` / `OpenAI Responses` / `Anthropic Messages` 是这三个接口的正式叫法，
- * 也是上游厂商的产品名——两种界面语言下写法相同，因此不进翻译目录。
+ * 各协议名都是对应接口的正式叫法，也是上游厂商的产品名——两种界面语言下写法相同，
+ * 因此不进翻译目录。
  *
  * 放在契约层是因为服务端也要用它：端点缺地址时抛出的错误只携带「哪个协议」这个事实，
  * 展示名作为错误参数交给界面插值（见 `packages/core/source/errors.ts` 的
@@ -21,6 +21,7 @@ export const PROTOCOL_DISPLAY_NAMES: Readonly<Record<Protocol, string>> = {
   'openai-completions': 'OpenAI Completions',
   'openai-responses': 'OpenAI Responses',
   'anthropic-messages': 'Anthropic Messages',
+  'google-gemini': 'Google Gemini',
 }
 
 /** 端点原生协议可接收的客户端协议。 */
@@ -28,6 +29,7 @@ export const CONVERTIBLE_PROTOCOLS: Readonly<Record<Protocol, readonly Protocol[
   'openai-completions': ['anthropic-messages', 'openai-responses'],
   'openai-responses': [],
   'anthropic-messages': ['openai-completions'],
+  'google-gemini': [],
 }
 
 export function isConvertible(endpointProtocol: Protocol, clientProtocol: Protocol): boolean {
@@ -57,6 +59,7 @@ export const PROTOCOL_AUTH_PRESETS: Readonly<Record<Protocol, ProtocolAuthPreset
     headerName: 'x-api-key',
     valuePrefix: '',
   },
+  'google-gemini': { fixedHeaders: {}, headerName: 'x-goog-api-key', valuePrefix: '' },
 }
 
 /**
@@ -130,6 +133,8 @@ export const PROXY_INTERFACE_IDS = [
   'chatCompletions',
   'responses',
   'messages',
+  'generateContent',
+  'streamGenerateContent',
   'models',
 ] as const
 
@@ -149,5 +154,17 @@ export const PROXY_INTERFACE_ENTRIES: readonly ProxyInterfaceEntry[] = [
   { id: 'chatCompletions', method: 'POST', paths: ['/v1/chat/completions', '/chat/completions'], protocol: 'openai-completions' },
   { id: 'responses', method: 'POST', paths: ['/v1/responses', '/responses'], protocol: 'openai-responses' },
   { id: 'messages', method: 'POST', paths: ['/v1/messages', '/messages'], protocol: 'anthropic-messages' },
+  {
+    id: 'generateContent',
+    method: 'POST',
+    paths: ['/v1beta/models/{model}:generateContent', '/v1/models/{model}:generateContent'],
+    protocol: 'google-gemini',
+  },
+  {
+    id: 'streamGenerateContent',
+    method: 'POST',
+    paths: ['/v1beta/models/{model}:streamGenerateContent', '/v1/models/{model}:streamGenerateContent'],
+    protocol: 'google-gemini',
+  },
   { id: 'models', method: 'GET', paths: ['/v1/models'], protocol: null },
 ]

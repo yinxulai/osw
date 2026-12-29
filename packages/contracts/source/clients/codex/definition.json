@@ -19,6 +19,11 @@
       "path": "~/.codex/auth.json",
       "format": "json",
       "purpose": "ChatGPT sign-in credentials."
+    },
+    {
+      "path": "~/.codex/model-catalog.json",
+      "format": "json",
+      "purpose": "Generated model catalog used by Codex's model picker."
     }
   ],
   "fields": [
@@ -62,6 +67,53 @@
         "name": "{{providerName}}",
         "base_url": "{{baseUrl}}",
         "wire_api": "responses"
+      }
+    },
+    "modelCatalog": {
+      "file": "~/.codex/model-catalog.json",
+      "itemsPath": "models",
+      "displayNamePrefix": "OSW/",
+      "fallbackDescription": "Routed through One Switch",
+      "pathReference": {
+        "file": "~/.codex/config.toml",
+        "path": "model_catalog_json"
+      },
+      "itemTemplate": {
+        "slug": "{{modelId}}",
+        "display_name": "{{modelDisplayName}}",
+        "description": "{{modelDescription}}",
+        "default_reasoning_level": "medium",
+        "supported_reasoning_levels": [
+          {
+            "effort": "low",
+            "description": "Fast responses with lighter reasoning"
+          },
+          {
+            "effort": "medium",
+            "description": "Balances speed and reasoning depth"
+          },
+          {
+            "effort": "high",
+            "description": "Greater reasoning depth for complex problems"
+          }
+        ],
+        "shell_type": "unified_exec",
+        "visibility": "list",
+        "supported_in_api": true,
+        "priority": "{{modelPriority}}",
+        "availability_nux": null,
+        "upgrade": null,
+        "model_messages": {
+          "instructions_template": "You are a coding agent routed through One Switch."
+        },
+        "support_verbosity": false,
+        "default_verbosity": null,
+        "apply_patch_tool_type": null,
+        "truncation_policy": {
+          "mode": "tokens",
+          "limit": 10000
+        },
+        "experimental_supported_tools": []
       }
     }
   }

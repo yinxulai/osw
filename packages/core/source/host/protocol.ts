@@ -15,7 +15,7 @@
  *   - `ServiceCalls`：宿主 → 服务，请求/响应。都是「读一手状态」或「开关一次服务」，
  *     全是 KB 级控制消息，没有请求体/响应体过线。
  *   - `HostCalls`：服务 → 宿主，请求/响应。只有宿主拿得到的东西（Electron 的
- *     `safeStorage`、`session.resolveProxy`）与宿主才算得出来的 `RuntimeConfig`。
+ *     `safeStorage`、`session.resolveProxy`、`net.isOnline`）与宿主才算得出来的 `RuntimeConfig`。
  *   - `ServiceEvents`：服务 → 宿主，单向。设置变更与就绪/失败通知。
  */
 import type { Settings } from '@common/schemas'
@@ -71,6 +71,8 @@ export type HostCalls = {
   'secrets.delete': { params: { reference: string }; result: void }
   /** `ElectronSecretStore` 之外的另一半：出站连接要看系统代理（Electron `session`）。 */
   'system.resolveProxy': { params: { targetUrl: string }; result: string }
+  /** Electron/操作系统的在线状态；互联网是否真的可达由 core 再做端点探测。 */
+  'network.isOnline': { params: undefined; result: boolean }
   /**
    * 启动配置。服务进程在真正干活之前问宿主要一次。
    *

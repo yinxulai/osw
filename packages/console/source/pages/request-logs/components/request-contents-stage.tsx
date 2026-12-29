@@ -118,7 +118,7 @@ function ContentSection(props: ContentSectionProps) {
           <span className="truncate">{props.label}</span>
           {!props.loading && content.isJson && <span className="shrink-0 rounded-md bg-inset px-1.5 py-0.5 font-mono system-2xs-regular text-text-tertiary">JSON</span>}
           {!props.loading && matchCount > 0 && (
-            <span className="shrink-0 rounded-md bg-amber-300/70 px-1.5 py-0.5 font-mono system-2xs-regular text-text-primary dark:bg-amber-400/25">
+            <span className="shrink-0 rounded-md bg-search-match-bg px-1.5 py-0.5 font-mono system-2xs-regular text-text-primary">
               {t('requestLogs.contents.matchCount', { count: matchCount })}
             </span>
           )}
@@ -142,7 +142,7 @@ function ContentSection(props: ContentSectionProps) {
                       'rounded-sm',
                       segment.matchIndex === props.activeMatchIndex
                         ? 'bg-primary text-primary-foreground'
-                        : 'bg-amber-300/70 text-text-primary dark:bg-amber-400/30',
+                        : 'bg-search-match-bg text-text-primary',
                     )}
                   >
                     {segment.text}

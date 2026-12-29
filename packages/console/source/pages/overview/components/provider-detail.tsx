@@ -44,7 +44,7 @@ export function ProviderDetail(props: ProviderDetailProps) {
     <div className="grid gap-4">
       {/* 命中率与总览页顶部同一张卡同一口径，只是样本换成这个提供方自己的成功尝试；
           没有输入时写 `—`。这里不放平均延迟：同一页的模型表已经用 TTFT 与 TPS 说了「快不快」。 */}
-      <MetricGrid className="sm:grid-cols-5" items={[
+      <MetricGrid className="sm:grid-cols-3 lg:grid-cols-5" items={[
         { label: t('overview.providerDetail.attempts'), value: formatCount(locale, summary.attempts), Icon: BarChart3 },
         { label: t('overview.providerDetail.successRate'), value: formatPercent(summary.successRate), Icon: CheckCircle2 },
         { label: t('overview.providerDetail.failed'), value: formatCount(locale, summary.failed), Icon: TriangleAlert },

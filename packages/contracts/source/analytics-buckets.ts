@@ -7,13 +7,16 @@
  * 「统计出来的桶」与「画出来的桶」对不上。
  */
 
-import type { AnalyticsRange } from './schemas'
+import type { AnalyticsRange, AnalyticsWindow } from './schemas'
 
 /** 一天的毫秒数。只用于长度换算：本地的一天可能是 23 或 25 小时，日历推进必须交给 `Date`。 */
 export const DAY_MILLISECONDS = 24 * 60 * 60 * 1000
 
 const MINUTE_MS = 60 * 1000
 const MINUTES_PER_DAY = 24 * 60
+
+/** 单次统计查询最多覆盖的本地自然日数（含首含尾）。 */
+export const MAX_ANALYTICS_RANGE_DAYS = 366
 
 /**
  * 趋势图与热力图共用的候选步长（分钟）。
@@ -22,20 +25,19 @@ const MINUTES_PER_DAY = 24 * 60
  * 1. 全部整除 1440，桶边界因此落在本地整点或整天上——「每 6 小时」的柱子起点永远是
  *    00:00 / 06:00 / 12:00 / 18:00，而不是从查询时刻往前推出来的随机分钟数；
  * 2. 最细到 5 分钟：再细的画面对「今天的用量」没有新信息，柱子只会细到看不清；
- * 3. 最粗到 1 天：再粗（比如「每 3 天」）会让一周之内的变化整个消失。
+ * 3. 长窗口允许整天步长；最长 366 天仍能把趋势压到 60 根、热力压到 180 格以内。
  *
  * 表里的 10 分钟、60 分钟、4 小时几档是热力图挑出来的（见 {@link HEAT_TARGET_CELLS}），
  * 趋势图用不上——它的上限定得比热力图紧得多。
  */
-const INTERVAL_STEPS_MINUTES = [5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440]
+const INTERVAL_STEPS_MINUTES = [5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 2880, 4320, 7200, 10080, 14400, 21600, 43200, 86400]
 
 /**
  * 趋势图一张卡片上最多画多少根柱子，用来反向挑选步长。
  *
  * 卡片内宽按 800px 量级估算，60 根柱子每根还有 13px，柱子本身仍看得清、也仍能靠 hover 读数。
- * 结果：「今天」随当天时间从 5 分钟一路粗到 30 分钟（最多 60 根）；「近 7 天」是 3 小时（57 根）；
- * 「近 30 天」落到表里最粗的一档，一天一根（31 根）——两端各有一个不完整的桶，
- * 所以桶数会比「跨度 ÷ 步长」多一个。
+ * 结果：「今天」是 30 分钟（48 根）；「近 7 天」是 3 小时（56 根）；
+ * 「近 30 天」是 12 小时（60 根）。
  *
  * 这里宁可画得密一点：柱子稀了（比如「近 7 天」一天一根）看不出一天之内的起伏，
  * 而柱子密了最差也只是看起来细，hover 与 tooltip 依旧逐桶读数。
@@ -52,12 +54,11 @@ export const TREND_MAX_BUCKETS = 60
  * | 范围 | 格宽 | 格数 |
  * | --- | --- | --- |
  * | 今天 | 10 分钟 | 144 |
- * | 近 7 天 | 1 小时 | 169 |
- * | 近 30 天 | 4 小时 | 181 |
+ * | 近 7 天 | 1 小时 | 168 |
+ * | 近 30 天 | 4 小时 | 180 |
  *
- * 「今天」的窗口本来就是完整的一整天，所以格数是死的 144：时间往前走时画面不会一格一格
- * 长出来，还没到的时段就是空格子。另外两个范围的窗口是「此刻往前推」，起点与终点各占一个
- * 不完整的桶，格数因此比「跨度 ÷ 格宽」多一个。
+ * 三个预设现在都以完整本地自然日为单位，格数是窗口的精确划分：时间往前走时画面不会
+ * 一格一组长出来，还没到的时段就是空格子。
  *
  * 格宽不再细分（比如近 7 天用半小时 = 336 格）不是为了省事：格数一多，方形格就会被挤成
  * 1px 不到的点，整块图从「能读的分布」退化成一片噪声。
@@ -84,17 +85,19 @@ const LATENCY_TARGET_BINS = 16
 
 /** 一次「范围 → 粒度」推导的全部结果。 */
 export interface AnalyticsBuckets {
-  /** 窗口起点：`today` 是本地零点，`7d` / `30d` 是「此刻往前推」。 */
+  /** 半开窗口起点 `[sinceMs, untilMs)`。 */
   sinceMs: number
+  /** 半开窗口终点。 */
+  untilMs: number
   /** 趋势图每一根柱子覆盖的时长。 */
   trendIntervalMs: number
   /** 桶号的零点：窗口起点所在的那一天（本地零点）。桶号是「距这一天的墙钟分钟数 ÷ 桶宽」。 */
   trendAnchorDayMs: number
-  /** 趋势数组的长度：从窗口起点所在的桶到此刻所在的桶，空桶也要占位。 */
+  /** 趋势数组的长度：覆盖半开窗口内所有实际包含的桶，空桶也要占位。 */
   trendBucketCount: number
   /** 热力图一格覆盖的时长。比趋势桶细，且按范围的完整时长挑（见 {@link HEAT_TARGET_CELLS}）。 */
   heatIntervalMs: number
-  /** 热力图的格数：`today` 是整天的格数，`7d` / `30d` 是完整时长再加「此刻」所在的那个半截桶。 */
+  /** 热力图的格数：按完整本地自然日窗口划分出的格数。 */
   heatBucketCount: number
   /** TTFT 直方图的档数上限；实际档数还要看窗口内的 p95（见 {@link resolveLatencyBinEdges}）。 */
   latencyTargetBins: number
@@ -111,41 +114,65 @@ export function resolveRangeSpanMs(range: AnalyticsRange): number {
   return (range === 'today' ? 1 : range === '7d' ? 7 : 30) * DAY_MILLISECONDS
 }
 
+/** 把预设范围换算成完整的本地自然日窗口：含今天，终点是明天零点（不包含）。 */
+export function resolveAnalyticsRangeWindow(range: AnalyticsRange, nowMs = Date.now()): AnalyticsWindow {
+  const todayStartMs = startOfLocalDay(nowMs)
+  const dayOffset = range === 'today' ? 0 : range === '7d' ? 6 : 29
+  return {
+    sinceMs: shiftLocalCalendarDays(todayStartMs, -dayOffset),
+    untilMs: shiftLocalCalendarDays(todayStartMs, 1),
+  }
+}
+
+/** 窗口覆盖的本地自然日数（含首含尾）；空窗口或非法输入为 0。 */
+export function analyticsWindowDayCount(window: Pick<AnalyticsWindow, 'sinceMs' | 'untilMs'>): number {
+  if (!Number.isSafeInteger(window.sinceMs) || !Number.isSafeInteger(window.untilMs) || window.sinceMs >= window.untilMs) return 0
+  return localDayOffset(window.sinceMs, window.untilMs - 1) + 1
+}
+
+/** 显式窗口必须有限、顺序正确，并且不超过 366 个本地自然日。 */
+export function isValidAnalyticsWindow(window: Pick<AnalyticsWindow, 'sinceMs' | 'untilMs'>): boolean {
+  const days = analyticsWindowDayCount(window)
+  return days >= 1 && days <= MAX_ANALYTICS_RANGE_DAYS
+}
+
 /**
  * 由一个时间范围算出窗口与三张图各自的粒度。
  *
  * 粒度不写死：它是「范围」的推论，和窗口一起算出来才不会有对不上的组合。
  */
-export function resolveAnalyticsBuckets(range: AnalyticsRange, nowMs = Date.now()): AnalyticsBuckets {
-  const spanMs = resolveRangeSpanMs(range)
-  // 窗口长度是三个完整时长：`today` 从本地零点起算（一整天），`7d` / `30d` 从此刻往前推。
-  const sinceMs = range === 'today' ? startOfLocalDay(nowMs) : nowMs - spanMs
+export function resolveAnalyticsBuckets(rangeOrWindow: AnalyticsRange | AnalyticsWindow, nowMs = Date.now()): AnalyticsBuckets {
+  const window = typeof rangeOrWindow === 'string' ? resolveAnalyticsRangeWindow(rangeOrWindow, nowMs) : rangeOrWindow
+  if (!isValidAnalyticsWindow(window)) throw new RangeError('Analytics window must cover between 1 and 366 local calendar days')
+  const { sinceMs, untilMs } = window
+  const wallClockSpanMs = analyticsWindowDayCount(window) * DAY_MILLISECONDS
   const trendAnchorDayMs = startOfLocalDay(sinceMs)
-  const trendIntervalMs = resolveTrendIntervalMs(trendAnchorDayMs, sinceMs, nowMs)
-  const heatIntervalMs = resolveHeatIntervalMs(spanMs)
+  const trendIntervalMs = resolveTrendIntervalMs(trendAnchorDayMs, sinceMs, untilMs)
+  const heatIntervalMs = resolveHeatIntervalMs(wallClockSpanMs)
   return {
     sinceMs,
+    untilMs,
     trendIntervalMs,
     trendAnchorDayMs,
-    trendBucketCount: resolveTrendBucketCount(trendAnchorDayMs, sinceMs, nowMs, trendIntervalMs),
+    trendBucketCount: resolveTrendBucketCount(trendAnchorDayMs, sinceMs, untilMs, trendIntervalMs),
     heatIntervalMs,
-    heatBucketCount: resolveHeatBucketCount(trendAnchorDayMs, sinceMs, nowMs, heatIntervalMs, spanMs),
+    heatBucketCount: resolveHeatBucketCount(trendAnchorDayMs, sinceMs, untilMs, heatIntervalMs),
     latencyTargetBins: LATENCY_TARGET_BINS,
   }
 }
 
 /** 趋势图每一根柱子覆盖多久：取「桶数不超上限」的最细一档。 */
-export function resolveTrendIntervalMs(anchorDayMs: number, sinceMs: number, nowMs: number): number {
+export function resolveTrendIntervalMs(anchorDayMs: number, sinceMs: number, untilMs: number): number {
   for (const minutes of INTERVAL_STEPS_MINUTES) {
     const intervalMs = minutes * MINUTE_MS
-    if (resolveTrendBucketCount(anchorDayMs, sinceMs, nowMs, intervalMs) <= TREND_MAX_BUCKETS) return intervalMs
+    if (resolveTrendBucketCount(anchorDayMs, sinceMs, untilMs, intervalMs) <= TREND_MAX_BUCKETS) return intervalMs
   }
   return lastIntervalStepMs()
 }
 
-/** 趋势数组的长度：含窗口起点与「此刻」各所在的那两个桶。 */
-export function resolveTrendBucketCount(anchorDayMs: number, sinceMs: number, nowMs: number, intervalMs: number): number {
-  return trendBucketIndexAt(anchorDayMs, nowMs, intervalMs) - trendBucketIndexAt(anchorDayMs, sinceMs, intervalMs) + 1
+/** 趋势数组的长度：覆盖半开窗口内所有实际包含的桶。 */
+export function resolveTrendBucketCount(anchorDayMs: number, sinceMs: number, untilMs: number, intervalMs: number): number {
+  return trendBucketIndexAt(anchorDayMs, untilMs - 1, intervalMs) - trendBucketIndexAt(anchorDayMs, sinceMs, intervalMs) + 1
 }
 
 /**
@@ -195,15 +222,13 @@ export function resolveHeatIntervalMs(spanMs: number): number {
 }
 
 /**
- * 热力图的格数：按完整时长规划的格数，与「已经走到的最后一个桶」取大者。
+ * 热力图的格数：覆盖半开窗口 `[sinceMs, untilMs)` 内的全部墙钟桶。
  *
- * 两者在正常情况下相等（`today` 恒为整天的 144 格）；取大者只是为了兜住「此刻落在规划
- * 终点之外」这种边界（比如时钟被往前调过），免得最后一个已有数据的桶算不进清单里。
+ * 不能用 `untilMs - sinceMs` 除以格宽：夏令时切换日实际只有 23 或 25 小时，
+ * 而分桶编号按本地墙钟推进，格子数仍应保持 144。复用趋势桶的编号规则即可避开这个差异。
  */
-export function resolveHeatBucketCount(anchorDayMs: number, sinceMs: number, nowMs: number, intervalMs: number, spanMs: number): number {
-  const planned = Math.ceil(spanMs / intervalMs)
-  const elapsed = trendBucketIndexAt(anchorDayMs, nowMs, intervalMs) - trendBucketIndexAt(anchorDayMs, sinceMs, intervalMs) + 1
-  return Math.max(planned, elapsed)
+export function resolveHeatBucketCount(anchorDayMs: number, sinceMs: number, untilMs: number, intervalMs: number): number {
+  return resolveTrendBucketCount(anchorDayMs, sinceMs, untilMs, intervalMs)
 }
 
 /** 热力图的格子清单：与 {@link resolveTrendBuckets} 同一套编号与标签，只是格宽更细。 */
@@ -220,9 +245,9 @@ function resolveBucketSlots(anchorDayMs: number, sinceMs: number, intervalMs: nu
   })
 }
 
-/** 候选步长都试过还超上限时的兜底：最粗的一档。窗口最长 30 天，正常走不到这里。 */
+/** 候选步长都试过还超上限时的兜底：最粗的一档。窗口最长 366 天，正常走不到这里。 */
 function lastIntervalStepMs(): number {
-  return INTERVAL_STEPS_MINUTES[INTERVAL_STEPS_MINUTES.length - 1] * MINUTE_MS
+  return (INTERVAL_STEPS_MINUTES[INTERVAL_STEPS_MINUTES.length - 1] ?? MINUTES_PER_DAY) * MINUTE_MS
 }
 
 /** 粒度的人话分解：界面据此挑文案（`每 5 分钟` / `每 6 小时` / `每日`），不自己反推。 */
@@ -312,6 +337,20 @@ export function startOfLocalDay(ms: number): number {
   return date.getTime()
 }
 
+/** 按本地日历推进若干天，保留原来的时分秒；跨夏令时不会靠加减 24 小时漂移。 */
+export function shiftLocalCalendarDays(ms: number, days: number): number {
+  const date = new Date(ms)
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() + days,
+    date.getHours(),
+    date.getMinutes(),
+    date.getSeconds(),
+    date.getMilliseconds(),
+  ).getTime()
+}
+
 /** `toMs` 比 `fromMs` 晚几个本地日期：跨夏令时的 23 / 25 小时天仍算一整天。 */
 export function localDayOffset(fromMs: number, toMs: number): number {
   return Math.round((startOfLocalDay(toMs) - startOfLocalDay(fromMs)) / DAY_MILLISECONDS)
@@ -358,7 +397,7 @@ export function formatTrendTickLabel(locale: string, label: string, crossesDays:
  *
  * 最细只到一小时：半小时一格的刻度在 11px 的字号下一排写不下，也没人靠它读趋势。
  */
-const TREND_TICK_STEPS_MINUTES = [60, 120, 180, 240, 360, 720, 1440, 2880, 4320, 7200, 10080]
+const TREND_TICK_STEPS_MINUTES = [60, 120, 180, 240, 360, 720, 1440, 2880, 4320, 7200, 10080, 14400, 21600, 43200, 86400]
 
 /** 一张卡片上最多写几个刻度：11px 的字排十六个就到头了，再多就要叠字。 */
 export const TREND_MAX_TICKS = 16
@@ -462,7 +501,7 @@ function pad2(value: number): string {
    用量分布（贡献图式的热力图）
 
    格宽同样由范围推导，但**档位独立于趋势图**：趋势图一根柱子要占 13px 才看得清，
-   热力图一格 20px 上下仍然逐格可读，所以它按「完整时长铺 144 ~ 181 格」挑格宽——
+   热力图一格 20px 上下仍然逐格可读，所以它按「完整时长铺 144 ~ 180 格」挑格宽——
    今日 10 分钟、近 7 天 1 小时、近 30 天 4 小时。格数与格宽仍和窗口一起在
    `resolveAnalyticsBuckets` 里算好，服务端分桶、界面填空用的是同一份结论。
 

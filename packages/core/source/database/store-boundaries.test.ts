@@ -178,7 +178,8 @@ describe('analytics boundaries', () => {
     await createRequestAttempt({ requestId: outsideWindow.id, providerId: provider.id, providerModelId: 'model_old', providerName: provider.name, providerModelName: 'model-old', upstreamProtocol: 'openai-completions', upstreamRequestId: null, url: 'https://example.com/old', httpStatus: 504, retryable: true, upstreamTransport: 'http', attemptIndex: 0, status: 'failed', errorCode: 'TIMEOUT', durationMilliseconds: 20 })
 
     const since = (await getRequestLog(inWindow.id))!.createdTime
-    expect(await getStatsSummary(since)).toMatchObject({ totalRequests: 1, failedCount: 1 })
-    expect(await getFailureReasons(since)).toEqual([{ reason: 'AUTH_FAILED', count: 1 }])
+    const window = { sinceMs: since, untilMs: Number.MAX_SAFE_INTEGER }
+    expect(await getStatsSummary(window)).toMatchObject({ totalRequests: 1, failedCount: 1 })
+    expect(await getFailureReasons(window)).toEqual([{ reason: 'AUTH_FAILED', count: 1 }])
   })
 })

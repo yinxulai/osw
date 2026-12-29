@@ -35,17 +35,18 @@
 
 ### 3.1 请求体
 
-三种协议各一种写法，由 `buildDiagnosticBody` 一处写完：
+四种协议各一种写法，由 `buildDiagnosticBody` 一处写完：
 
 | 协议 | 正文 |
 |---|---|
 | `openai-completions` | `{ model, stream: true, stream_options: { include_usage: true }, messages: [{ role: 'user', content }] }` |
 | `openai-responses` | `{ model, stream: true, stream_options: { include_usage: true }, input: [{ role: 'user', content }] }` |
 | `anthropic-messages` | `{ model, max_tokens?, stream: true, messages: [{ role: 'user', content }] }` |
+| `google-gemini` | `{ contents: [{ role: 'user', parts: [{ text }] }] }`（渠道端点填到 `/v1beta/models`，模型名与 action 由诊断在 URL 上拼出） |
 
 四条规则值得单独解释：
 
-**流式写在正文里，不写在头上。** 三种协议都靠 `stream: true` 表达这件事，上游也只认这个字段（Anthropic 同样是给了 `stream` 才回 SSE）。
+**流式形态由协议自己表达。** OpenAI / Anthropic 靠正文里的 `stream: true`（Anthropic 同样给 `stream` 才回 SSE）；Gemini 靠 URL 的 action（`:streamGenerateContent` + `alt=sse`），正文里没有流式字段。诊断与真实请求走同一个 URL 构造逻辑。
 
 **诊断只发流式请求，没有「非流式」这一种。** 整包响应里既没有「首字节」这个时刻（§3.3），也拿不到上游的用量（用量挂在 SSE 的收尾帧上，§3.4）。一次非流式诊断跑完，表里半列都是 `—`，那不是「这次没测到」，而是「这种请求方式压根测不出来」。所以它不是一个可选模式，是一个缺省。
 
@@ -78,7 +79,7 @@
 
 ### 3.4 用量
 
-三种协议的字段名不同，但都只给「输入 / 输出」两个数。因为诊断恒为流式，用量**只有一个来源**：`StreamProbeResponse` 里的那个累加器，与 `proxy/observers/usage/` 同一口径。有些网关在同一个 `usage` 里既给 Chat 风格字段（占位 0）又给 Responses 风格字段（真实值），按顺序取「第一个数字」会先撞上占位 0，所以优先取正数，一个都没有时才回落到 0。
+四种协议的字段名不同，但都只给「输入 / 输出」两个数（Gemini 在 `usageMetadata` 的 `promptTokenCount` / `candidatesTokenCount` / `cachedContentTokenCount`）。因为诊断恒为流式，用量**只有一个来源**：`StreamProbeResponse` 里的那个累加器，与 `proxy/observers/usage/` 同一口径。有些网关在同一个 `usage` 里既给 Chat 风格字段（占位 0）又给 Responses 风格字段（真实值），按顺序取「第一个数字」会先撞上占位 0，所以优先取正数，一个都没有时才回落到 0。
 
 这条口径现在只在 `probe-response.ts` 存在一份：原先整包形态要另走 `readUsage` 从响应正文里抠数字，两条读法各有各的边界，同一次诊断换个模式就可能给出两个数。恒走流式之后那个分支没有调用点，已经移除。
 
@@ -236,7 +237,7 @@ kind 声明为 **1（串行）**：诊断量的是延迟与首字，同时打多
 
 | 文件 | 钉住什么 |
 |---|---|
-| `probe-request.test.ts` | 三种协议 × 两种模式的正文形状、`include_usage` 的写与不写、`stream: false` 的显式整包、`max_tokens` 规则、补齐的边界（只补不截、分隔符算长度） |
+| `probe-request.test.ts` | 四种协议 × 两种模式的正文形状、`include_usage` 的写与不写、`stream: false` 的显式整包、`max_tokens` 规则、补齐的边界（只补不截、分隔符算长度） |
 | `probe-response.test.ts` | 用量读法的正数优先、缓存字段的两种写法、流式首字的打点位置 |
 | `round-summary.test.ts` | §6 的每一条口径，包括 `null` 与 `0` 的区别、命中率分子分母同源 |
 | `target-plan.test.ts` | 原生优先、端点地址借用、两层都没配时为 `null` |

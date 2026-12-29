@@ -8,10 +8,12 @@ import { StreamProbeResponse, readUsage } from './probe-response'
  * 而不是第一块字节。二者都是「界面上那一格该显示什么」的定义。
  */
 describe('diagnostic usage parsing', () => {
-  it('认得 OpenAI、Responses 与 Anthropic 三套字段名', () => {
+  it('认得 OpenAI、Responses、Anthropic 与 Gemini 的字段名', () => {
     const none = { cachedInputTokens: null }
     expect(readUsage('{"usage":{"prompt_tokens":12,"completion_tokens":7}}')).toEqual({ inputTokens: 12, outputTokens: 7, ...none })
     expect(readUsage('{"usage":{"input_tokens":12,"output_tokens":7}}')).toEqual({ inputTokens: 12, outputTokens: 7, ...none })
+    expect(readUsage('{"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":7,"cachedContentTokenCount":3}}'))
+      .toEqual({ inputTokens: 12, outputTokens: 7, cachedInputTokens: 3 })
   })
 
   it('同一个 usage 里混着占位 0 与真实值时要取真实值', () => {
@@ -67,6 +69,17 @@ describe('diagnostic stream probe', () => {
     probe.write('"completion_tokens":7}}\n\n')
     probe.write('data: [DONE]\n\n')
     expect(probe.usage()).toEqual({ inputTokens: 12, outputTokens: 7, cachedInputTokens: null })
+  })
+
+  it('Gemini 流按 candidates[].content.parts[].text 记首字，并读取 usageMetadata', () => {
+    const startedAt = Date.now()
+    const probe = new StreamProbeResponse()
+    probe.write('data: {"candidates":[{"content":{"role":"model","parts":[{"text":""}]}}]}\n\n')
+    expect(probe.firstOutputElapsed(startedAt)).toBeNull()
+    probe.write('data: {"candidates":[{"content":{"role":"model","parts":[{"text":"hello"}]}}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":2,"cachedContentTokenCount":1}}\n\n')
+
+    expect(probe.firstOutputElapsed(startedAt)).not.toBeNull()
+    expect(probe.usage()).toEqual({ inputTokens: 8, outputTokens: 2, cachedInputTokens: 1 })
   })
 
   it('缓存命中的 token 不会被丢掉：它是「缓存到底用没用上」的唯一证据', () => {

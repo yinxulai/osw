@@ -61,7 +61,7 @@ export function LogsTable(props: LogsTableProps) {
     <TableFrame className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         <Table className="w-full table-fixed text-xs">
-          <TableHeader className={cn('sticky top-0 z-10 bg-card/95 backdrop-blur-sm', tableHeaderClass)}>
+          <TableHeader className={cn('sticky top-0 z-sticky bg-card/95 backdrop-blur-sm', tableHeaderClass)}>
             <TableRow className="h-8">
               <TableHead className={cn(tableHeaderCellClass, 'h-auto w-36 py-1.5')}>{t('logs.table.time')}</TableHead>
               <TableHead className={cn(tableHeaderCellClass, 'h-auto w-20 py-1.5')}>{t('logs.table.level')}</TableHead>

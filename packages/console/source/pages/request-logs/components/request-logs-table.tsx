@@ -100,7 +100,7 @@ function CachedTokensCell(props: CachedTokensCellProps) {
 export function RequestLogsTableHeader() {
   const t = useTranslation()
   return (
-    <thead className={cn(tableHeaderClass, 'sticky top-0 z-10 bg-inset')}>
+    <thead className={cn(tableHeaderClass, 'sticky top-0 z-sticky bg-inset')}>
       <tr className="h-8">
         <th className={cn(tableHeaderCellClass, 'w-8 py-1.5')} />
         <th className={cn(tableHeaderCellClass, 'py-1.5')}>{t('requestLogs.table.status')}</th>

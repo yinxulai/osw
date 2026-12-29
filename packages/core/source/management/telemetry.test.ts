@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
 import type { TelemetryEventInput } from '@common/telemetry'
-import { telemetryRoutes } from './routes/operations/telemetry'
+import { telemetryRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 /**
@@ -41,7 +41,7 @@ describe('telemetry preview route', () => {
     await telemetryRoutes.invoke('/api/telemetry/preview', response, {}, GET_REQUEST)
 
     const payload = responseData(response)
-    expect(payload.success).toBe(true)
+    expect(payload.status).toBe('SUCCESS')
     // 「没在跑」也要把端点、标识位、样例这些字段摆全，界面不靠字段有没有来分支。
     expect(payload.data).toMatchObject({ enabled: false, running: false, installId: null, events: [], source: 'sample' })
     expect((payload.data as { endpoint: string }).endpoint).toMatch(/^https:\/\//)
@@ -55,7 +55,7 @@ describe('telemetry report route', () => {
 
       await telemetryRoutes.invoke('/api/telemetry/report', response, input)
 
-      expect(responseData(response), input.name).toMatchObject({ success: true, data: { accepted: true } })
+      expect(responseData(response), input.name).toMatchObject({ status: 'SUCCESS', data: { accepted: true } })
     }
   })
 
@@ -68,7 +68,7 @@ describe('telemetry report route', () => {
       installId: '0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d',
     })
 
-    expect(responseData(response)).toMatchObject({ success: true, data: { accepted: false } })
+    expect(responseData(response)).toMatchObject({ status: 'SUCCESS', data: { accepted: false } })
   })
 
   it('drops an unknown event name without failing the request', async () => {
@@ -77,7 +77,7 @@ describe('telemetry report route', () => {
 
     await telemetryRoutes.invoke('/api/telemetry/report', response, { name: 'totally_made_up' })
 
-    expect(responseData(response)).toMatchObject({ success: true, data: { accepted: false } })
+    expect(responseData(response)).toMatchObject({ status: 'SUCCESS', data: { accepted: false } })
   })
 
   it('drops an event that is missing its own field', async () => {
@@ -85,7 +85,7 @@ describe('telemetry report route', () => {
 
     await telemetryRoutes.invoke('/api/telemetry/report', response, { name: 'onboarding_finished' })
 
-    expect(responseData(response)).toMatchObject({ success: true, data: { accepted: false } })
+    expect(responseData(response)).toMatchObject({ status: 'SUCCESS', data: { accepted: false } })
   })
 
   it('drops a payload that is not an object at all', async () => {
@@ -94,7 +94,7 @@ describe('telemetry report route', () => {
 
       await telemetryRoutes.invoke('/api/telemetry/report', response, body)
 
-      expect(responseData(response)).toMatchObject({ success: true, data: { accepted: false } })
+      expect(responseData(response)).toMatchObject({ status: 'SUCCESS', data: { accepted: false } })
     }
   })
 })

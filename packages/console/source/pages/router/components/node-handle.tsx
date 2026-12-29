@@ -48,10 +48,10 @@ export const NodeHandle = memo(function NodeHandle(props: NodeHandleProps) {
   }, [handleType])
 
   const canInsert = handleType === 'source' && data.canInsert
-  // 标题行端口居中在 24px 高的图标上；分支行端口让开 px-3 的 12px 内边距（12 + 9 = 21）。
+  // 标题行端口对齐图标；分支行端口让开 px-3 内边距，落回 4px 间距刻度。
   const offsetClassName = align === 'header'
-    ? (handleType === 'target' ? '-left-[9px]!' : '-right-[9px]!')
-    : (handleType === 'target' ? '-left-[21px]!' : '-right-[21px]!')
+    ? (handleType === 'target' ? '-left-2!' : '-right-2!')
+    : (handleType === 'target' ? '-left-5!' : '-right-5!')
 
   return (
     <Handle

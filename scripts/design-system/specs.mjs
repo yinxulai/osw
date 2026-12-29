@@ -9,8 +9,8 @@
  * - 间距类（h/px/py/p/gap/size）＝ 数字 × 4px。4px 是 Tailwind v4 的 `--spacing`
  *   默认值；本仓库 `index.css` 没有覆盖它（grep `--spacing` 为空），所以这是框架默认而非猜测。
  * - 圆角类（rounded-*）＝ 仓库自己声明的 `--radius-*`（见 index.css:70-73 与 123）。
- * - 字号/行高：`text-[13px]` 直接取值；`system-*` 查排版表；`text-xs`/`text-sm` 对应
- *   `system-xs-*`(12/16) 与 `system-md-*`(14/20)——这两条是 Tailwind 的别名，写在下面的 MAP 里。
+ * - 字号/行高：`system-*` 查排版表；`text-xs`/`text-sm`/`text-compact` 对应
+ *   12/16、14/20、13/16——这些别名写在下面的 MAP 里。
  */
 
 /** anchor 必须与源码逐字一致；对不上就会抛错，避免文档悄悄漂移。 */
@@ -31,7 +31,7 @@ const COMPONENTS = [
     parts: [
       [
         'base',
-        'flex h-8 w-full min-w-0 rounded-lg border border-transparent bg-components-input-bg-normal px-3 py-1.5 text-[13px] leading-4',
+        'flex h-8 w-full min-w-0 rounded-lg border border-transparent bg-components-input-bg-normal px-3 py-1.5 text-compact text-components-input-text-filled',
       ],
     ],
   },
@@ -42,7 +42,7 @@ const COMPONENTS = [
     parts: [
       [
         'base',
-        'flex w-fit items-center justify-between gap-1.5 rounded-lg border border-transparent bg-components-input-bg-normal py-2 pr-2 pl-3 text-[13px] leading-4',
+        'flex w-fit items-center justify-between gap-1.5 rounded-lg border border-transparent bg-components-input-bg-normal py-2 pr-2 pl-3 text-compact text-components-input-text-filled',
       ],
       ['size', 'data-[size=default]:h-8'],
     ],
@@ -76,7 +76,7 @@ const COMPONENTS = [
     parts: [
       [
         'base',
-        'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm',
+        'fixed top-1/2 left-1/2 z-portal grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground',
       ],
     ],
   },
@@ -87,7 +87,7 @@ const COMPONENTS = [
     parts: [
       [
         'base',
-        'z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs',
+        'z-portal inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background',
       ],
     ],
   },
@@ -114,6 +114,7 @@ const COMPONENTS = [
 ]
 
 const TEXT_ALIASES = {
+  compact: { fontSize: 13, lineHeight: 16 },
   xs: { fontSize: 12, lineHeight: 16 },
   sm: { fontSize: 14, lineHeight: 20 },
 }
@@ -188,7 +189,7 @@ const resolveUtilities = (classes, { typography, radii }) => {
     match = utility.match(/^text-\[(\d+(?:\.\d+)?)px\]$/)
     if (match) set('fontSize', Number.parseFloat(match[1]), utility)
 
-    match = utility.match(/^text-(xs|sm)$/)
+    match = utility.match(/^text-(compact|xs|sm)$/)
     if (match) {
       set('fontSize', TEXT_ALIASES[match[1]].fontSize, utility)
       set('lineHeight', TEXT_ALIASES[match[1]].lineHeight, utility)

@@ -22,8 +22,10 @@ export interface CliArguments {
   version: boolean
   /** `null` 表示没传，由 `host.ts` 用平台默认数据目录补。 */
   dataDir: string | null
-  /** 代理监听地址。管理服务的地址固定回环，不可配（见 `native.cli.managementLoopback`）。 */
+  /** 代理监听地址。 */
   host: string | null
+  /** 管理服务监听地址；缺省回环，Docker 端口映射时可显式改为 `0.0.0.0`。 */
+  managementHost: string | null
   proxyPort: number | null
   managementPort: number | null
   /** 是否托管控制台产物，默认开；`--web` / `--no-web` 覆盖。 */
@@ -46,6 +48,7 @@ export function parseArguments(argv: readonly string[]): ParseResult {
     version: false,
     dataDir: null,
     host: null,
+    managementHost: null,
     proxyPort: null,
     managementPort: null,
     serveWeb: true,
@@ -98,7 +101,13 @@ export function parseArguments(argv: readonly string[]): ParseResult {
       continue
     }
 
-    if (name !== '--data-dir' && name !== '--host' && name !== '--proxy-port' && name !== '--management-port') {
+    if (
+      name !== '--data-dir'
+      && name !== '--host'
+      && name !== '--management-host'
+      && name !== '--proxy-port'
+      && name !== '--management-port'
+    ) {
       return fail('native.cli.error.unknownOption', { option: name })
     }
 
@@ -112,6 +121,10 @@ export function parseArguments(argv: readonly string[]): ParseResult {
     }
     if (name === '--host') {
       values.host = raw
+      continue
+    }
+    if (name === '--management-host') {
+      values.managementHost = raw
       continue
     }
 

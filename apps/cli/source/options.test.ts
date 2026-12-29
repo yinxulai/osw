@@ -24,6 +24,7 @@ describe('parseArguments', () => {
       version: false,
       dataDir: null,
       host: null,
+      managementHost: null,
       proxyPort: null,
       managementPort: null,
       serveWeb: true,
@@ -38,11 +39,11 @@ describe('parseArguments', () => {
   })
 
   it('accepts both --option=value and --option value', () => {
-    const inline = expectOk(['start', '--proxy-port=18080', '--management-port=18081'])
-    const spaced = expectOk(['start', '--proxy-port', '18080', '--management-port', '18081'])
+    const inline = expectOk(['start', '--management-host=0.0.0.0', '--proxy-port=18080', '--management-port=18081'])
+    const spaced = expectOk(['start', '--management-host', '0.0.0.0', '--proxy-port', '18080', '--management-port', '18081'])
 
-    expect(inline).toMatchObject({ proxyPort: 18080, managementPort: 18081 })
-    expect(spaced).toMatchObject({ proxyPort: 18080, managementPort: 18081 })
+    expect(inline).toMatchObject({ managementHost: '0.0.0.0', proxyPort: 18080, managementPort: 18081 })
+    expect(spaced).toMatchObject({ managementHost: '0.0.0.0', proxyPort: 18080, managementPort: 18081 })
   })
 
   it('treats --help and --version as global flags', () => {

@@ -20,7 +20,7 @@
 ### 转换对（Conversion Pair）
 
 - 一个转换对记作 `客户端协议 → 端点原生协议`，如 `anthropic-messages → openai-completions`
-- 转换对由**端点原生协议**决定：开启开关后，端点自动获得「其他两种协议 → 本协议」的转换能力
+- 转换对由**端点原生协议**决定：开启开关后，端点自动获得「转换矩阵内其他可转换协议 → 本协议」的转换能力
 - 每个转换对由独立的转换器模块实现，可单独标记支持度（完整 / 部分 / 不支持）
 
 ### 转换矩阵
@@ -40,6 +40,8 @@
 3. `openai-completions → anthropic-messages`：让 OpenAI 系工具用 Anthropic 渠道
 
 其余三个方向的组合在注册表里不存在，会被当作「该协议下无可用端点」拒绝，不会静默降级。新增一个方向 = 在注册表的请求表与响应表里各加一行，不动流程代码。
+
+`google-gemini` 当前不在转换矩阵内：`CONVERTIBLE_PROTOCOLS['google-gemini'] = []`，只有原生适配器，不支持从 Gemini 转到其它协议，也不支持其它协议转到 Gemini。Gemini 原生请求只做透传：渠道端点填到 `/v1beta/models`，模型名与流式 action 由代理拼进上游 URL。
 
 ## 请求处理流程
 

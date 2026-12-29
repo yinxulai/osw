@@ -20,17 +20,19 @@ vi.mock('@/data/settings', () => ({ useSettings: () => null }))
 interface ControlledProps {
   initial: DateRangeValue
   onChange: (next: DateRangeValue) => void
+  maxDays?: number
 }
 
 /** 受控包装：把 `onChange` 的回写接到本地 state，模拟真实调用方的行为。 */
 function Controlled(props: ControlledProps) {
-  const { initial, onChange } = props
+  const { initial, onChange, maxDays } = props
   const [value, setValue] = React.useState(initial)
   return (
     <I18nProvider>
       <DateRangePicker
         label="时间范围"
         value={value}
+        maxDays={maxDays}
         onChange={next => {
           onChange(next)
           setValue(next)
@@ -45,6 +47,10 @@ function wrap(value: DateRangeValue = { from: null, to: null }) {
   const onChange = vi.fn()
   render(<Controlled initial={value} onChange={onChange} />)
   return onChange
+}
+
+function getApplyButton(): HTMLButtonElement {
+  return screen.getByRole('button', { name: '应用' })
 }
 
 /** 点开弹层后的所有「天」按钮（跨两联日历）。`data-day` 在单元格 `<td>` 上也有，这里只取按钮。 */
@@ -112,7 +118,7 @@ describe('日期区间选择器', () => {
     }
   })
 
-  it('单击一天只给出「有起点没终点」的半区间，弹层不关闭', () => {
+  it('单击一天形成可应用的单日区间，点应用前不提交', () => {
     const onChange = wrap()
 
     fireEvent.click(screen.getByRole('combobox', { name: '时间范围' }))
@@ -121,29 +127,42 @@ describe('日期区间选择器', () => {
 
     fireEvent.click(days[10])
 
-    // 向调用方交出去的是半区间：有起点、没终点。如果这里给的是「首尾同一天」的伪完整区间，
-    // 调用方会当成「选完了」而关窗，用户就点不到另一头。
-    expect(onChange).toHaveBeenCalledWith({ from: expect.any(Number), to: null })
-    // 选了一头就该能接着选另一头——弹层必须留着。
+    expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByRole('combobox', { name: '时间范围' }).getAttribute('aria-expanded')).toBe('true')
-    // 此刻日历里就该只有「一个」高亮点（起点），没有终点、没有中间夹层。
-    expect(document.querySelectorAll('[data-range-end="true"]')).toHaveLength(0)
-    expect(document.querySelectorAll('[data-range-middle="true"]')).toHaveLength(0)
     expect(document.querySelectorAll('[data-selected-single="true"]')).toHaveLength(1)
+    expect(getApplyButton().disabled).toBe(false)
+
+    fireEvent.click(getApplyButton())
+
+    const applied = onChange.mock.calls[0]?.[0] as DateRangeValue
+    expect(applied.from).not.toBeNull()
+    expect(applied.to).toBe(applied.from)
+    expect(screen.getByRole('combobox', { name: '时间范围' }).getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('选满两头才收窗', () => {
+  it('选多日范围时只更新草稿，点应用才提交并收窗', () => {
     const onChange = wrap()
 
     fireEvent.click(screen.getByRole('combobox', { name: '时间范围' }))
     fireEvent.click(dayButtons()[10])
-    // 第一次点击后 DOM 会重排，重新取一次节点。
     fireEvent.click(dayButtons()[13])
 
-    const last = onChange.mock.calls.at(-1)?.[0] as DateRangeValue
-    expect(last.from).not.toBeNull()
-    expect(last.to).not.toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: '时间范围' }).getAttribute('aria-expanded')).toBe('true')
+
+    fireEvent.click(getApplyButton())
+
+    const applied = onChange.mock.calls[0]?.[0] as DateRangeValue
+    expect(applied.from).not.toBeNull()
+    expect(applied.to).not.toBeNull()
+    expect(applied.to).toBeGreaterThan(applied.from!)
     expect(screen.getByRole('combobox', { name: '时间范围' }).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('草稿未选完整时应用按钮禁用', () => {
+    wrap()
+    fireEvent.click(screen.getByRole('combobox', { name: '时间范围' }))
+    expect(getApplyButton().disabled).toBe(true)
   })
 
   it('完整区间的日历只标记首尾两天，中间天不算额外端点', () => {

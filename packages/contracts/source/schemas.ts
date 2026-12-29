@@ -54,6 +54,7 @@ export const ProtocolSchema = z.enum([
   'openai-completions',
   'openai-responses',
   'anthropic-messages',
+  'google-gemini',
 ])
 export type Protocol = z.infer<typeof ProtocolSchema>
 
@@ -124,8 +125,8 @@ export const REWRITE_SCRIPT_TIMEOUT_DEFAULT = 1_000
 export const REWRITE_SCRIPT_TIMEOUT_LIMIT = 5_000
 const JsonValueSchema: z.ZodType<unknown> = z.lazy(() => z.union([z.string(), z.number().finite(), z.boolean(), z.null(), z.array(JsonValueSchema), z.record(z.string(), JsonValueSchema)]))
 export const RequestRewriteRuleMatchSchema = z.object({
-  clientProtocols: z.array(ProtocolSchema).max(3).default([]),
-  upstreamProtocols: z.array(ProtocolSchema).max(3).default([]),
+  clientProtocols: z.array(ProtocolSchema).max(ProtocolSchema.options.length).default([]),
+  upstreamProtocols: z.array(ProtocolSchema).max(ProtocolSchema.options.length).default([]),
 })
 export type RequestRewriteRuleMatch = z.infer<typeof RequestRewriteRuleMatchSchema>
 export const RequestRewriteRuleTestCaseSchema = z.object({
@@ -932,36 +933,34 @@ export type LiveRequest = z.infer<typeof LiveRequestSchema>
 
 // ========== API 响应结构 ==========
 
+/**
+ * common 统一响应信封。
+ *
+ * 成功：`{ status: 'SUCCESS', message, data }`
+ * 失败：`{ status: <错误码>, message, data: null }`
+ *
+ * `status` 承载稳定错误码（等价于旧 `errorCode`），`message` 是服务端英文诊断原文。
+ * 服务端不再下发插值参数，界面按错误码取本地化模板，模板无法填充时退回 `message`。
+ */
 export const ApiSuccessSchema = <T extends z.ZodTypeAny>(dataSchema: T) =>
   z.object({
-    success: z.literal(true),
+    status: z.literal('SUCCESS'),
+    message: z.string(),
     data: dataSchema,
   })
 
 export const ApiErrorSchema = z.object({
-  success: z.literal(false),
-  errorCode: z.string(),
-  /** 诊断消息，固定英文。界面**不要**直接展示它，按 `errorCode` 本地化（见 `apps/docs/specs/data/i18n.md` §5）。 */
-  errorMessage: z.string(),
-  /**
-   * 消息里 `{name}` 占位符的取值。
-   *
-   * 服务端只说事实（「供应商不存在：prov_x」），不拼给人看的句子；界面按错误码取模板后再插值。
-   * 只在模板需要插值时出现，避免把上原文塞进响应体。
-   */
-  errorParams: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+  status: z.string(),
+  message: z.string(),
+  data: z.null(),
 })
 
 export const ApiResponseSchema = <T extends z.ZodTypeAny>(dataSchema: T) =>
   z.union([ApiSuccessSchema(dataSchema), ApiErrorSchema])
 
-export type ApiSuccess<T> = { success: true; data: T }
-export type ApiError = {
-  success: false
-  errorCode: string
-  errorMessage: string
-  errorParams?: Record<string, string | number>
-}
+export type ApiSuccess<T> = { status: 'SUCCESS'; message: string; data: T }
+/** `status` 取具体错误码联合，成功时是字面量 `'SUCCESS'`，于是 `status === 'SUCCESS'` 能收窄整个联合。 */
+export type ApiError = { status: ApiErrorCode; message: string; data: null }
 export type ApiResponse<T> = ApiSuccess<T> | ApiError
 
 // ========== API 错误码（统一枚举） ==========
@@ -1007,6 +1006,7 @@ export const ApiErrorCodeSchema = z.enum([
   'OUTBOUND_PROXY_UNREACHABLE',
   'OUTBOUND_PROXY_AUTH_REQUIRED',
   'OUTBOUND_PROXY_TUNNEL_REJECTED',
+  'INTERNET_UNAVAILABLE',
   'UPSTREAM_UNAVAILABLE',
   'UPSTREAM_TIMEOUT',
   'UPSTREAM_AUTH_FAILED',
@@ -1136,10 +1136,29 @@ export const ProxyServerStatusSchema = z.object({
 })
 export type ProxyServerStatus = z.infer<typeof ProxyServerStatusSchema>
 
+// ========== 网络状态 ==========
+
+export const NetworkConnectivitySchema = z.enum(['online', 'offline', 'unknown'])
+export type NetworkConnectivity = z.infer<typeof NetworkConnectivitySchema>
+
+export const NetworkStatusSchema = z.object({
+  connectivity: NetworkConnectivitySchema,
+})
+export type NetworkStatus = z.infer<typeof NetworkStatusSchema>
+
 // ========== 统计分析 ==========
 
 export const AnalyticsRangeSchema = z.enum(['today', '7d', '30d'])
 export type AnalyticsRange = z.infer<typeof AnalyticsRangeSchema>
+
+/** 分析查询使用的半开时间窗 `[sinceMs, untilMs)`。 */
+export const AnalyticsWindowSchema = z.object({
+  sinceMs: z.number().int().refine(Number.isSafeInteger, { message: 'sinceMs must be a safe integer' }),
+  untilMs: z.number().int().refine(Number.isSafeInteger, { message: 'untilMs must be a safe integer' }),
+}).refine(window => window.sinceMs < window.untilMs, {
+  message: 'Analytics window must have sinceMs < untilMs',
+})
+export type AnalyticsWindow = z.infer<typeof AnalyticsWindowSchema>
 
 export const StatsSummarySchema = z.object({
   totalRequests: z.number().int().nonnegative(),
@@ -1296,6 +1315,8 @@ export const ProviderDetailSummarySchema = z.object({
 export type ProviderDetailSummary = z.infer<typeof ProviderDetailSummarySchema>
 
 export const ProviderAnalyticsDetailSchema = z.object({
+  sinceMs: z.number().int(),
+  untilMs: z.number().int(),
   summary: ProviderDetailSummarySchema,
   trendIntervalMs: TrendIntervalSchema,
   requestTrend: z.array(ProviderRequestTrendPointSchema),
@@ -1325,6 +1346,8 @@ export const UsageHeatBucketSchema = z.object({
 export type UsageHeatBucket = z.infer<typeof UsageHeatBucketSchema>
 
 export const AnalyticsSummarySchema = z.object({
+  sinceMs: z.number().int(),
+  untilMs: z.number().int(),
   summary: StatsSummarySchema,
   /** 趋势桶宽，趋势图按它写坐标轴。 */
   trendIntervalMs: TrendIntervalSchema,

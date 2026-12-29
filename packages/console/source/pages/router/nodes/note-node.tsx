@@ -73,7 +73,7 @@ export function NoteNodeView(props: RouteNodeProps) {
         {html
           ? <div className="note-markdown" dangerouslySetInnerHTML={{ __html: html }} />
           : (
-            <div className="rounded-lg border border-dashed border-amber-500/40 px-2 py-1.5 text-text-quaternary">
+            <div className="rounded-lg border border-dashed border-workflow-node-note-accent/40 px-2 py-1.5 text-text-quaternary">
               {t('router.nodeView.noteEmpty')}
             </div>
           )}
@@ -91,7 +91,7 @@ export function NoteNodeView(props: RouteNodeProps) {
           data.isSelected ? 'opacity-100' : 'opacity-60 group-hover/node:opacity-100',
         )}
       >
-        <span className="size-2.5 rounded-br-[3px] border-r-2 border-b-2 border-current" aria-hidden />
+        <span className="size-2.5 rounded-br-sm border-r-2 border-b-2 border-current" aria-hidden />
       </div>
     </div>
   )

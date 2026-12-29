@@ -176,7 +176,7 @@ describe('节点类型展示元数据', () => {
     expect(kindIcon('input')).toBe(NODE_KIND_META.input.icon)
     expect(kindIcon('note')).toBe(NODE_KIND_META.note.icon)
     expect(kindTone('condition')).toBe(NODE_KIND_META.condition.tone)
-    expect(kindTone('note')).toBe('bg-amber-500')
+    expect(kindTone('note')).toBe('bg-workflow-node-note-accent')
   })
 
   it('未知类型的图标与底色也有兜底，不会渲染出 undefined', () => {

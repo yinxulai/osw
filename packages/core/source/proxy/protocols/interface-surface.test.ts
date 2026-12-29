@@ -50,7 +50,8 @@ describe('对外接口面与注册表一致', () => {
         ).toBe(true)
         continue
       }
-      expect(detectProtocolFromRequest(method, path), `${method} ${path}`).toBe(entry.protocol)
+      const concretePath = path.replace('{model}', 'gemini-2.5-pro')
+      expect(detectProtocolFromRequest(method, concretePath), `${method} ${path}`).toBe(entry.protocol)
     }
   })
 

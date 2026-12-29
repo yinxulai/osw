@@ -8,6 +8,7 @@ import type {
   WorkflowProtocol,
 } from '@common/router/types'
 import { buildPromptBody as buildAnthropicPromptBody, extractReplyText as extractAnthropicReplyText } from '../../proxy/protocols/anthropic-messages/prompt'
+import { buildPromptBody as buildGoogleGeminiPromptBody, extractReplyText as extractGoogleGeminiReplyText } from '../../proxy/protocols/google-gemini/prompt'
 import { buildPromptBody as buildOpenAiCompletionsPromptBody, extractReplyText as extractOpenAiCompletionsReplyText } from '../../proxy/protocols/openai-completions/prompt'
 import { buildPromptBody as buildOpenAiResponsesPromptBody, extractReplyText as extractOpenAiResponsesReplyText } from '../../proxy/protocols/openai-responses/prompt'
 import { executeProxyRequest } from '../execution/attempt-executor'
@@ -27,7 +28,12 @@ import { executeRouteScript } from './script-sandbox'
 
 /** 提示词调用用的客户端协议：请求协议不是聊天协议时，按 openai-completions 调用。 */
 export function promptProtocol(protocol: WorkflowProtocol): Protocol {
-  if (protocol === 'openai-completions' || protocol === 'openai-responses' || protocol === 'anthropic-messages') {
+  if (
+    protocol === 'openai-completions'
+    || protocol === 'openai-responses'
+    || protocol === 'anthropic-messages'
+    || protocol === 'google-gemini'
+  ) {
     return protocol
   }
   return 'openai-completions'
@@ -39,6 +45,8 @@ export function buildPromptBody(protocol: Protocol, invocation: PromptInvocation
       return buildOpenAiResponsesPromptBody(invocation)
     case 'anthropic-messages':
       return buildAnthropicPromptBody(invocation)
+    case 'google-gemini':
+      return buildGoogleGeminiPromptBody(invocation)
     default:
       return buildOpenAiCompletionsPromptBody(invocation)
   }
@@ -51,6 +59,8 @@ export function extractReplyText(protocol: Protocol, payload: Record<string, unk
       return extractAnthropicReplyText(payload)
     case 'openai-responses':
       return extractOpenAiResponsesReplyText(payload)
+    case 'google-gemini':
+      return extractGoogleGeminiReplyText(payload)
     default:
       return extractOpenAiCompletionsReplyText(payload)
   }

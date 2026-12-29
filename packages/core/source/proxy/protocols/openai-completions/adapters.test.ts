@@ -16,7 +16,11 @@ function context(body: Record<string, unknown>) {
 describe('openai-completions adapters', () => {
   it('native adapter rewrites model and keeps response unchanged', () => {
     const adapter = new OpenAiCompletionsNativeAdapter()
-    const request = JSON.parse(adapter.prepareRequest(context({ model: 'logical', messages: [], stream: true }), 'provider-model').toString('utf8'))
+    const request = JSON.parse(adapter.prepareRequest({
+      context: context({ model: 'logical', messages: [], stream: true }),
+      providerModelName: 'provider-model',
+      upstreamUrl: 'https://api.example.com/v1/chat/completions',
+    }).body.toString('utf8'))
     const response = Buffer.from(JSON.stringify({ id: 'chatcmpl-1', model: 'provider-model' }))
 
     expect(adapter.clientProtocol).toBe('openai-completions')
@@ -30,7 +34,11 @@ describe('openai-completions adapters', () => {
 
   it('anthropic adapter converts request and emits OpenAI DONE marker', () => {
     const adapter = new OpenAiCompletionsToAnthropicAdapter()
-    const request = JSON.parse(adapter.prepareRequest(context({ model: 'logical', messages: [{ role: 'user', content: 'hello' }], stream: true }), 'provider-model').toString('utf8'))
+    const request = JSON.parse(adapter.prepareRequest({
+      context: context({ model: 'logical', messages: [{ role: 'user', content: 'hello' }], stream: true }),
+      providerModelName: 'provider-model',
+      upstreamUrl: 'https://api.anthropic.com/v1/messages',
+    }).body.toString('utf8'))
 
     expect(adapter.endpointProtocol).toBe('anthropic-messages')
     expect(adapter.requiresResponseConversion).toBe(true)

@@ -448,6 +448,110 @@ describe('handleProxyRequest', () => {
     }))
   })
 
+  it('proxies native Gemini generateContent with the provider model in the URL and x-goog-api-key auth', async () => {
+    configureSecretStore({
+      set: async () => undefined,
+      get: async reference => reference === 'prov_gemini_key' ? 'gemini-secret' : 'secret',
+      delete: async () => undefined,
+    })
+    let received: { url?: string; headers?: http.IncomingHttpHeaders; body?: string } = {}
+    const upstream = await listen((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', chunk => chunks.push(chunk))
+      req.on('end', () => {
+        received = { url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') }
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'hi' }] } }] }))
+      })
+    })
+    mocks.models = [
+      model('model_default', 'prov_gemini', `${upstream.url}/v1beta/models`, 'gemini-2.5-pro', 'google-gemini'),
+    ]
+    const proxy = await listen((req, res) => {
+      void handleProxyRequest(req, res)
+    })
+
+    const requestBody = { contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] }
+    // 用非默认逻辑模型验证：Gemini 的模型名虽然在 URL 里，仍会投影到路由视图并参与默认路由。
+    const response = await fetch(`${proxy.url}/v1beta/models/secondary:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ candidates: [{ content: { parts: [{ text: 'hi' }] } }] })
+    expect(received.url).toBe('/v1beta/models/gemini-2.5-pro:generateContent')
+    expect(received.headers?.['x-goog-api-key']).toBe('gemini-secret')
+    // 客户端的 Gemini key 不能透传，代理只使用供应商自己的密钥。
+    expect(received.headers?.authorization).toBeUndefined()
+    // 模型名与 action 都在 URL 里，发往上游的正文保持客户端原样（不注入 model 字段）。
+    expect(JSON.parse(received.body ?? '{}')).toEqual(requestBody)
+    expect(mocks.updateRequestLogContext).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      logicalModelId: 'secondary',
+      clientProtocol: 'google-gemini',
+    }))
+    expect(mocks.createRequestAttempt).toHaveBeenCalledWith(expect.objectContaining({
+      providerModelName: 'gemini-2.5-pro',
+      upstreamProtocol: 'google-gemini',
+      upstreamTransport: 'http',
+      url: `${upstream.url}/v1beta/models/gemini-2.5-pro:generateContent`,
+    }))
+  })
+
+  it('proxies Gemini streamGenerateContent as SSE with alt=sse and leaves the body untouched', async () => {
+    mocks.captureRequestContent = true
+    configureSecretStore({
+      set: async () => undefined,
+      get: async () => 'gemini-secret',
+      delete: async () => undefined,
+    })
+    const sseChunks = [
+      'data: {"candidates":[{"content":{"parts":[{"text":"he"}]}}]}\n\n',
+      'data: {"candidates":[{"content":{"parts":[{"text":"llo"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2}}\n\n',
+    ]
+    let received: { url?: string; headers?: http.IncomingHttpHeaders; body?: string } = {}
+    const upstream = await listen((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', chunk => chunks.push(chunk))
+      req.on('end', () => {
+        received = { url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') }
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        for (const chunk of sseChunks) res.write(chunk)
+        res.end()
+      })
+    })
+    mocks.models = [
+      model('model_default', 'prov_gemini', `${upstream.url}/v1beta/models`, 'gemini-2.5-flash', 'google-gemini'),
+    ]
+    const proxy = await listen((req, res) => {
+      void handleProxyRequest(req, res)
+    })
+
+    const requestBody = { contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] }
+    const response = await fetch(`${proxy.url}/v1beta/models/default:streamGenerateContent?alt=sse`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': 'client-key' },
+      body: JSON.stringify(requestBody),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe(sseChunks.join(''))
+    expect(received.url).toBe('/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse')
+    expect(received.headers?.['x-goog-api-key']).toBe('gemini-secret')
+    expect(JSON.parse(received.body ?? '{}')).toEqual(requestBody)
+    expect(mocks.createRequestAttempt).toHaveBeenCalledWith(expect.objectContaining({
+      providerModelName: 'gemini-2.5-flash',
+      upstreamProtocol: 'google-gemini',
+      upstreamTransport: 'http-stream',
+      url: `${upstream.url}/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse`,
+    }))
+    // 原生 Gemini 流式响应不做协议转换：请求日志里的客户端协议仍是 google-gemini。
+    expect(mocks.updateRequestLogContext).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      clientProtocol: 'google-gemini',
+    }))
+  })
+
   it('keeps concurrent request logs, attempts, and health updates isolated', async () => {
     configureSecretStore({
       set: async () => undefined,

@@ -176,7 +176,7 @@ export async function prepareAttempt(input: PrepareAttemptInput): Promise<Prepar
     onRewriteEvaluated: result => { Object.assign(responseEvaluation, result) },
   })
   const requestPipe = await pipeBuffered({
-    payload: { body: requestBody, headers: context.headers },
+    payload: { body: requestBody, headers: context.headers, url: target.url },
     context: { exchange, attempt, direction: 'request', clientProtocol: protocol, upstreamProtocol: endpointProtocol, upstreamHead: null },
     modifiers: requestModifiers,
   })
@@ -184,7 +184,11 @@ export async function prepareAttempt(input: PrepareAttemptInput): Promise<Prepar
     throw new Error(`The request was dropped by a request modifier before forwarding: ${target.providerModelName}`)
   }
   const preparedRequest = requestPipe.payload
+  const resolvedTarget: UpstreamTarget = preparedRequest.url === target.url
+    ? target
+    : { ...target, url: preparedRequest.url }
   liveAttempt?.patch({
+    url: resolvedTarget.url,
     requestBytes: preparedRequest.body.length,
     state: 'awaiting-upstream',
     requestRewriteRuleNames: ruleNamesOf(rules, requestEvaluation.appliedRuleIds),
@@ -198,14 +202,14 @@ export async function prepareAttempt(input: PrepareAttemptInput): Promise<Prepar
     })
   }
 
-  console.debug(`[proxy] attempt prepared requestId=${requestId} attempt=${attemptIndex} target=${formatTarget(target)} clientProtocol=${protocol} upstreamProtocol=${endpointProtocol} conversion=${adapter.kind === 'conversion'} requestBytes=${requestBody.length} upstreamRequestBytes=${preparedRequest.body.length} timeout=${target.timeoutMilliseconds}ms`)
+  console.debug(`[proxy] attempt prepared requestId=${requestId} attempt=${attemptIndex} target=${formatTarget(resolvedTarget)} clientProtocol=${protocol} upstreamProtocol=${endpointProtocol} conversion=${adapter.kind === 'conversion'} requestBytes=${requestBody.length} upstreamRequestBytes=${preparedRequest.body.length} timeout=${resolvedTarget.timeoutMilliseconds}ms`)
   console.debug(`[proxy] request rewrite evaluated requestId=${requestId} attempt=${attemptIndex} target=${formatTarget(target)} rules=${rules.length} applied=${requestEvaluation.appliedRuleIds.length} skipped=${requestEvaluation.skippedRules.length} appliedRuleIds=${requestEvaluation.appliedRuleIds.join(',') || 'none'} bodyBytesBefore=${requestEvaluation.bodyBytesBefore} bodyBytesAfter=${requestEvaluation.bodyBytesAfter}`)
 
   const attemptLogger = createAttemptLogger({
     requestId,
     attemptIndex,
     startedAt: attemptStartedAt,
-    target,
+    target: resolvedTarget,
     upstreamRequestHeaders: preparedRequest.headers,
     upstreamRequestBody: preparedRequest.body,
     requestRewriteRuleIds: requestEvaluation.appliedRuleIds,
@@ -213,12 +217,12 @@ export async function prepareAttempt(input: PrepareAttemptInput): Promise<Prepar
     captureRequestContent: session.settings.captureRequestContent,
   })
   const transport = resolveTransportImplementation({
-    transport: resolveUpstreamTransport(target.url, context.transport),
+    transport: resolveUpstreamTransport(resolvedTarget.url, context.transport),
     resolveIdleTimeoutMilliseconds: () => session.settings.idleTimeoutMilliseconds,
   })
   return {
     context,
-    target,
+    target: resolvedTarget,
     attemptIndex,
     attemptStartedAt,
     origin,

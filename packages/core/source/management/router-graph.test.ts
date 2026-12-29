@@ -8,8 +8,8 @@ import { UNSAVED_ROUTER_GRAPH_VERSION } from '@common/router/types'
 import type { RuntimeLogicalModel, WorkflowGraph } from '@common/router/types'
 import type { TelemetryEventInput } from '@common/telemetry'
 import { closeDatabases, initDatabases } from '../database'
-import { routerGraphRoutes } from './routes/router/graph'
-import { routerRunRoutes } from './routes/router/run'
+import { routerGraphRoutes } from '@server/server/test-routes'
+import { routerRunRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 /**
@@ -133,10 +133,41 @@ describe('router run route', () => {
     expect(reported).toEqual(result!.trace.map(step => ({ name: 'workflow_node_executed', node_kind: step.kind })))
   })
 
+  it('试运行也会把 Gemini 的 URL 模型投影到 request.body.model，与真实入口一致', async () => {
+    const response = mockResponse()
+    await routerRunRoutes.invoke('/api/router/run', response, {
+      graph: createDefaultPolicyGraph([
+        { modelId: 'default', enabled: true },
+        { modelId: 'gemini-2.5-pro', enabled: true },
+      ]),
+      inputPayload: {
+        logicalModels: [
+          { modelId: 'default', enabled: true },
+          { modelId: 'gemini-2.5-pro', enabled: true },
+        ],
+        request: {
+          path: '/v1beta/models/gemini-2.5-pro:generateContent',
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
+        },
+      },
+    })
+
+    const result = responseData(response) as { outputPayload: { route: { modelIds: string[] } } }
+    expect(result.outputPayload.route.modelIds).toEqual(['gemini-2.5-pro'])
+  })
+
   it('图不合法时拒绝执行', async () => {
-    await expect(routerRunRoutes.invoke('/api/router/run', mockResponse(), {
+    const response = mockResponse()
+    await routerRunRoutes.invoke('/api/router/run', response, {
       graph: { version: 2, nodes: [], edges: [] },
       inputPayload: { request: { method: 'POST', path: '/v1/chat/completions' } },
-    })).rejects.toThrow()
+    })
+    expect(response.statusCode).toBe(400)
+    expect(JSON.parse(String(vi.mocked(response.end).mock.calls[0]?.[0]))).toMatchObject({
+      status: 'VALIDATION_ERROR',
+      data: null,
+    })
   })
 })

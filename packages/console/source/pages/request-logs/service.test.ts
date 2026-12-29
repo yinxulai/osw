@@ -53,7 +53,7 @@ vi.mock('@/data/providers', () => ({
 }))
 
 function ok<Data>(data: Data) {
-  return { success: true as const, data }
+  return { status: 'SUCCESS' as const, message: '', data }
 }
 
 function logEntry(overrides: Partial<RequestLogEntry> = {}): RequestLogEntry {
@@ -145,27 +145,16 @@ describe('行的合成', () => {
     expect(result.current.rows[0].kind).toBe('log')
   })
 
-  it('展开着的那一条在落定后短时间内保持实时形态', async () => {
-    const now = Date.now()
-    list.mockResolvedValue(ok({ logs: [logEntry({ id: 'log_1', status: 'failed' })], total: 1 }))
-    live.requests = [liveRequest({ id: 'log_1', status: 'failed', phase: 'settled', endedAt: now - 500 })]
-    useRequestLogsUiStore.setState({ expandedId: 'log_1' })
-    const { result } = mount()
-
-    await waitFor(() => expect(result.current.rows).toHaveLength(1))
-    expect(result.current.rows[0].kind).toBe('execution')
-    expect(result.current.expandedId).toBe('log_1')
-  })
-
-  it('展开着的那一条落定太久后切回落库形态', async () => {
-    const now = Date.now()
-    list.mockResolvedValue(ok({ logs: [logEntry({ id: 'log_1', status: 'failed' })], total: 1 }))
-    live.requests = [liveRequest({ id: 'log_1', status: 'failed', phase: 'settled', endedAt: now - 61_000 })]
+  it('展开着的那一条在台账落定后立即切回落库形态并启用详情查询', async () => {
+    list.mockResolvedValue(ok({ logs: [logEntry({ id: 'log_1', status: 'pending' })], total: 1 }))
+    live.requests = [liveRequest({ id: 'log_1', status: 'success', phase: 'settled', endedAt: 2 })]
     useRequestLogsUiStore.setState({ expandedId: 'log_1' })
     const { result } = mount()
 
     await waitFor(() => expect(result.current.rows).toHaveLength(1))
     expect(result.current.rows[0].kind).toBe('log')
+    expect(result.current.expandedId).toBe('log_1')
+    await waitFor(() => expect(detail).toHaveBeenCalledWith('log_1'))
   })
 
   it('筛过之后不再补入台账（按「失败」筛选却冒出进行中的请求是绕过筛选）', async () => {
@@ -283,7 +272,7 @@ describe('详情', () => {
   })
 
   it('详情失败时把错误挂到那一行上（表格不会整页变成错误态）', async () => {
-    detail.mockResolvedValue({ success: false, errorMessage: '记录已过期' })
+    detail.mockResolvedValue({ status: 'SOME_FUTURE_CODE', message: '记录已过期', data: null })
     const { result } = mount()
 
     act(() => result.current.loadDetail('log_3'))

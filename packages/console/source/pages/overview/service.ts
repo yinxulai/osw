@@ -1,10 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import { analyticsApi } from '@/api/observability'
 import { unwrap } from '@/api/unwrap'
-import type { AnalyticsRange } from '@common/schemas'
+import type { AnalyticsWindow } from '@common/schemas'
+import { isLiveAnalyticsWindow } from '@/lib/calendar-day'
 
-export function useOverviewService(range: AnalyticsRange) {
-  const query = useQuery({ queryKey: ['analytics', range], queryFn: () => unwrap(analyticsApi.summary(range)), refetchInterval: 15_000 })
+function refetchInterval(window: AnalyticsWindow): number | false {
+  return isLiveAnalyticsWindow(window) ? 15_000 : false
+}
+
+export function useOverviewService(window: AnalyticsWindow) {
+  const query = useQuery({
+    queryKey: ['analytics', window.sinceMs, window.untilMs],
+    queryFn: () => unwrap(analyticsApi.summary(window)),
+    refetchInterval: refetchInterval(window),
+  })
   return {
     data: query.data ?? null,
     loading: query.isPending,
@@ -14,12 +23,12 @@ export function useOverviewService(range: AnalyticsRange) {
   }
 }
 
-export function useProviderAnalyticsDetail(providerId: string | null, range: AnalyticsRange) {
+export function useProviderAnalyticsDetail(providerId: string | null, window: AnalyticsWindow) {
   const query = useQuery({
-    queryKey: ['analytics', 'provider-detail', providerId, range],
-    queryFn: () => unwrap(analyticsApi.providerDetail(providerId!, range)),
+    queryKey: ['analytics', 'provider-detail', providerId, window.sinceMs, window.untilMs],
+    queryFn: () => unwrap(analyticsApi.providerDetail(providerId!, window)),
     enabled: Boolean(providerId),
-    refetchInterval: 15_000,
+    refetchInterval: refetchInterval(window),
   })
   return {
     data: query.data ?? null,

@@ -40,16 +40,16 @@ vi.mock('@/api/cloud-sync', () => ({
   cloudSyncApi: {
     status: async () => {
       state.statusRequests += 1
-      return { success: true, data: state.value }
+      return { status: 'SUCCESS', message: '', data: state.value }
     },
     configure: async () => {
       state.configureRequests += 1
       if (state.failConfigure) throw state.failConfigure
-      return { success: true, data: state.value }
+      return { status: 'SUCCESS', message: '', data: state.value }
     },
-    test: async () => ({ success: true, data: state.value }),
-    push: async () => ({ success: true, data: state.pushResult }),
-    pull: async () => ({ success: true, data: state.pullResult }),
+    test: async () => ({ status: 'SUCCESS', message: '', data: state.value }),
+    push: async () => ({ status: 'SUCCESS', message: '', data: state.pushResult }),
+    pull: async () => ({ status: 'SUCCESS', message: '', data: state.pullResult }),
   },
 }))
 

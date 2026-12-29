@@ -54,10 +54,10 @@ export function AppLayout(props: AppLayoutProps) {
         sidebarExpanded ? 'grid-cols-[14rem_minmax(0,1fr)]' : 'grid-cols-[3rem_minmax(0,1fr)]',
       )}
     >
-      <aside className="relative z-30 min-h-0 overflow-visible text-sidebar-foreground">
+      <aside className="relative z-sidebar min-h-0 overflow-visible text-sidebar-foreground">
         {sidebar}
       </aside>
-      <main className="relative isolate min-h-0 min-w-0 p-2 pl-1">
+      <main className="relative isolate min-h-0 min-w-0 bg-inset py-(--layout-shell-inset-block) pe-(--layout-shell-inset-end) ps-(--layout-shell-inset-start)">
         {/*
           滚动容器用 flex 列 + 内层 `flex-1`，而不是内层 `h-full`。
           `h-full` 把内层盒子的高度锁成容器高度，内容一超高就变成「子元素溢出父元素」，
@@ -66,7 +66,7 @@ export function AppLayout(props: AppLayoutProps) {
           换成 `flex-1` 后：内容不足一屏时撑满一屏（路由画布靠它拿到确定高度，`h-full`
           才解析得出来），内容超高时盒子随内容长高，`py-5` 始终是真正的尾部留白。
         */}
-        <div className="relative flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-2xl border-[0.5px] border-components-panel-border bg-canvas shadow-[0_1px_3px_rgb(0_0_0/0.06)]">
+        <div className="relative flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-2xl border-[0.5px] border-components-panel-border bg-canvas">
           {/*
             正文**不设全局最大宽度**：统计、请求记录、日志、模型管理这些都是数据视图，
             宽屏下本来就该用满可用宽度。以前这里的 `max-w-7xl` + `mx-auto` 把所有页面
@@ -79,7 +79,7 @@ export function AppLayout(props: AppLayoutProps) {
             `min-h-0`——那会让它在外层里被压到视口高度，内容超高时 `py-5` 的尾部留白
             留在视口底部而不是内容之后，滚到底最后一张卡片会贴边。
           */}
-          <div className="relative z-10 w-full flex-1 px-4 py-5 md:px-6 2xl:px-8">{children}</div>
+          <div className="relative z-content w-full flex-1 px-(--layout-page-gutter) py-(--layout-page-padding-block)">{children}</div>
         </div>
       </main>
     </div>
@@ -88,7 +88,7 @@ export function AppLayout(props: AppLayoutProps) {
 
 export function PageLayout(props: PageLayoutProps) {
   const { children, className } = props
-  return <div className={cn('space-y-5', className)}>{children}</div>
+  return <div className={cn('flex flex-col gap-(--layout-page-stack-gap)', className)}>{children}</div>
 }
 
 export function PageHeader(props: PageHeaderProps) {
@@ -100,20 +100,26 @@ export function PageHeader(props: PageHeaderProps) {
   return (
     <header
       className={cn(
-        'sticky top-0 z-20 -mx-4 -mt-5 flex flex-col gap-2 border-b border-border/50 bg-canvas/95 px-4 pt-5 pb-3 backdrop-blur-sm md:-mx-6 md:px-6 2xl:-mx-8 2xl:px-8',
-        'sm:flex-row sm:items-center sm:justify-between',
+        'sticky top-0 z-page-header -mx-(--layout-page-gutter) -mt-(--layout-page-padding-block) flex min-w-0 flex-wrap items-center justify-between gap-x-(--layout-header-gap-inline) gap-y-(--layout-header-gap-block) border-b border-border/50 bg-canvas/95 px-(--layout-page-gutter) py-(--layout-header-padding-block) backdrop-blur-sm',
         className
       )}
     >
-      <div className="min-w-0">
-        {!isElectron && breadcrumbs.length > 1 && (
-          <BreadcrumbTrail items={breadcrumbs} className="mb-2 system-xs-regular" />
-        )}
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
+      {!isElectron && breadcrumbs.length > 1 && (
+        <BreadcrumbTrail items={breadcrumbs} className="w-full system-xs-regular" />
+      )}
+      <div className="flex min-w-48 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <h1 className="system-xl-semibold text-text-primary">{title}</h1>
           {titleAdornment}
         </div>
-        {description && <p className="mt-1 system-xs-regular text-text-tertiary">{description}</p>}
+        {description && (
+          <p
+            className="min-w-0 flex-1 basis-40 truncate system-xs-regular text-text-tertiary"
+            title={description}
+          >
+            {description}
+          </p>
+        )}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </header>
@@ -122,5 +128,5 @@ export function PageHeader(props: PageHeaderProps) {
 
 export function PageContent(props: PageContentProps) {
   const { children, className } = props
-  return <section data-screenshot={props.dataScreenshot} className={cn('grid gap-4', className)}>{children}</section>
+  return <section data-screenshot={props.dataScreenshot} className={cn('grid gap-(--layout-page-content-gap)', className)}>{children}</section>
 }

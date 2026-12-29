@@ -38,9 +38,9 @@ const snapshot: RouterGraphSnapshot = {
 
 vi.mock('@/api/router', () => ({
   routerApi: {
-    getGraph: async () => ({ success: true, data: snapshot }),
-    getGraphVersions: async () => ({ success: true, data: [] }),
-    getGraphVersion: async () => ({ success: true, data: null }),
+    getGraph: async () => ({ status: 'SUCCESS', message: '', data: snapshot }),
+    getGraphVersions: async () => ({ status: 'SUCCESS', message: '', data: [] }),
+    getGraphVersion: async () => ({ status: 'SUCCESS', message: '', data: null }),
     saveGraph: vi.fn(),
     run: vi.fn(),
   },

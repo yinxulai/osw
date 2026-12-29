@@ -18,6 +18,12 @@ describe('createProtocolAuthHeaders', () => {
     })
   })
 
+  it('uses the Google Gemini API key header without a value prefix', () => {
+    expect(createProtocolAuthHeaders('google-gemini', 'secret', null)).toEqual({
+      'x-goog-api-key': 'secret',
+    })
+  })
+
   it('uses an explicitly configured custom header', () => {
     expect(createProtocolAuthHeaders('openai-responses', 'secret', 'X-Custom-Key')).toEqual({
       'X-Custom-Key': 'secret',
@@ -35,6 +41,7 @@ describe('createProtocolAuthHeaders', () => {
   it('omits auth headers entirely when the API key is absent (local/test clusters)', () => {
     expect(createProtocolAuthHeaders('openai-completions', null, null)).toEqual({})
     expect(createProtocolAuthHeaders('openai-responses', null, null)).toEqual({})
+    expect(createProtocolAuthHeaders('google-gemini', null, null)).toEqual({})
   })
 
   it('keeps the Anthropic version header when the API key is absent', () => {
@@ -57,6 +64,10 @@ describe('resolveProtocolAuthHeaders', () => {
     expect(resolveProtocolAuthHeaders('anthropic-messages', 'secret', null)).toEqual({
       replace: { 'x-api-key': 'secret' },
       fill: { 'anthropic-version': '2023-06-01' },
+    })
+    expect(resolveProtocolAuthHeaders('google-gemini', 'secret', null)).toEqual({
+      replace: { 'x-goog-api-key': 'secret' },
+      fill: {},
     })
   })
 

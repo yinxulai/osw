@@ -1,7 +1,7 @@
 import { SettingsSchema } from '@common/schemas'
 import type { Settings } from '@common/schemas'
 import { now } from '@common/utils'
-import { getConfigDb } from './index'
+import { getConfigDb, type Database } from './index'
 import { settings } from './config-schema'
 
 type SettingsChangeListener = (settings: Settings) => void
@@ -58,39 +58,63 @@ function parseStoredValue(key: string, raw: string | undefined): unknown {
   }
 }
 
-export async function getSettings(): Promise<Settings> {
-  const db = getConfigDb()
-  const rows = db.select().from(settings).all()
-  const stored = new Map(rows.map(row => [row.key, row.value]))
-  const parsed: Record<string, unknown> = {}
-  for (const key of SETTINGS_KEYS) {
-    const value = parseStoredValue(key, stored.get(key))
-    if (value !== undefined) parsed[key] = value
+/** Store bound to an explicitly supplied config database handle. */
+export function createSettingsStore(database: Database) {
+  async function getSettings(): Promise<Settings> {
+    const rows = database.select().from(settings).all()
+    const stored = new Map(rows.map(row => [row.key, row.value]))
+    const parsed: Record<string, unknown> = {}
+    for (const key of SETTINGS_KEYS) {
+      const value = parseStoredValue(key, stored.get(key))
+      if (value !== undefined) parsed[key] = value
+    }
+    return SettingsSchema.parse({
+      id: 'singleton',
+      ...parsed,
+      listenHost: parsed.listenHost ?? settingsDefaults.listenHost,
+      listenPort: parsed.listenPort ?? settingsDefaults.listenPort,
+      updatedTime: now(),
+    })
   }
-  return SettingsSchema.parse({
-    id: 'singleton',
-    ...parsed,
-    listenHost: parsed.listenHost ?? settingsDefaults.listenHost,
-    listenPort: parsed.listenPort ?? settingsDefaults.listenPort,
-    updatedTime: now(),
-  })
+
+  async function updateSettings(
+    updates: Partial<Omit<Settings, 'id' | 'updatedTime'>>,
+  ): Promise<Settings> {
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === undefined) continue
+      database.insert(settings)
+        .values({ key, value: JSON.stringify(value), valueType: typeof value, updatedTime: now() })
+        .onConflictDoUpdate({
+          target: settings.key,
+          set: { value: JSON.stringify(value), valueType: typeof value, updatedTime: now() },
+        })
+        .run()
+    }
+    const result = await getSettings()
+    notifySettingsChanged(result)
+    return result
+  }
+
+  return { getSettings, updateSettings }
 }
 
-export async function updateSettings(
-  updates: Partial<Omit<Settings, 'id' | 'updatedTime'>>,
-): Promise<Settings> {
-  const db = getConfigDb()
-  for (const [key, value] of Object.entries(updates)) {
-    if (value === undefined) continue
-    db.insert(settings)
-      .values({ key, value: JSON.stringify(value), valueType: typeof value, updatedTime: now() })
-      .onConflictDoUpdate({
-        target: settings.key,
-        set: { value: JSON.stringify(value), valueType: typeof value, updatedTime: now() },
-      })
-      .run()
+/** Standalone callers that do not participate in the management server. */
+export type SettingsStore = ReturnType<typeof createSettingsStore>
+let legacyDatabase: Database | null = null
+let legacyStore: SettingsStore | null = null
+function legacyBoundStore(): SettingsStore {
+  const current = getConfigDb()
+  if (current !== legacyDatabase || legacyStore === null) {
+    legacyDatabase = current
+    legacyStore = createSettingsStore(current)
   }
-  const result = await getSettings()
-  notifySettingsChanged(result)
-  return result
+  return legacyStore
+}
+
+export function getSettings(): Promise<Settings> {
+  return legacyBoundStore().getSettings()
+}
+
+export function updateSettings(updates: Partial<Omit<Settings, 'id' | 'updatedTime'>>): Promise<Settings> {
+  return legacyBoundStore().updateSettings(updates)
 }

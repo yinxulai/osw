@@ -1,9 +1,13 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import http from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
+import { closeDatabases, initDatabases } from '../database'
 import { liveRequestStore } from '@server/proxy/observability/live-request-store'
-import { requestLogRoutes } from './routes/observability/request-logs'
+import { requestLogRoutes } from '@server/server/test-routes'
 
 const STREAM_PATH = '/api/request-log/live/stream'
 const decoders = new Map<string, TextDecoder>()
@@ -19,8 +23,11 @@ const decoders = new Map<string, TextDecoder>()
 describe('推送通道走真实的 HTTP 连接', () => {
   let server: Server | null = null
   let baseUrl = ''
+  let temporaryDirectory: string
 
   beforeEach(async () => {
+    temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'osw-live-request-'))
+    await initDatabases(temporaryDirectory)
     liveRequestStore.clear()
     const stream = requestLogRoutes[STREAM_PATH]
     server = http.createServer((req, res) => {
@@ -38,8 +45,9 @@ describe('推送通道走真实的 HTTP 连接', () => {
     liveRequestStore.clear()
     const closing = server
     server = null
-    if (!closing) return
-    await new Promise<void>(resolve => closing.close(() => resolve()))
+    if (closing) await new Promise<void>(resolve => closing.close(() => resolve()))
+    await closeDatabases()
+    fs.rmSync(temporaryDirectory, { recursive: true, force: true })
   })
 
   async function nextLine(reader: ReadableStreamDefaultReader<Uint8Array>, key: string): Promise<string> {

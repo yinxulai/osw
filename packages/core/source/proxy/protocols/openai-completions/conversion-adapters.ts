@@ -1,6 +1,5 @@
 import type { Protocol } from '@common/schemas'
-import type { RequestContext } from '@server/proxy/request/request-context'
-import type { ProtocolConversionAdapter, StreamConverter } from '../shared/types'
+import type { PreparedProtocolRequest, ProtocolConversionAdapter, ProtocolRequestInput, StreamConverter } from '../shared/types'
 import { convertRequestBody } from '../shared/request-conversion'
 import { convertResponseBody, createSseConverter } from '../shared/response-conversion'
 import { applyAnthropicMessagesRequestDefaults } from '../anthropic-messages/request-defaults'
@@ -11,9 +10,9 @@ export class OpenAiCompletionsToAnthropicAdapter implements ProtocolConversionAd
   readonly endpointProtocol: Protocol = 'anthropic-messages'
   readonly requiresResponseConversion = true as const
 
-  prepareRequest(context: RequestContext, providerModelName: string): Buffer {
-    const converted = convertRequestBody(this.clientProtocol, this.endpointProtocol, context.requestBody, providerModelName)
-    return applyAnthropicMessagesRequestDefaults(converted)
+  prepareRequest(input: ProtocolRequestInput): PreparedProtocolRequest {
+    const converted = convertRequestBody(this.clientProtocol, this.endpointProtocol, input.context.requestBody, input.providerModelName)
+    return { body: applyAnthropicMessagesRequestDefaults(converted), url: input.upstreamUrl }
   }
 
   createStreamConverter(): StreamConverter {

@@ -140,9 +140,9 @@ beforeEach(() => {
   useLanguageStore.setState({ preference: 'zh-CN' })
   state.success.mockReset()
   state.error.mockReset()
-  state.list.mockReset().mockResolvedValue({ success: true, data: [rule()] })
-  state.bindings.mockReset().mockResolvedValue({ success: true, data: [] })
-  state.replace.mockReset().mockResolvedValue({ success: true, data: [] })
+  state.list.mockReset().mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule()] })
+  state.bindings.mockReset().mockResolvedValue({ status: 'SUCCESS', message: '', data: [] })
+  state.replace.mockReset().mockResolvedValue({ status: 'SUCCESS', message: '', data: [] })
 })
 
 describe('加载', () => {
@@ -153,7 +153,7 @@ describe('加载', () => {
 
     expect(addButton().disabled).toBe(true)
 
-    await act(async () => { resolveList({ success: true, data: [rule()] }) })
+    await act(async () => { resolveList({ status: 'SUCCESS', message: '', data: [rule()] }) })
 
     // 列表读到了，可添加项从 0 变成 1，按钮才解禁。
     await waitFor(() => expect(addButton().disabled).toBe(false))
@@ -169,7 +169,8 @@ describe('加载', () => {
 describe('全局规则', () => {
   it('全局规则排在普通规则前面，而且只给徽标——没有开关、没有删除按钮', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rule({ id: 'rule_normal', name: '普通规则' }), rule({ id: 'rule_global', name: '全局规则', scope: 'global' })],
     })
     await renderBindings()
@@ -184,15 +185,15 @@ describe('全局规则', () => {
   })
 
   it('全局规则被停用时徽标上补一句「停用」（否则用户以为它正在改请求）', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_global', name: '全局规则', scope: 'global', enabled: false })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_global', name: '全局规则', scope: 'global', enabled: false })] })
     await renderBindings()
 
     expect(await screen.findByText('全局 · 停用')).toBeTruthy()
   })
 
   it('计数把全局规则算进去（徽标写的是「含全局」）', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_global', name: '全局规则', scope: 'global' }), rule({ id: 'rule_a', name: 'Alpha' })] })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_a' })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_global', name: '全局规则', scope: 'global' }), rule({ id: 'rule_a', name: 'Alpha' })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_a' })] })
     await renderBindings()
 
     expect(await screen.findByText('2 条（含全局）')).toBeTruthy()
@@ -202,10 +203,11 @@ describe('全局规则', () => {
 describe('普通规则的展示', () => {
   it('按绑定的顺序列出，序号从 1 开始（序号就是优先级）', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rule({ id: 'rule_a', name: 'Alpha' }), rule({ id: 'rule_b', name: 'Beta' })],
     })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_b', priority: 0 }), binding({ ruleId: 'rule_a', priority: 1 })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_b', priority: 0 }), binding({ ruleId: 'rule_a', priority: 1 })] })
     await renderBindings()
 
     await screen.findByText('Beta')
@@ -214,8 +216,8 @@ describe('普通规则的展示', () => {
   })
 
   it('规则本体被停用时开关必须是关的——绑着也不生效', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_a', name: 'Alpha', enabled: false })] })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_a', enabled: true })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_a', name: 'Alpha', enabled: false })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_a', enabled: true })] })
     await renderBindings()
 
     const toggle = await screen.findByRole('switch', { name: 'Alpha绑定状态' })
@@ -223,7 +225,7 @@ describe('普通规则的展示', () => {
   })
 
   it('绑定自己被停用时开关也是关的', async () => {
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_1', enabled: false })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_1', enabled: false })] })
     await renderBindings()
 
     const toggle = await screen.findByRole('switch', { name: 'Rule One绑定状态' })
@@ -231,7 +233,7 @@ describe('普通规则的展示', () => {
   })
 
   it('两边都为真时才画出「开」', async () => {
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_1', enabled: true })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_1', enabled: true })] })
     await renderBindings()
 
     const toggle = await screen.findByRole('switch', { name: 'Rule One绑定状态' })
@@ -239,15 +241,15 @@ describe('普通规则的展示', () => {
   })
 
   it('绑定指向一条已经不存在的规则时跳过它，不画出空行', async () => {
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_gone' })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_gone' })] })
     await renderBindings()
 
     expect(await screen.findByText('未添加普通规则')).toBeTruthy()
   })
 
   it('绑定指向一条已经变成全局的规则时也跳过（它由上面那排负责）', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_1', scope: 'global' })] })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_1' })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_1', scope: 'global' })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_1' })] })
     await renderBindings()
 
     // 出现的是全局徽标，不会再多出一条带开关的普通规则。
@@ -257,7 +259,8 @@ describe('普通规则的展示', () => {
 
   it('阶段徽标按动作去重：请求/响应各只画一次', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rule({
         actions: [
           { type: 'header-set', stage: 'request', name: 'a', value: '1' },
@@ -266,7 +269,7 @@ describe('普通规则的展示', () => {
         ],
       })],
     })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_1' })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_1' })] })
     await renderBindings()
 
     await screen.findByText('Rule One')
@@ -277,7 +280,7 @@ describe('普通规则的展示', () => {
 
 describe('添加规则', () => {
   it('一条规则都没有时按钮禁用', async () => {
-    state.list.mockResolvedValue({ success: true, data: [] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [] })
     await renderBindings()
 
     await waitFor(() => expect(screen.getByText('未添加普通规则')).toBeTruthy())
@@ -285,7 +288,7 @@ describe('添加规则', () => {
   })
 
   it('可添加的规则都已经绑完了时按钮也禁用', async () => {
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_1' })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_1' })] })
     await renderBindings()
 
     await screen.findByRole('switch', { name: 'Rule One绑定状态' })
@@ -293,8 +296,8 @@ describe('添加规则', () => {
   })
 
   it('已经绑定的规则不再出现在可添加列表里', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_1', name: 'Rule One' }), rule({ id: 'rule_2', name: 'Rule Two' })] })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_1' })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_1', name: 'Rule One' }), rule({ id: 'rule_2', name: 'Rule Two' })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_1' })] })
     await renderBindings()
 
     fireEvent.click(await screen.findByRole('button', { name: '添加规则' }))
@@ -304,7 +307,7 @@ describe('添加规则', () => {
   })
 
   it('一条都没勾时「添加所选规则」不可点，勾上才解禁', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_a', name: 'Alpha' })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_a', name: 'Alpha' })] })
     await renderBindings()
 
     fireEvent.click(await screen.findByRole('button', { name: '添加规则' }))
@@ -320,7 +323,8 @@ describe('添加规则', () => {
 
   it('搜索同时匹配名称与描述，大小写和首尾空白都不影响', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rule({ id: 'rule_a', name: 'Alpha', description: 'about tokens' }), rule({ id: 'rule_b', name: 'Beta', description: 'other' })],
     })
     await renderBindings()
@@ -334,7 +338,7 @@ describe('添加规则', () => {
   })
 
   it('搜不到时给一句「没有匹配的可添加规则」，不留空白', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_a', name: 'Alpha' })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_a', name: 'Alpha' })] })
     await renderBindings()
 
     fireEvent.click(await screen.findByRole('button', { name: '添加规则' }))
@@ -346,7 +350,8 @@ describe('添加规则', () => {
 
   it('提交顺序按规则列表本身，不按勾选顺序；优先级按下标重排', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rule({ id: 'rule_a', name: 'Alpha' }), rule({ id: 'rule_b', name: 'Beta' })],
     })
     await renderBindings()
@@ -368,7 +373,8 @@ describe('添加规则', () => {
 
   it('全局规则不会被写进绑定列表', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rule({ id: 'rule_global', name: 'Global Rule', scope: 'global' }), rule({ id: 'rule_a', name: 'Alpha' })],
     })
     await renderBindings()
@@ -385,7 +391,7 @@ describe('添加规则', () => {
   })
 
   it('确认添加后关框，并把勾选与搜索一起清干净', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_a', name: 'Alpha' })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_a', name: 'Alpha' })] })
     await renderBindings()
 
     fireEvent.click(await screen.findByRole('button', { name: '添加规则' }))
@@ -403,7 +409,7 @@ describe('添加规则', () => {
   })
 
   it('点「取消」只关框，勾选和搜索词留着（下次打开能接着挑）', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_a', name: 'Alpha' }), rule({ id: 'rule_b', name: 'Beta' })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_a', name: 'Alpha' }), rule({ id: 'rule_b', name: 'Beta' })] })
     await renderBindings()
 
     fireEvent.click(await screen.findByRole('button', { name: '添加规则' }))
@@ -426,10 +432,11 @@ describe('添加规则', () => {
 describe('改动既有绑定', () => {
   it('关掉其中一条时整段提交，其它行原样带着（顺序不变）', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rule({ id: 'rule_a', name: 'Alpha' }), rule({ id: 'rule_b', name: 'Beta' })],
     })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_a', priority: 0 }), binding({ ruleId: 'rule_b', priority: 1 })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_a', priority: 0 }), binding({ ruleId: 'rule_b', priority: 1 })] })
     await renderBindings()
 
     fireEvent.click(await screen.findByRole('switch', { name: 'Alpha绑定状态' }))
@@ -443,10 +450,11 @@ describe('改动既有绑定', () => {
 
   it('移除一条后剩下的重新编号，被移除的那条不再提交', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rule({ id: 'rule_a', name: 'Alpha' }), rule({ id: 'rule_b', name: 'Beta' })],
     })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_a', priority: 0 }), binding({ ruleId: 'rule_b', priority: 1 })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_a', priority: 0 }), binding({ ruleId: 'rule_b', priority: 1 })] })
     await renderBindings()
 
     fireEvent.click(await screen.findByLabelText('移除 Alpha'))
@@ -458,10 +466,11 @@ describe('改动既有绑定', () => {
 
   it('移除最后一条普通规则后回到空状态，全局规则不会被顺手删掉', async () => {
     state.list.mockResolvedValue({
-      success: true,
+      status: 'SUCCESS',
+      message: '',
       data: [rule({ id: 'rule_global', name: '全局规则', scope: 'global' }), rule({ id: 'rule_a', name: 'Alpha' })],
     })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_a' })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_a' })] })
     await renderBindings()
 
     fireEvent.click(await screen.findByLabelText('移除 Alpha'))
@@ -474,8 +483,8 @@ describe('改动既有绑定', () => {
   })
 
   it('规则本体停用的绑定被点开时，本地会暂时画成开（服务端只记住绑定开关，本体停用仍会盖住它）', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_a', name: 'Alpha', enabled: false })] })
-    state.bindings.mockResolvedValue({ success: true, data: [binding({ ruleId: 'rule_a', enabled: false })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_a', name: 'Alpha', enabled: false })] })
+    state.bindings.mockResolvedValue({ status: 'SUCCESS', message: '', data: [binding({ ruleId: 'rule_a', enabled: false })] })
     await renderBindings()
 
     const toggle = await screen.findByRole('switch', { name: 'Alpha绑定状态' })
@@ -492,7 +501,7 @@ describe('改动既有绑定', () => {
 
 describe('空状态的说明', () => {
   it('有可添加的普通规则但一条都没绑时，说明现在只跑全局规则', async () => {
-    state.list.mockResolvedValue({ success: true, data: [rule({ id: 'rule_a', name: 'Alpha' })] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [rule({ id: 'rule_a', name: 'Alpha' })] })
     await renderBindings()
 
     await screen.findByText('未添加普通规则')
@@ -500,7 +509,7 @@ describe('空状态的说明', () => {
   })
 
   it('一条规则都没有（连全局都没有）时，指路「请求重写」页面', async () => {
-    state.list.mockResolvedValue({ success: true, data: [] })
+    state.list.mockResolvedValue({ status: 'SUCCESS', message: '', data: [] })
     await renderBindings()
 
     await screen.findByText('未添加普通规则')
@@ -508,7 +517,7 @@ describe('空状态的说明', () => {
   })
 
   it('加载失败时说明写的是「加载失败」，不是「还没创建」', async () => {
-    state.list.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'rules offline' })
+    state.list.mockResolvedValue({ status: 'X', message: 'rules offline', data: null })
     await renderBindings()
 
     await screen.findByText('未添加普通规则')
@@ -519,7 +528,7 @@ describe('空状态的说明', () => {
 
 describe('加载失败', () => {
   it('列表接口失败时报出原因并禁用添加按钮', async () => {
-    state.list.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'rules offline' })
+    state.list.mockResolvedValue({ status: 'X', message: 'rules offline', data: null })
     await renderBindings()
 
     await waitFor(() => expect(state.error).toHaveBeenCalledWith('请求重写加载失败：rules offline'))
@@ -528,15 +537,15 @@ describe('加载失败', () => {
   })
 
   it('只有绑定接口失败时报的是绑定的原因（两个请求都不能被吞）', async () => {
-    state.bindings.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'bindings offline' })
+    state.bindings.mockResolvedValue({ status: 'X', message: 'bindings offline', data: null })
     await renderBindings()
 
     await waitFor(() => expect(state.error).toHaveBeenCalledWith('请求重写加载失败：bindings offline'))
   })
 
   it('两个都失败时报列表那个（先看 list 的返回值）', async () => {
-    state.list.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'rules offline' })
-    state.bindings.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'bindings offline' })
+    state.list.mockResolvedValue({ status: 'X', message: 'rules offline', data: null })
+    state.bindings.mockResolvedValue({ status: 'X', message: 'bindings offline', data: null })
     await renderBindings()
 
     await waitFor(() => expect(state.error).toHaveBeenCalledWith('请求重写加载失败：rules offline'))

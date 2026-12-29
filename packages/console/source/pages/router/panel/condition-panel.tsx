@@ -234,7 +234,7 @@ export function ConditionPanel(props: NodePanelProps) {
                               {/* 两行：名称 + 标识符，下面一行是判定语义说明；说明不换行，保证每项等高。 */}
                               <span className="grid min-w-0 gap-0.5 text-left">
                                 <span className="flex items-center gap-1.5">
-                                  <span className="text-[13px] leading-4 font-medium text-text-primary">
+                                  <span className="text-compact font-medium text-text-primary">
                                     {t(CONDITION_OPERATOR_META[operator].labelKey)}
                                   </span>
                                   <span className="font-mono system-2xs-regular text-text-quaternary">{operator}</span>

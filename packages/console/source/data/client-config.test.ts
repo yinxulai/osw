@@ -55,8 +55,6 @@ function overviewItem(overrides: Partial<ClientConfigOverviewItem> = {}): Client
     sizeBytes: 2,
     modifiedTime: 1,
     autoFill: 'ready',
-    coverage: 'pending',
-    pendingChanges: 2,
     versionCount: 3,
     lastVersionTime: 1,
     ...overrides,
@@ -97,34 +95,34 @@ vi.mock('@/api/client-config', () => ({
   clientConfigApi: {
     getFile: async (clientKey: string, filePath: string) => {
       state.getFileCalls.push({ clientKey, filePath })
-      return { success: true, data: state.file }
+      return { status: 'SUCCESS', message: '', data: state.file }
     },
     listOverview: async () => {
       state.overviewCalls += 1
-      return { success: true, data: state.overview }
+      return { status: 'SUCCESS', message: '', data: state.overview }
     },
     fill: async (clientKey?: string) => {
       state.fillCalls.push(clientKey)
-      return { success: true, data: [] }
+      return { status: 'SUCCESS', message: '', data: [] }
     },
     preview: async (clientKey: string, filePath: string, values: ClientConfigApplyValues) => {
       state.previewCalls.push({ clientKey, filePath, ...values })
-      return { success: true, data: state.preview }
+      return { status: 'SUCCESS', message: '', data: state.preview }
     },
     save: async (_clientKey: string, filePath: string, content: string) => {
       state.saveCalls.push({ filePath, content })
       if (state.saveFailurePaths.includes(filePath)) {
-        return { success: false, errorCode: 'CLIENT_CONFIG_WRITE_FAILED', errorMessage: 'write failed' }
+        return { status: 'CLIENT_CONFIG_WRITE_FAILED', message: 'write failed', data: null }
       }
-      return { success: true, data: { state: fileState({ content }), backedUp: null } }
+      return { status: 'SUCCESS', message: '', data: { state: fileState({ content }), backedUp: null } }
     },
     listVersions: async () => {
       state.versionCalls += 1
-      return { success: true, data: state.versions }
+      return { status: 'SUCCESS', message: '', data: state.versions }
     },
     restoreVersion: async (_clientKey: string, filePath: string, id: string) => {
       state.restoreCalls.push({ filePath, id })
-      return { success: true, data: { state: fileState(), backedUp: null } }
+      return { status: 'SUCCESS', message: '', data: { state: fileState(), backedUp: null } }
     },
   },
 }))
@@ -295,13 +293,14 @@ describe('useClientConfigGenerate', () => {
 
 describe('useClientConfigOverview', () => {
   it('给出每个客户端的状态行；没数据时是空数组', async () => {
-    state.overview = [overviewItem({ clientKey: 'codex', coverage: 'applied', pendingChanges: 0 })]
+    state.overview = [overviewItem({ clientKey: 'codex' })]
     const { wrapper } = createQueryFixture()
     const { result } = renderHook(() => useClientConfigOverview(), { wrapper })
 
     await waitFor(() => expect(result.current).toHaveLength(1))
     expect(result.current[0].clientKey).toBe('codex')
-    expect(result.current[0].pendingChanges).toBe(0)
+    expect(result.current[0]).not.toHaveProperty('coverage')
+    expect(result.current[0]).not.toHaveProperty('pendingChanges')
   })
 
   it('加载态与错误态出自同一次查询', async () => {

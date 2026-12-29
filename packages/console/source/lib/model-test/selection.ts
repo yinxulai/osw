@@ -8,7 +8,7 @@ import type { Protocol, Provider, ProviderModelRoute } from '@common/schemas'
  *
  * 这里只有纯函数，没有 React。理由是这些判断全都是「规则」——协议能不能测由端点的
  * `protocolConversionEnabled` 与 `CONVERTIBLE_PROTOCOLS` 决定，勾选态由协议逐个求和
- * 决定——规则不该长在渲染文件里，否则验证「一个只开了 completions 的模型可测三个协议」
+ * 决定——规则不该长在渲染文件里，否则验证「一个只开了 completions 的模型可测多个协议」
  * 就得先挂一棵组件树。
  *
  * 所有 `prune*` / `toggle*` 都遵守同一条约定：**没有实际变化就返回原引用**。

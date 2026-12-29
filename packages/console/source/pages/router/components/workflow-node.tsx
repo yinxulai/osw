@@ -19,7 +19,7 @@ const runStatusBorderClassName: Partial<Record<NodeRunStatus, string>> = {
 /**
  * 节点外壳，结构与类名逐行对齐上游 `app/components/workflow/nodes/_base/node.tsx`：
  * 外层容器 `rounded-2xl border` 负责选中 / 运行状态边框，内层 `rounded-[15px] bg-workflow-block-bg`
- * 负责卡面与端口。
+ * 负责卡面与端口；15px 是与外层 16px 共心的固定例外，不并入通用圆角刻度。
  * 唯一偏离：上游用 `shadow-xs` 与 `hover:shadow-lg` 表达卡面与悬浮层次，
  * 按仓库偏好改成 `bg-workflow-block-bg-hover` 这一档明度台阶。
  */
@@ -63,7 +63,7 @@ export const WorkflowNode = memo(function WorkflowNode(props: RouteNodeProps) {
           'group/node relative rounded-[15px] border transition-colors outline-none',
           isNote
             // 便签用琥珀色：与脚本节点的黄色同系但不同档，一眼能分出「这是旁注」与「这是真节点」。
-            ? 'flex h-full w-full flex-col border-amber-300/70 bg-amber-50/80 hover:bg-amber-50 dark:border-amber-400/25 dark:bg-amber-400/10 dark:hover:bg-amber-400/15'
+            ? 'flex h-full w-full flex-col border-workflow-node-note-border bg-workflow-node-note-bg hover:bg-workflow-node-note-bg-hover'
             : cn(
               'w-60 border-transparent bg-workflow-block-bg pb-1',
               // 上游的 `!data._runningStatus && 'hover:shadow-lg'`：运行中不再悬浮提亮，避免和状态边框打架。

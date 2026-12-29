@@ -10,14 +10,22 @@ import { BreadcrumbTrail, PageBreadcrumbsProvider, usePageBreadcrumb, usePageBre
 vi.mock('@/data/settings', () => ({ useSettings: () => null }))
 
 const navigate = vi.hoisted(() => vi.fn())
-vi.mock('@tanstack/react-router', async importOriginal => ({
+const chain = vi.hoisted(() => [
+  { meta: {} },
+  { meta: { breadcrumb: { labelKey: 'nav.page.overview', to: '/overview' } } },
+  { meta: {} },
+])
+vi.mock('@taicode/common-web/core', async importOriginal => ({
   ...(await importOriginal<object>()),
-  useMatches: () => [
-    { staticData: {} },
-    { staticData: { breadcrumb: { labelKey: 'nav.page.overview', to: '/overview' } } },
-    { staticData: {} },
-  ],
-  useNavigate: () => navigate,
+  useCore: () => ({
+    router: {
+      current: () => '/overview/demo',
+      match: () => ({ search: {} }),
+      navigate,
+      subscribe: () => () => {},
+    },
+  }),
+  useRouteMatch: () => ({ chain }),
 }))
 
 interface WrapperProps {
@@ -64,7 +72,7 @@ describe('page breadcrumbs', () => {
     expect(screen.getByText('Provider One')).not.toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Analytics' }))
-    expect(navigate).toHaveBeenCalledWith({ to: '/overview', search: true })
+    expect(navigate).toHaveBeenCalledWith('/overview', { search: {} })
   })
 
   it('当前层级对象变化时只更新叶子节点', () => {

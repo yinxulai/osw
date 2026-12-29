@@ -130,7 +130,7 @@ describe('FailureReasons 的原因列表', () => {
     expect(segments[1].getAttribute('style')).toContain('width: 40%')
   })
 
-  it('颜色按配色表顺序取（第一段红、第二段橙），同类颜色在色块与文字行里一致', () => {
+  it('颜色按分类 token 顺序取，同类颜色在色块与文字行里一致', () => {
     const { container } = render(
       <FailureReasons
         reasons={[reason({ reason: 'TIMEOUT', percent: 60 }), reason({ reason: 'RATE_LIMITED', percent: 40 })]}
@@ -140,11 +140,14 @@ describe('FailureReasons 的原因列表', () => {
     )
 
     const segments = [...container.querySelectorAll('[title]')]
-    expect(segments[0].className).toContain('bg-red-500')
-    expect(segments[1].className).toContain('bg-orange-500')
+    expect(segments[0].className).toContain('bg-util-colors-warning-warning-500')
+    expect(segments[1].className).toContain('bg-util-colors-pink-pink-500')
 
     // 列表左边的小色块与堆叠条一一对应，否则读者没法把条和行对上。
-    const swatches = [container.querySelector('span[class*="bg-red-500"]'), container.querySelector('span[class*="bg-orange-500"]')]
+    const swatches = [
+      container.querySelector('span[class*="bg-util-colors-warning-warning-500"]'),
+      container.querySelector('span[class*="bg-util-colors-pink-pink-500"]'),
+    ]
     expect(swatches.every(swatch => swatch !== null)).toBe(true)
   })
 })

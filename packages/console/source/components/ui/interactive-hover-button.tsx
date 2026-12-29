@@ -17,7 +17,7 @@ function InteractiveHoverButton({
     <button
       data-slot="interactive-hover-button"
       className={cn(
-        'group relative inline-flex h-8 w-auto cursor-pointer items-center overflow-hidden rounded-full border border-border bg-background px-4 text-center text-xs font-medium text-foreground outline-none transition-colors select-none hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
+        'group relative inline-flex h-8 w-auto cursor-pointer items-center overflow-hidden rounded-full border border-border bg-background px-4 text-center text-xs font-medium text-foreground outline-none transition-colors select-none hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
         className,
       )}
       {...props}

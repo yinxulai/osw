@@ -31,11 +31,11 @@ vi.mock('@/api/observability', () => ({
 }))
 
 function ok<Data>(data: Data) {
-  return { success: true as const, data }
+  return { status: 'SUCCESS' as const, message: '', data }
 }
 
 function fail(errorMessage: string) {
-  return { success: false as const, errorMessage }
+  return { status: 'SOME_FUTURE_CODE' as const, message: errorMessage, data: null }
 }
 
 const noFilter = {

@@ -16,7 +16,11 @@ function context(body: Record<string, unknown>) {
 describe('openai-responses adapters', () => {
   it('native adapter rewrites model and keeps response unchanged', () => {
     const adapter = new OpenAiResponsesNativeAdapter()
-    const request = JSON.parse(adapter.prepareRequest(context({ model: 'logical', input: 'hello', stream: true }), 'provider-model').toString('utf8'))
+    const request = JSON.parse(adapter.prepareRequest({
+      context: context({ model: 'logical', input: 'hello', stream: true }),
+      providerModelName: 'provider-model',
+      upstreamUrl: 'https://api.example.com/v1/responses',
+    }).body.toString('utf8'))
     const response = Buffer.from(JSON.stringify({ id: 'resp_1', model: 'provider-model' }))
 
     expect(adapter.clientProtocol).toBe('openai-responses')
@@ -31,7 +35,11 @@ describe('openai-responses adapters', () => {
 
   it('openai-completions adapter converts request and does not append done marker', () => {
     const adapter = new OpenAiResponsesToOpenAiCompletionsAdapter()
-    const request = JSON.parse(adapter.prepareRequest(context({ model: 'logical', input: [{ role: 'user', content: [{ type: 'input_text', text: 'hello' }] }], stream: true }), 'provider-model').toString('utf8'))
+    const request = JSON.parse(adapter.prepareRequest({
+      context: context({ model: 'logical', input: [{ role: 'user', content: [{ type: 'input_text', text: 'hello' }] }], stream: true }),
+      providerModelName: 'provider-model',
+      upstreamUrl: 'https://api.example.com/v1/chat/completions',
+    }).body.toString('utf8'))
 
     expect(adapter.endpointProtocol).toBe('openai-completions')
     expect(adapter.requiresResponseConversion).toBe(true)

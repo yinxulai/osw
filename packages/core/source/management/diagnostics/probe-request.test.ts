@@ -4,7 +4,7 @@ import { buildDiagnosticBody, padPrompt } from './probe-request'
 /**
  * 请求体怎么拼。
  *
- * 这些断言守的是「发出去的那句话」：三种协议各自长什么样、什么时候带输出上限、
+ * 这些断言守的是「发出去的那句话」：四种协议各自长什么样、什么时候带输出上限、
  * 流式在哪里表达。它不碰网络也不碰数据库，因此不需要建库。
  */
 describe('diagnostic request body — 协议形态', () => {
@@ -42,6 +42,12 @@ describe('diagnostic request body — 协议形态', () => {
     })
   })
 
+  it('Gemini 使用 contents 表达提示词，模型名留在 URL 里', () => {
+    expect(JSON.parse(buildDiagnosticBody('google-gemini', 'gemini-2.5-pro', false))).toEqual({
+      contents: [{ role: 'user', parts: [{ text: 'Hi' }] }],
+    })
+  })
+
   it('不给模式就是流式：诊断没有「非流式」这一种', () => {
     // 整包响应里既没有首字节时刻，也拿不到用量（用量挂在流尾），跑完半列都是 `—`。
     expect(JSON.parse(buildDiagnosticBody('openai-completions', 'gpt', false)).stream).toBe(true)
@@ -59,8 +65,8 @@ describe('diagnostic request body — 协议形态', () => {
 })
 
 describe('diagnostic request body — 诊断模式', () => {
-  it('流式诊断在三种协议下都声明 stream: true', () => {
-    // 只靠 accept 头不够：三种协议都只认请求体里的 `stream`。
+  it('OpenAI 与 Anthropic 的流式诊断都在正文里声明 stream: true', () => {
+    // Gemini 的流式动作在 URL 里，因此不在这个字段断言里。
     expect(JSON.parse(buildDiagnosticBody('openai-completions', 'gpt', false, 'streaming'))).toMatchObject({ stream: true })
     expect(JSON.parse(buildDiagnosticBody('openai-responses', 'gpt', false, 'streaming'))).toMatchObject({ stream: true })
     expect(JSON.parse(buildDiagnosticBody('anthropic-messages', 'claude', false, 'streaming'))).toMatchObject({ stream: true })
@@ -100,15 +106,20 @@ describe('diagnostic request body — 诊断模式', () => {
  */
 describe('diagnostic request body — 提示词与输入长度', () => {
   function promptOf(body: string): string {
-    const parsed = JSON.parse(body) as { messages?: { content: string }[]; input?: { content: string }[] }
-    return (parsed.messages ?? parsed.input)![0].content
+    const parsed = JSON.parse(body) as {
+      messages?: { content: string }[]
+      input?: { content: string }[]
+      contents?: { parts: { text: string }[] }[]
+    }
+    return parsed.messages?.[0].content ?? parsed.input?.[0].content ?? parsed.contents?.[0].parts[0].text ?? ''
   }
 
-  it('自定义提示词替换掉模式默认值，三种协议都换', () => {
+  it('自定义提示词替换掉模式默认值，各协议都换', () => {
     const prompt = '只回一个词'
     expect(promptOf(buildDiagnosticBody('openai-completions', 'gpt', false, 'streaming', { prompt }))).toBe(prompt)
     expect(promptOf(buildDiagnosticBody('openai-responses', 'gpt', false, 'streaming', { prompt }))).toBe(prompt)
     expect(promptOf(buildDiagnosticBody('anthropic-messages', 'claude', false, 'streaming', { prompt }))).toBe(prompt)
+    expect(promptOf(buildDiagnosticBody('google-gemini', 'gemini', false, 'streaming', { prompt }))).toBe(prompt)
   })
 
   it('提示词只去首尾空白：中间原样发出去', () => {

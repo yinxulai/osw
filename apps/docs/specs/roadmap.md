@@ -37,7 +37,7 @@
 - [x] 所有工具统一配置 Base URL 为 `http://127.0.0.1:port`，无需按协议区分
 - [x] OpenAI 工具请求 `/v1/chat/completions`，代理自动识别为 openai 协议并透传到当前逻辑模型的对应 ProviderModel
 - [x] Anthropic 工具请求 `/v1/messages`，代理自动识别为 anthropic 协议并透传到当前逻辑模型的对应 ProviderModel
-- 暂不支持：Gemini `/v1beta/models/*` 协议代理
+- [x] Google Gemini 原生协议代理：客户端路径 `/v1beta/models/{model}:generateContent` 与 `:streamGenerateContent`，渠道端点填到 `/v1beta/models`（仅原生透传，不参与协议转换）
 - [x] 请求 `/v1/models` 返回唯一启用的 `default`，不透传到上游
 - [x] 请求体 `model` 缺失、空值或非字符串时返回明确的模型参数错误；任意其他非空模型名由 `default` 处理
 - [x] 流式请求能持续返回 SSE 数据，不被代理缓冲破坏
@@ -181,7 +181,7 @@
 - [x] 规则模型已冻结并实现：全局规则与 ProviderModel 绑定、绑定顺序（`priority`）、启停，以及「失败即阻断当前 attempt」语义
 - [x] 请求阶段动作与非流式响应阶段动作已生效；`stage` 是动作级字段，不是匹配条件
 - [x] Header 动作、受限 JSON Path 动作与 `User-Agent` 场景已落地
-- [ ] 三种协议的 thinking/reasoning 字段矩阵，以及 OpenAI Responses、Anthropic Messages 的人工验收（**部分实现**：Responses `reasoning.effort` ↔ Chat `reasoning_effort` 与用量层 `reasoning_tokens` 已映射；Anthropic `thinking` / `thinking_delta` 当前双向丢弃，完整字段矩阵与人工验收未做，见 [request-rewrite-rules.md](./proxy/request-rewrite-rules.md) §5.4）
+- [ ] 可转换的三种协议的 thinking/reasoning 字段矩阵，以及 OpenAI Responses、Anthropic Messages 的人工验收（**部分实现**：Responses `reasoning.effort` ↔ Chat `reasoning_effort` 与用量层 `reasoning_tokens` 已映射；Anthropic `thinking` / `thinking_delta` 当前双向丢弃，完整字段矩阵与人工验收未做，见 [request-rewrite-rules.md](./proxy/request-rewrite-rules.md) §5.4）
 - [ ] 请求日志中的规则执行摘要与响应字段修改安全审计（**部分实现**：`request_attempts.requestRewriteRuleIds` / `responseRewriteRuleIds` 已落库并在请求详情展示规则名，粒度只到规则 ID 列表；响应字段修改的安全审计未做，见 [request-rewrite-rules.md](./proxy/request-rewrite-rules.md) §12）
 - [ ] 流式事件级规则（仅在独立设计评审通过后实施）
 

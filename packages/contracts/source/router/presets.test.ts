@@ -180,7 +180,7 @@ describe('预设工厂', () => {
 })
 
 describe('空白脚手架图', () => {
-  it('认不出协议时直接进逻辑模型选择，其余三种协议都要先过条件', () => {
+  it('认不出协议时直接进逻辑模型选择，其余已支持协议都要先过条件', () => {
     const graph = createBlankGraph()
     const protocolEdges = graph.edges.filter(item => item.sourceNodeId === 'protocol')
     const byPort = new Map(protocolEdges.map(item => [item.sourcePort, item.targetNodeId]))
@@ -189,6 +189,7 @@ describe('空白脚手架图', () => {
     expect(byPort.get('openai-completions')).toBe('condition')
     expect(byPort.get('openai-responses')).toBe('condition')
     expect(byPort.get('anthropic-messages')).toBe('condition')
+    expect(byPort.get('google-gemini')).toBe('condition')
   })
 
   it('两条分支（命中 / ELSE）都通向同一个逻辑模型选择节点', () => {
@@ -240,6 +241,7 @@ describe('内置策略 · 默认策略（请求模型命中即直连）', () => 
     ['openai-completions', { path: '/v1/chat/completions', headers: { 'x-provider': 'openai' }, body: { model: secondLanding, messages: [] } }],
     ['openai-responses', { path: '/v1/responses', headers: {}, body: { model: secondLanding, input: [] } }],
     ['anthropic-messages', { path: '/v1/messages', headers: {}, body: { model: secondLanding, messages: [] } }],
+    ['google-gemini', { path: '/v1beta/models/gemini:generateContent', headers: {}, body: { model: secondLanding, contents: [] } }],
     ['unknown', { path: '/v1/embeddings', headers: {}, body: { model: secondLanding } }],
   ]
 
@@ -436,11 +438,12 @@ describe('内置策略 · JS 脚本分流', () => {
     expect(result.stopReason).toBe('output')
   })
 
-  it('脚本从 route.protocol 读到协议发现写下的那个协议（四种分支都通）', async () => {
+  it('脚本从 route.protocol 读到协议发现写下的那个协议（每个分支都通）', async () => {
     const protocolCases: Array<[WorkflowProtocol, WorkflowRequestPayload]> = [
       ['openai-completions', { path: '/v1/chat/completions', headers: { 'x-provider': 'openai' }, body: { messages: [] } }],
       ['openai-responses', { path: '/v1/responses', headers: {}, body: { input: [] } }],
       ['anthropic-messages', { path: '/v1/messages', headers: {}, body: { messages: [] } }],
+      ['google-gemini', { path: '/v1beta/models/gemini:generateContent', headers: {}, body: { contents: [] } }],
       ['unknown', { path: '/v1/embeddings', headers: {}, body: {} }],
     ]
 
@@ -451,7 +454,7 @@ describe('内置策略 · JS 脚本分流', () => {
       expect(result.protocol).toBe(protocol)
       expect(capability.calls).toHaveLength(1)
       expect((capability.calls[0]?.payload as { route: Record<string, unknown> }).route.protocol).toBe(protocol)
-      // 四种协议都必须接上脚本节点：认不出协议也要按同一套策略兜底。
+      // 每个协议分支都必须接上脚本节点：认不出协议也要按同一套策略兜底。
       expect(traceOf(result, 'complexity-script')?.success).toBe(true)
       expect(routeOf(result).modelIds).toEqual([firstLanding])
     }

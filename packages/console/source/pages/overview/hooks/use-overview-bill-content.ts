@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { AnalyticsRange, AnalyticsSummary, ProviderAnalyticsDetail } from '@common/schemas'
+import type { AnalyticsSummary, AnalyticsWindow, ProviderAnalyticsDetail } from '@common/schemas'
 import type { BillContentProps } from '../components/bill-content'
 import { useLocale, useTranslation } from '@/i18n/provider'
 import { buildBillRows } from '../lib/bill-models'
@@ -8,7 +8,7 @@ import type { useBillReceipt } from './use-bill-receipt'
 
 interface UseOverviewBillContentOptions {
   providerId?: string
-  range: AnalyticsRange
+  window: AnalyticsWindow
   data: AnalyticsSummary | null
   providerDetail: ProviderAnalyticsDetail | null
   selectedProviderName?: string
@@ -26,7 +26,7 @@ interface OverviewBillContent {
  * 页面只负责开合对话框，这里负责「账单上写什么」；两份数据源的字段差异也收在这一处。
  */
 export function useOverviewBillContent(options: UseOverviewBillContentOptions): OverviewBillContent {
-  const { providerId, range, data, providerDetail, selectedProviderName, receipt } = options
+  const { providerId, window, data, providerDetail, selectedProviderName, receipt } = options
   const locale = useLocale()
   const t = useTranslation()
 
@@ -55,7 +55,7 @@ export function useOverviewBillContent(options: UseOverviewBillContentOptions): 
       ? (selectedProviderName ?? t('overview.bill.scope.provider'))
       : t('overview.bill.scope.global'),
     cashierName: 'OSW-AUTO',
-    dataRangeLabel: formatBillRangeLabel(locale, range, receipt.printedAt),
+    dataRangeLabel: formatBillRangeLabel(locale, window, receipt.printedAt),
     rows: billRows,
     successRate: summary?.successRate ?? 0,
     cacheHitRate: summary?.cacheHitRate ?? null,

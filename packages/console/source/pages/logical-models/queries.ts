@@ -48,7 +48,7 @@ export const useLogicalModelProviderModelsQuery = (logicalModel: LogicalModelKey
   queryKey: logicalModelKeys.models(logicalModel?.id ?? ''),
   queryFn: async () => unwrap(providerModelApi.listByLogicalModel(logicalModel!.id)),
   enabled: logicalModel !== null,
-  refetchInterval: 30_000,
+  refetchInterval: 60_000,
 })
 
 /** 手动锁定是运行时的东西，按**模型 id**（请求里的模型名）问。 */
@@ -56,10 +56,16 @@ export const useLogicalModelModeQuery = (logicalModel: LogicalModelKeysRef | nul
   queryKey: logicalModelKeys.mode(logicalModel?.id ?? ''),
   queryFn: async () => unwrap(logicalModelRoutingApi.status(logicalModel!.modelId)),
   enabled: logicalModel !== null,
-  refetchInterval: 5_000,
+  refetchInterval: 30_000,
 })
 
-/** 请求日志里记的是当时那个模型名，所以这里也按**模型 id** 过滤。 */
+/**
+ * 请求日志里记的是当时那个模型名，所以这里也按**模型 id** 过滤。
+ *
+ * 这个查询会扫描日志并取回最近 100 条明细，比绑定列表和运行时状态重得多；
+ * 页面每张卡片都挂一份，逐卡片自动轮询会在后台持续放大 SQLite 扫描。
+ * 指标只在首次进入和显式操作后刷新，不做定时轮询。
+ */
 export const useLogicalModelMetricsQuery = (logicalModel: LogicalModelKeysRef | null) => useQuery({
   queryKey: logicalModelKeys.metrics(logicalModel?.id ?? ''),
   queryFn: async () => {
@@ -67,7 +73,7 @@ export const useLogicalModelMetricsQuery = (logicalModel: LogicalModelKeysRef | 
     return { modelMetrics: calculateProviderModelMetrics(data.logs), summaryMetrics: calculateLogicalModelSummaryMetrics(data.logs) }
   },
   enabled: logicalModel !== null,
-  refetchInterval: 5_000,
+  refetchInterval: false,
 })
 
 export function useSwitchManualModelMutation(logicalModel: LogicalModelKeysRef) {

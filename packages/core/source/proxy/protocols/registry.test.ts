@@ -4,7 +4,7 @@ import type { Protocol } from '@common/schemas'
 import { protocolAdapters, protocolDescriptors, detectProtocolFromRequest, getProtocolDescriptor, getProtocolEndpoint, listProtocolRoutes, matchProtocolEndpoint } from './registry'
 import { createRequestContext } from '@server/proxy/request/request-context'
 
-function context(body: Record<string, unknown>, clientProtocol: 'openai-completions' | 'openai-responses' | 'anthropic-messages') {
+function context(body: Record<string, unknown>, clientProtocol: Protocol) {
   return createRequestContext({
     requestId: 'req_test',
     logicalModelId: 'default',
@@ -18,7 +18,11 @@ function context(body: Record<string, unknown>, clientProtocol: 'openai-completi
 describe('protocol adapter registry', () => {
   it('resolves native adapters and rewrites the provider model', () => {
     const adapter = protocolAdapters.resolve('openai-completions', 'openai-completions')
-    const body = JSON.parse(adapter.prepareRequest(context({ model: 'logical', messages: [] }, 'openai-completions'), 'provider-model').toString())
+    const body = JSON.parse(adapter.prepareRequest({
+      context: context({ model: 'logical', messages: [] }, 'openai-completions'),
+      providerModelName: 'provider-model',
+      upstreamUrl: 'https://api.example.com/v1/chat/completions',
+    }).body.toString())
     const response = Buffer.from(JSON.stringify({ id: 'resp_native', model: 'provider-model' }))
 
     expect(adapter.clientProtocol).toBe('openai-completions')
@@ -31,7 +35,11 @@ describe('protocol adapter registry', () => {
 
   it('resolves conversion adapters and preserves streaming conversion', () => {
     const adapter = protocolAdapters.resolve('openai-completions', 'anthropic-messages')
-    const body = JSON.parse(adapter.prepareRequest(context({ model: 'logical', messages: [{ role: 'user', content: 'hi' }], stream: true }, 'openai-completions'), 'provider-model').toString())
+    const body = JSON.parse(adapter.prepareRequest({
+      context: context({ model: 'logical', messages: [{ role: 'user', content: 'hi' }], stream: true }, 'openai-completions'),
+      providerModelName: 'provider-model',
+      upstreamUrl: 'https://api.anthropic.com/v1/messages',
+    }).body.toString())
 
     expect(adapter.requiresResponseConversion).toBe(true)
     expect(body.model).toBe('provider-model')
@@ -50,12 +58,36 @@ describe('protocol adapter registry', () => {
     expect(response.choices[0].message.content).toBe('hello')
     expect(() => protocolAdapters.resolve('anthropic-messages', 'openai-responses')).toThrow('Unsupported protocol conversion direction')
   })
+
+  it('resolves the native Gemini adapter and derives the model and action on the upstream URL', () => {
+    const adapter = protocolAdapters.resolve('google-gemini', 'google-gemini')
+    const contextValue = createRequestContext({
+      requestId: 'req_test',
+      logicalModelId: 'gemini',
+      clientProtocol: 'google-gemini',
+      transport: 'http-stream',
+      method: 'POST',
+      path: '/v1beta/models/gemini:streamGenerateContent',
+      requestBody: Buffer.from(JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] })),
+    })
+    const prepared = adapter.prepareRequest({
+      context: contextValue,
+      providerModelName: 'models/gemini-2.5-pro',
+      upstreamUrl: 'https://generativelanguage.googleapis.com/v1beta/models',
+    })
+
+    expect(prepared.url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse')
+    expect(JSON.parse(prepared.body.toString('utf8'))).toEqual({
+      contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+    })
+  })
 })
 
 describe('protocol descriptors', () => {
   it('exposes exactly one descriptor per protocol, reachable through the registry', () => {
     expect(protocolDescriptors.map(descriptor => descriptor.id).sort()).toEqual([
       'anthropic-messages',
+      'google-gemini',
       'openai-completions',
       'openai-responses',
     ])
@@ -88,6 +120,9 @@ describe('protocol descriptors', () => {
     ['/responses/', 'openai-responses'],
     ['/v1/messages?beta=true', 'anthropic-messages'],
     ['/messages/', 'anthropic-messages'],
+    ['/v1beta/models/gemini-2.5-pro:generateContent', 'google-gemini'],
+    ['/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse', 'google-gemini'],
+    ['/v1/models/gemini-2.5-flash:generateContent/', 'google-gemini'],
   ] as const)('detects %s as %s', (path, expected) => {
     expect(detectProtocolFromRequest('POST', path)).toBe(expected)
     // 方法大小写与尾斜杠、查询串都不应影响匹配。
@@ -98,7 +133,7 @@ describe('protocol descriptors', () => {
     '/v1/models',
     '/models',
     '/v1/completions/extra',
-    '/v1beta/models/gemini-2.5-pro:generateContent',
+    '/v1beta/models/gemini-2.5-pro:countTokens',
     '/v1/unknown',
     '/health',
     '/',

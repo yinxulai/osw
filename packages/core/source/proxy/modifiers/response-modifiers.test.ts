@@ -30,7 +30,7 @@ function nativeAdapter(): NativeProtocolAdapter {
     clientProtocol: 'openai-completions',
     endpointProtocol: 'openai-completions',
     requiresResponseConversion: false,
-    prepareRequest: () => Buffer.alloc(0),
+    prepareRequest: () => ({ body: Buffer.alloc(0), url: 'https://upstream.example' }),
     createStreamConverter: () => null,
     finishStream: () => '',
     convertResponse: body => body,
@@ -43,7 +43,7 @@ function conversionAdapter(onConvert = vi.fn()): ProtocolConversionAdapter {
     clientProtocol: 'openai-completions',
     endpointProtocol: 'anthropic-messages',
     requiresResponseConversion: true,
-    prepareRequest: () => Buffer.alloc(0),
+    prepareRequest: () => ({ body: Buffer.alloc(0), url: 'https://upstream.example' }),
     createStreamConverter: () => ({
       push(chunk) { onConvert(chunk); return `[c]${chunk}` },
       flush: () => '',

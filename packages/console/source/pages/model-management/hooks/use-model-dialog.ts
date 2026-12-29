@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { providerApi } from '@/api/providers'
 import { logicalModelApi, providerModelApi } from '@/api/models'
 import { unwrap } from '@/api/unwrap'
+import { localizeErrorCode } from '@/api/errors'
 import { useToast } from '@/components/ui/toast'
 import { useTranslation } from '@/i18n/provider'
 import type { FetchedProviderModel } from '@/api/providers'
@@ -109,10 +110,24 @@ export function useModelDialog(options: UseModelDialogOptions) {
       })))
       const merged = new Map<string, FetchedProviderModel>()
       for (const result of results) {
-        if (!result.success) continue
+        if (result.status !== 'SUCCESS') continue
         for (const model of result.data.models) if (!merged.has(model.id)) merged.set(model.id, model)
       }
-      if (merged.size === 0) { toast.error(t('models.toast.fetchEmpty')); return }
+      if (merged.size === 0) {
+        const failures = results.filter(result => result.status !== 'SUCCESS')
+        const prioritizedFailure = failures.find(result => result.status === 'INTERNET_UNAVAILABLE')
+          ?? failures.find(result => result.status === 'OUTBOUND_PROXY_UNREACHABLE')
+          ?? failures.find(result => result.status === 'UPSTREAM_TIMEOUT')
+          ?? failures.find(result => result.status === 'UPSTREAM_UNAVAILABLE')
+          ?? failures.find(result => result.status === 'UPSTREAM_AUTH_FAILED')
+          ?? failures[0]
+        if (prioritizedFailure) {
+          toast.error(localizeErrorCode(prioritizedFailure.status, prioritizedFailure.message))
+          return
+        }
+        toast.error(t('models.toast.fetchEmpty'))
+        return
+      }
       setFetchedModels([...merged.values()].sort((a, b) => a.id.localeCompare(b.id)))
     } finally { setFetchingModels(false) }
   }, [protocolEntries, dialogProvider, toast, t])

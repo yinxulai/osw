@@ -5,20 +5,22 @@ import { Slot } from "radix-ui"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-[13px] leading-4 font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-state-accent-solid active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-compact font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] duration-150 ease-out outline-none select-none focus-visible:ring-2 focus-visible:ring-state-accent-solid focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none aria-invalid:ring-2 aria-invalid:ring-destructive/20 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-components-button-primary-bg text-components-button-primary-text inset-ring-[0.5px] inset-ring-components-button-primary-border hover:bg-components-button-primary-bg-hover",
+        default:
+          "bg-components-button-primary-bg text-components-button-primary-text inset-ring-[0.5px] inset-ring-components-button-primary-border hover:bg-components-button-primary-bg-hover active:not-aria-[haspopup]:bg-components-button-primary-bg-active disabled:border-components-button-disabled-border disabled:bg-components-button-disabled-bg disabled:text-components-button-disabled-text disabled:inset-ring-transparent",
         outline:
-          "bg-components-button-secondary-bg text-components-button-secondary-text inset-ring-[0.5px] inset-ring-components-button-secondary-border hover:bg-components-button-secondary-bg-hover hover:inset-ring-components-button-secondary-border-hover aria-expanded:bg-components-button-secondary-bg-hover",
+          "border-components-button-secondary-border bg-components-button-secondary-bg text-components-button-secondary-text hover:border-components-button-secondary-border-hover hover:bg-components-button-secondary-bg-hover active:not-aria-[haspopup]:bg-components-button-secondary-bg-active aria-expanded:border-components-button-secondary-border-hover aria-expanded:bg-components-button-secondary-bg-hover disabled:border-components-button-disabled-border disabled:bg-components-button-disabled-bg disabled:text-components-button-disabled-text",
         secondary:
-          "bg-components-button-tertiary-bg text-components-button-tertiary-text hover:bg-components-button-tertiary-bg-hover aria-expanded:bg-components-button-tertiary-bg-hover",
+          "bg-components-button-tertiary-bg text-components-button-tertiary-text hover:bg-components-button-tertiary-bg-hover active:not-aria-[haspopup]:bg-components-button-tertiary-bg-active aria-expanded:bg-components-button-tertiary-bg-hover disabled:border-components-button-disabled-border disabled:bg-components-button-disabled-bg disabled:text-components-button-disabled-text",
         ghost:
-          "text-components-button-ghost-text hover:bg-components-button-ghost-bg-hover aria-expanded:bg-components-button-ghost-bg-hover",
+          "text-components-button-ghost-text hover:bg-components-button-ghost-bg-hover active:not-aria-[haspopup]:bg-components-button-ghost-bg-active aria-expanded:bg-components-button-ghost-bg-hover disabled:border-components-button-disabled-border disabled:bg-components-button-disabled-bg disabled:text-components-button-disabled-text",
         destructive:
-          "bg-destructive/10 text-components-button-destructive-ghost-text hover:bg-destructive/20 focus-visible:ring-destructive/20",
-        link: "text-primary underline-offset-4 hover:underline",
+          "bg-components-button-destructive-ghost-bg text-components-button-destructive-ghost-text hover:bg-components-button-destructive-ghost-bg-hover active:not-aria-[haspopup]:bg-components-button-destructive-ghost-bg-active focus-visible:ring-state-destructive-solid disabled:border-components-button-disabled-border disabled:bg-components-button-disabled-bg disabled:text-components-button-disabled-text",
+        link:
+          "text-primary underline-offset-4 hover:underline active:not-aria-[haspopup]:text-primary/80 disabled:text-text-disabled",
       },
       /*
         尺寸四档按 4px 排开（24 / 28 / 32 / 36），水平内边距跟着档位走（8 / 12 / 12 / 16）：
@@ -29,8 +31,8 @@ const buttonVariants = cva(
       size: {
         default:
           "h-8 gap-1.5 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5",
-        xs: "h-6 gap-1 rounded-md px-2 text-[12px] leading-4 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-7 gap-1.5 px-3 text-[13px] leading-4 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5 [&_svg:not([class*='size-'])]:size-3.5",
+        xs: "h-6 gap-1 rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-7 gap-1.5 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-2 px-4 has-data-[icon=inline-end]:pr-3.5 has-data-[icon=inline-start]:pl-3.5",
         icon: "size-8",
         "icon-xs":
@@ -41,7 +43,7 @@ const buttonVariants = cva(
     },
     defaultVariants: {
       variant: "default",
-      // 默认尺寸与 Input / Select 保持一致（h-8、text-sm）：
+      // 默认尺寸与 Input / Select 保持一致（h-8、text-compact）：
       // 表单行里按钮和输入框不等高是最容易看出来的不齐，所以默认值不再取 sm。
       size: "default",
     },

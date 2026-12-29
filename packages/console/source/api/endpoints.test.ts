@@ -43,7 +43,7 @@ function lastCall(): CapturedCall {
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn().mockImplementation(() =>
-    Promise.resolve(new Response(JSON.stringify({ success: true, data: null }), { status: 200, headers: { 'content-type': 'application/json' } })),
+    Promise.resolve(new Response(JSON.stringify({ status: 'SUCCESS', message: '', data: null }), { status: 200, headers: { 'content-type': 'application/json' } })),
   ))
 })
 
@@ -243,6 +243,16 @@ describe('观测接口', () => {
     expect(lastCall()).toEqual({ path: '/analytics/provider-detail', body: { providerId: 'prov_1', range: '30d' } })
   })
 
+  it('分析接口支持显式时间窗口', async () => {
+    const window = { sinceMs: 1_767_225_600_000, untilMs: 1_767_484_800_000 }
+
+    await analyticsApi.summary(window)
+    expect(lastCall()).toEqual({ path: '/analytics/summary', body: window })
+
+    await analyticsApi.providerDetail('prov_1', window)
+    expect(lastCall()).toEqual({ path: '/analytics/provider-detail', body: { providerId: 'prov_1', ...window } })
+  })
+
   it('日志与磁盘占用走各自的路径', async () => {
     await logsApi.list({ level: 'error', query: 'timeout' })
     expect(lastCall()).toEqual({ path: '/logs/list', body: { level: 'error', query: 'timeout' } })
@@ -383,13 +393,13 @@ describe('云同步接口', () => {
 
 describe('unwrap', () => {
   it('成功信封取出 data', async () => {
-    await expect(unwrap(Promise.resolve({ success: true as const, data: { id: 'prov_1' } }))).resolves.toEqual({ id: 'prov_1' })
+    await expect(unwrap(Promise.resolve({ status: 'SUCCESS' as const, message: 'ok', data: { id: 'prov_1' } }))).resolves.toEqual({ id: 'prov_1' })
   })
 
   // 抛出携带错误码的 ApiRequestError 而不是 `new Error(errorMessage)`：
   // 界面文案要按错误码本地化，英文原文只留作诊断。
   it('失败信封转成 ApiRequestError，错误码与诊断原文都在', async () => {
-    const failure = unwrap(Promise.resolve({ success: false as const, errorCode: 'NOT_FOUND', errorMessage: 'provider not found: prov_x' }))
+    const failure = unwrap(Promise.resolve({ status: 'NOT_FOUND' as const, message: 'provider not found: prov_x', data: null }))
 
     await expect(failure).rejects.toBeInstanceOf(ApiRequestError)
     await expect(failure).rejects.toMatchObject({

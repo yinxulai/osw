@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Link, useRouterState } from '@tanstack/react-router'
+import { Link, useRoutePath } from '@taicode/common-web/core'
 import { Pin, PinOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Theme } from '@/lib/theme-mode'
@@ -8,7 +8,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslation } from '@/i18n/provider'
 import { appNavigationItems, type AppNavigationItem } from '@/routing/navigation'
 import { type AppNavPath } from '@/routing/routes'
+import { useAppearanceSearch } from '@/web/search'
 import type { UiCatalogKey } from '@common/i18n/catalogs'
+import type { NetworkConnectivity } from '@common/schemas'
 
 interface IndicatorRect {
   top: number
@@ -20,6 +22,7 @@ interface AppSidebarProps {
   theme: Theme
   proxyRunning: boolean
   proxyPort?: number
+  networkConnectivity: NetworkConnectivity
   /** 亮暗翻转。偏好是三态，装不进一个按钮——「跟随系统」只在设置页里选。 */
   onToggleTheme: () => void
   /** 展开态由上层维护，让侧栏宽度和主内容网格列同步变化。 */
@@ -28,6 +31,14 @@ interface AppSidebarProps {
   /** 钉住时侧栏不再跟鼠标进出，一直保持推开。见 `AppUiState.sidebarPinned`。 */
   pinned: boolean
   onTogglePinned: () => void
+}
+
+export type SidebarConnectionState = 'offline' | 'running' | 'stopped'
+
+/** 断网优先于代理进程状态：此时用户需要看到的是上不了网，而不是本地端口还开着。 */
+export function resolveSidebarConnectionState(networkConnectivity: NetworkConnectivity, proxyRunning: boolean): SidebarConnectionState {
+  if (networkConnectivity === 'offline') return 'offline'
+  return proxyRunning ? 'running' : 'stopped'
 }
 
 /**
@@ -78,14 +89,52 @@ export function isSpuriousHoverLeave(event: PointerLike, element: Element | null
 export function AppSidebar(props: AppSidebarProps) {
   const t = useTranslation()
   const expanded = props.expanded
-  const pathname = useRouterState({ select: state => state.location.pathname })
+  const connectionState = resolveSidebarConnectionState(props.networkConnectivity, props.proxyRunning)
+  const offline = connectionState === 'offline'
+  const connectionLabel = offline
+    ? t('nav.status.offline')
+    : connectionState === 'running'
+      ? t('nav.status.running', { port: props.proxyPort ?? 0 })
+      : t('nav.status.stopped')
+  const connectionHint = offline ? t('nav.status.offlineHint') : undefined
+  const connectionStatus = (
+    <div
+      role="status"
+      aria-label={offline ? connectionHint : undefined}
+      tabIndex={offline ? 0 : undefined}
+      className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-state-accent-solid"
+    >
+      <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+        <span
+          className={cn(
+            'size-2 rounded-full',
+            offline
+              ? 'bg-destructive'
+              : connectionState === 'running'
+                ? 'animate-pulse bg-success motion-reduce:animate-none'
+                : 'bg-sidebar-foreground/30',
+          )}
+        />
+      </span>
+      <span
+        className={cn(
+          'system-2xs-regular',
+          offline ? 'text-text-destructive' : 'text-sidebar-foreground/80',
+          revealClassName(expanded),
+        )}
+      >
+        {connectionLabel}
+      </span>
+    </div>
+  )
+  const pathname = useRoutePath()
+  const appearance = useAppearanceSearch()
   const [focusedKey, setFocusedKey] = useState<AppNavPath | null>(null)
   const [hoveredKey, setHoveredKey] = useState<AppNavPath | null>(null)
   const [hoverRect, setHoverRect] = useState<IndicatorRect | null>(null)
   const [activeRect, setActiveRect] = useState<IndicatorRect | null>(null)
   const navRef = useRef<HTMLElement | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const itemRefs = useRef(new Map<AppNavPath, HTMLAnchorElement>())
   const navSections = appNavigationItems.reduce<Array<{ key: UiCatalogKey; items: AppNavigationItem[] }>>((sections, item) => {
     const currentSection = sections.at(-1)
     if (currentSection?.key === item.sectionKey) {
@@ -100,8 +149,9 @@ export function AppSidebar(props: AppSidebarProps) {
   useLayoutEffect(() => {
     const measureItem = (key: AppNavPath): IndicatorRect | null => {
       const nav = navRef.current
-      const item = itemRefs.current.get(key)
-      if (!nav || !item) return null
+      if (!nav) return null
+      const item = nav.querySelector<HTMLAnchorElement>(`a[data-nav-key="${key}"]`)
+      if (!item) return null
 
       const navRect = nav.getBoundingClientRect()
       const itemRect = item.getBoundingClientRect()
@@ -123,7 +173,7 @@ export function AppSidebar(props: AppSidebarProps) {
 
     const observer = new ResizeObserver(updateIndicators)
     observer.observe(nav)
-    for (const item of itemRefs.current.values()) observer.observe(item)
+    for (const item of nav.querySelectorAll<HTMLAnchorElement>('a[data-nav-key]')) observer.observe(item)
     window.addEventListener('resize', updateIndicators)
 
     return () => {
@@ -151,7 +201,7 @@ export function AppSidebar(props: AppSidebarProps) {
           <img src="icon.svg" alt="" className="size-6 shrink-0" />
           <div className="min-w-0">
             <h1 className={cn('system-sm-semibold text-sidebar-foreground', revealClassName(expanded))}>{t('app.windowTitle')}</h1>
-            <p className={cn('font-mono system-2xs-medium-uppercase tracking-[1.2px] text-sidebar-foreground/60', revealClassName(expanded))}>{t('app.tagline')}</p>
+            <p className={cn('font-mono system-2xs-medium-uppercase text-sidebar-foreground/60', revealClassName(expanded))}>{t('app.tagline')}</p>
           </div>
         </div>
       )}
@@ -205,29 +255,27 @@ export function AppSidebar(props: AppSidebarProps) {
              * 这样 hover 展开时导航项不会整体上下跳（高度动画会让下面每一项都跟着挪）。
              */}
             <div className="relative mb-1 flex h-4 items-center px-2.5">
-              <h2 className={cn('absolute inset-x-2.5 top-1/2 -translate-y-1/2 system-2xs-medium-uppercase tracking-[1.2px] text-sidebar-foreground/60', revealClassName(expanded))}>
+              <h2 className={cn('absolute inset-x-2.5 top-1/2 -translate-y-1/2 system-2xs-medium-uppercase text-sidebar-foreground/60', revealClassName(expanded))}>
                 {t(section.key)}
               </h2>
             </div>
             <div className="space-y-0.5">
               {section.items.map(item => {
                 const ItemIcon = item.icon
+                const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`)
                 return (
                   <Tooltip key={item.to} open={!expanded && focusedKey === item.to}>
                     <TooltipTrigger asChild>
                       {/*
-                       * 导航交给 router 的 `Link`：目标路径直接写在 `to` 上，
-                       * active 状态与 `aria-current` 由 Link 根据当前路由自动注入，
-                       * 不再由父级传 `activePage` / `onNavigate`。
-                       * `includeSearch: false`：`/overview` 这类页面带 `?range=`，搜索参数变化不应影响高亮。
+                       * 导航交给 common-web 的 `Link`：目标路径直接写在 `to` 上，语言与主题
+                       * 通过 `search` 一并带过去。active 状态由当前路径算出，手动写
+                       * `aria-current`（compare 只看路径，不受 `?range=` 影响）。
                        */}
                       <Link
                         to={item.to}
-                        ref={node => {
-                          if (node) itemRefs.current.set(item.to, node)
-                          else itemRefs.current.delete(item.to)
-                        }}
-                        activeOptions={{ includeSearch: false }}
+                        search={appearance}
+                        data-nav-key={item.to}
+                        aria-current={isActive ? 'page' : undefined}
                         aria-label={t(item.labelKey)}
                         onPointerEnter={() => setHoveredKey(item.to)}
                         onFocus={event => {
@@ -244,9 +292,10 @@ export function AppSidebar(props: AppSidebarProps) {
                         className={cn(
                           'relative z-10 flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 outline-none transition-colors',
                           'focus-visible:ring-2 focus-visible:ring-state-accent-solid',
+                          isActive
+                            ? 'system-xs-semibold text-sidebar-accent-foreground'
+                            : 'system-xs-medium text-sidebar-foreground/80 hover:text-sidebar-accent-foreground',
                         )}
-                        activeProps={{ className: 'system-xs-semibold text-sidebar-accent-foreground' }}
-                        inactiveProps={{ className: 'system-xs-medium text-sidebar-foreground/80 hover:text-sidebar-accent-foreground' }}
                       >
                         <ItemIcon className="size-4 shrink-0" aria-hidden="true" />
                         <span className={revealClassName(expanded)}>{t(item.labelKey)}</span>
@@ -303,14 +352,12 @@ export function AppSidebar(props: AppSidebarProps) {
          * `h-9 / px-2.5 / gap-2.5` 外壳 + `size-4` 前导图标盒。折叠态下小圆点就落在这条轨道的
          * 图标中线上（边框会额外吃掉 1px，圆点会整体右偏、和上面的图标错开）。
          */}
-        <div className="flex h-9 w-full items-center gap-2.5 px-2.5">
-          <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
-            <span className={cn('size-2 rounded-full', props.proxyRunning ? 'animate-pulse bg-success motion-reduce:animate-none' : 'bg-sidebar-foreground/30')} />
-          </span>
-          <span className={cn('system-2xs-regular text-sidebar-foreground/80', revealClassName(expanded))}>
-            {props.proxyRunning ? t('nav.status.running', { port: props.proxyPort ?? 0 }) : t('nav.status.stopped')}
-          </span>
-        </div>
+        {offline ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{connectionStatus}</TooltipTrigger>
+            <TooltipContent side="right" sideOffset={8}>{connectionHint}</TooltipContent>
+          </Tooltip>
+        ) : connectionStatus}
       </div>
     </div>
   )

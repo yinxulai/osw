@@ -44,9 +44,9 @@ export function useOutboundProxyTest() {
       }
       // 被下一次点击取代了，这一次的结果直接丢掉。
       if (controller.signal.aborted) return
-      if (response.success) setState({ status: 'success', result: response.data })
-      // 服务端只发英文诊断，这里按 errorCode 本地化；带 errorParams 的模板会把上下文补回去。
-      else setState({ status: 'error', errorMessage: localizeErrorCode(response.errorCode, response.errorMessage, response.errorParams) })
+      if (response.status === 'SUCCESS') setState({ status: 'success', result: response.data })
+      // 服务端只发英文诊断，这里按 status 本地化；模板无法填充时退回 message。
+      else setState({ status: 'error', errorMessage: localizeErrorCode(response.status, response.message) })
     } finally {
       clearTimeout(timer)
     }

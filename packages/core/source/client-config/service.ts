@@ -5,7 +5,6 @@ import { CLIENT_CONFIG_SAMPLE_API_KEY } from '@common/client-config'
 import type {
   ClientConfigApplyResult,
   ClientConfigChange,
-  ClientConfigCoverage,
   ClientConfigFileState,
   ClientConfigFillResultItem,
   ClientConfigOverviewItem,
@@ -18,18 +17,20 @@ import type {
 import { resolveProxyOrigin } from '@common/proxy-origin'
 import { BUILT_IN_DEFAULT_LOGICAL_MODEL_ID } from '@common/schemas'
 import { AppError } from '../errors'
-import {
-  getClientConfigVersion,
-  hashClientConfigContent,
-  listClientConfigVersionsWithContent,
-  saveClientConfigVersion,
-  summarizeClientConfigVersions,
-} from '../database/client-config-version-store'
-import { getSettings } from '../database/settings-store'
+import type { CreateClientConfigVersionStore } from '../database/client-config-version-store'
+import type { CreateLogicalModelStore } from '../database/logical-model-store'
+import type { SettingsStore } from '../database/settings-store'
 import { ConfigParseError, createConfigEditor, supportsAutoFill, type ConfigEditor } from './formats'
 import { clientSupportsCurrentEnvironment, currentLocalProviderIdentity } from './environment'
 import { resolveClientConfigPath } from './paths'
-import { concreteProviderEntryPath, getClientApplyRule, resolveFieldValue, type ClientApplyContext, type ClientApplyRule } from './rules'
+import {
+  concreteProviderEntryPath,
+  expandAgentClientModelCatalog,
+  getClientApplyRule,
+  resolveFieldValue,
+  type ClientApplyContext,
+  type ClientApplyRule,
+} from './rules'
 import { diffClientConfigContent } from './version-diff'
 
 export interface ClientConfigTarget {
@@ -37,6 +38,12 @@ export interface ClientConfigTarget {
   filePath: string
   resolvedPath: string
   file: AgentClientFileDefinition
+}
+
+export interface ClientConfigServiceDependencies {
+  readonly versions: CreateClientConfigVersionStore
+  readonly logicalModels: Pick<CreateLogicalModelStore, 'listLogicalModels'>
+  readonly settings: Pick<SettingsStore, 'getSettings'>
 }
 
 /**
@@ -91,11 +98,11 @@ async function readRaw(path: string): Promise<{ exists: boolean; content: string
 }
 
 /** 读一个文件的当前状态：内容、摘要、能否自动填充、以及回读到的现有值。只读，不碰文件。 */
-export async function readClientConfigFile(clientKey: string, filePath: string): Promise<ClientConfigFileState> {
+async function readClientConfigFile(clientKey: string, filePath: string, dependencies: ClientConfigServiceDependencies): Promise<ClientConfigFileState> {
   const target = resolveClientConfigTarget(clientKey, filePath)
   const client = findAgentClient(clientKey)!
   const raw = await readRaw(target.resolvedPath)
-  const contentHash = hashClientConfigContent(raw.content)
+  const contentHash = dependencies.versions.hashClientConfigContent(raw.content)
 
   const base = {
     clientKey,
@@ -160,9 +167,9 @@ async function writeAtomic(path: string, content: string): Promise<void> {
  *
  * 备份幂等由 `saveClientConfigVersion` 保证：内容没变过就只有一个版本。
  */
-async function commitClientConfig(target: ClientConfigTarget, nextContent: string, origin: ClientConfigVersionOrigin, note?: string): Promise<ClientConfigWriteResult> {
+async function commitClientConfig(target: ClientConfigTarget, nextContent: string, origin: ClientConfigVersionOrigin, dependencies: ClientConfigServiceDependencies, note?: string): Promise<ClientConfigWriteResult> {
   const current = await readRaw(target.resolvedPath)
-  const backedUp = saveClientConfigVersion({
+  const backedUp = dependencies.versions.saveClientConfigVersion({
     clientKey: target.clientKey,
     filePath: target.filePath,
     content: current.content,
@@ -172,15 +179,18 @@ async function commitClientConfig(target: ClientConfigTarget, nextContent: strin
 
   if (nextContent !== current.content) await writeAtomic(target.resolvedPath, nextContent)
 
-  return { state: await readClientConfigFile(target.clientKey, target.filePath), backedUp }
+  return {
+    state: await readClientConfigFile(target.clientKey, target.filePath, dependencies),
+    backedUp,
+  }
 }
 
 /**
  * 手动保存（用户在下方直接编辑内容）。
  */
-export async function saveClientConfigContent(clientKey: string, filePath: string, content: string, note?: string): Promise<ClientConfigWriteResult> {
+async function saveClientConfigContent(clientKey: string, filePath: string, content: string, dependencies: ClientConfigServiceDependencies, note?: string): Promise<ClientConfigWriteResult> {
   const target = resolveClientConfigTarget(clientKey, filePath)
-  return commitClientConfig(target, content, 'manual', note)
+  return commitClientConfig(target, content, 'manual', dependencies, note)
 }
 
 function assertHttpBaseUrl(baseUrl: string): void {
@@ -207,14 +217,22 @@ interface ClientConfigPlan {
 /**
  * 把客户端配置改成指到本地服务，**只算不写**。
  *
- * 抽出来是为了让「一键生效」、列表页的覆盖状态与界面上的预览共用同一条判断：
- * 列表说「已生效」的定义就是这里算出来的改动为空，界面显示「下面会变成这样」
- * 用的也正是这里的 `nextContent`。否则状态、预览与按钮迟早会各说各话。
+ * 抽出来是为了让「一键生效」与界面上的预览共用同一条判断：界面显示「下面会变成这样」
+ * 用的正是这里的 `nextContent`，真正写入用的也是同一份结果。
  *
  * 基线是**调用方给的文本**而不是就地读盘：预览要的是「这段内容 + 这些值 = 什么」，
  * 让调用方决定拿哪段内容来算，读盘只剩调用方那一步。
  */
-function planClientConfigChanges(target: ClientConfigTarget, text: string, values: ClientApplyValues, rule: ClientApplyRule, client: AgentClientDefinition): ClientConfigPlan {
+function serializeModelCatalogDocument(itemsPath: string, items: Record<string, unknown>[]): string {
+  const segments = itemsPath.split('.')
+  let document: unknown = items
+  for (let index = segments.length - 1; index >= 0; index -= 1) {
+    document = { [segments[index]!]: document }
+  }
+  return `${JSON.stringify(document, null, 2)}\n`
+}
+
+async function planClientConfigChanges(target: ClientConfigTarget, text: string, values: ClientApplyValues, rule: ClientApplyRule, client: AgentClientDefinition, dependencies: ClientConfigServiceDependencies): Promise<ClientConfigPlan> {
   assertHttpBaseUrl(values.baseUrl)
 
   const context: ClientApplyContext = {
@@ -226,6 +244,38 @@ function planClientConfigChanges(target: ClientConfigTarget, text: string, value
   }
 
   const fields = agentClientFieldsOfFile(client, target.filePath)
+  const catalog = rule.modelCatalog
+
+  /**
+   * Codex 的模型目录是一份完全由逻辑模型生成的独立 JSON 文件，不承载任何其它手写键。
+   * 直接整份序列化，既避免 JSON 编辑器无法写根级数组，也保证输出确定且幂等。
+   */
+  if (catalog && catalog.file === target.filePath && fields.length === 0) {
+    const items = expandAgentClientModelCatalog(catalog, await dependencies.logicalModels.listLogicalModels())
+    const nextContent = serializeModelCatalogDocument(catalog.itemsPath, items)
+    if (nextContent === text) return { changes: [], nextContent }
+
+    let before: string | null = null
+    try {
+      const parsed = JSON.parse(text) as unknown
+      let current = parsed
+      for (const segment of catalog.itemsPath.split('.')) {
+        if (current === null || typeof current !== 'object' || Array.isArray(current)) {
+          current = undefined
+          break
+        }
+        current = (current as Record<string, unknown>)[segment]
+      }
+      if (current !== undefined) before = JSON.stringify(current)
+    } catch {
+      // A broken generated catalog is replaced on the next apply; there is no previous value to show.
+    }
+
+    return {
+      changes: [{ path: catalog.itemsPath, before, after: JSON.stringify(items) }],
+      nextContent,
+    }
+  }
 
   let editor
   try {
@@ -273,6 +323,30 @@ function planClientConfigChanges(target: ClientConfigTarget, text: string, value
     }
   }
 
+  if (catalog?.pathReference?.file === target.filePath) {
+    const catalogPath = resolveClientConfigPath(client.key, catalog.file)
+    if (!catalogPath) {
+      throw new AppError('CLIENT_CONFIG_PATH_NOT_ALLOWED', 400, `Config file is not writable: ${catalog.file}`, {
+        details: { path: catalog.file },
+      })
+    }
+    const before = editor.set(catalog.pathReference.path, catalogPath)
+    record(catalog.pathReference.path, before, catalogPath)
+  }
+
+  if (catalog && catalog.file === target.filePath) {
+    const items = expandAgentClientModelCatalog(catalog, await dependencies.logicalModels.listLogicalModels())
+    const segments = catalog.itemsPath.split('.')
+    if (segments.length < 2 || segments.some(segment => segment.length === 0)) {
+      throw new Error(`Model catalog path must point inside an object: ${catalog.itemsPath}`)
+    }
+    const parentPath = segments.slice(0, -1).join('.')
+    const leaf = segments[segments.length - 1]!
+    const snapshot = editor.serialize()
+    const before = editor.setObject(parentPath, { [leaf]: items })
+    if (editor.serialize() !== snapshot) record(catalog.itemsPath, before, JSON.stringify(items))
+  }
+
   return { changes, nextContent: editor.serialize() }
 }
 
@@ -283,7 +357,7 @@ function planClientConfigChanges(target: ClientConfigTarget, text: string, value
  * 调用方只给模型名。只改**属于本次目标文件**的字段：往 A 文件里写本属于 B 文件的键，
  * 会写出一个工具根本不读的东西。
  */
-export async function applyClientConfigOverrides(clientKey: string, filePath: string, overrides: ClientApplyOverrides): Promise<ClientConfigApplyResult> {
+async function applyClientConfigOverrides(clientKey: string, filePath: string, overrides: ClientApplyOverrides, dependencies: ClientConfigServiceDependencies): Promise<ClientConfigApplyResult> {
   const target = resolveClientConfigTarget(clientKey, filePath)
   const client = findAgentClient(clientKey)!
   const rule = getClientApplyRule(clientKey)
@@ -301,17 +375,21 @@ export async function applyClientConfigOverrides(clientKey: string, filePath: st
     })
   }
 
-  const defaults = await resolveClientConfigDefaults()
+  const defaults = await resolveClientConfigDefaults(dependencies)
   const values: ClientApplyValues = { baseUrl: defaults.origin, apiKey: defaults.apiKey, model: overrides.model, smallModel: overrides.smallModel }
   const raw = await readRaw(target.resolvedPath)
-  const plan = planClientConfigChanges(target, raw.content, values, rule, client)
+  const plan = await planClientConfigChanges(target, raw.content, values, rule, client, dependencies)
   // 一处都不用改就直接返回：没有改动就不该落盘，也不该多出一个版本，
   // 否则反复点按钮会往历史里塞一堆内容相同的记录。
   if (plan.changes.length === 0) {
-    return { state: await readClientConfigFile(clientKey, filePath), backedUp: null, changes: [] }
+    return {
+      state: await readClientConfigFile(clientKey, filePath, dependencies),
+      backedUp: null,
+      changes: [],
+    }
   }
 
-  const result = await commitClientConfig(target, plan.nextContent, 'apply')
+  const result = await commitClientConfig(target, plan.nextContent, 'apply', dependencies)
   return { ...result, changes: plan.changes }
 }
 
@@ -321,7 +399,7 @@ export async function applyClientConfigOverrides(clientKey: string, filePath: st
  * 与 `applyClientConfigOverrides` 是同一个规划的两个用法：那边算完就落盘，这边只把结果交回界面。
  * 界面拿它渲染下方的内容，用户改模型/切文件时看到的就是「如果现在保存，文件会变成这样」。
  */
-export async function previewClientConfigOverrides(clientKey: string, filePath: string, overrides: ClientApplyOverrides): Promise<ClientConfigPreviewResult> {
+async function previewClientConfigOverrides(clientKey: string, filePath: string, overrides: ClientApplyOverrides, dependencies: ClientConfigServiceDependencies): Promise<ClientConfigPreviewResult> {
   const target = resolveClientConfigTarget(clientKey, filePath)
   const client = findAgentClient(clientKey)!
   const rule = getClientApplyRule(clientKey)
@@ -337,10 +415,10 @@ export async function previewClientConfigOverrides(clientKey: string, filePath: 
     })
   }
 
-  const defaults = await resolveClientConfigDefaults()
+  const defaults = await resolveClientConfigDefaults(dependencies)
   const values: ClientApplyValues = { baseUrl: defaults.origin, apiKey: defaults.apiKey, model: overrides.model, smallModel: overrides.smallModel }
   const raw = await readRaw(target.resolvedPath)
-  const plan = planClientConfigChanges(target, raw.content, values, rule, client)
+  const plan = await planClientConfigChanges(target, raw.content, values, rule, client, dependencies)
   return { content: plan.nextContent, changes: plan.changes }
 }
 
@@ -352,9 +430,9 @@ export async function previewClientConfigOverrides(clientKey: string, filePath: 
  * 算差异要把当前文件读出来（个别时候读不到，就当空内容——那正好把这一版写着的行全列出来），
  * 所以这个函数是 async 的。只读文件：不写、不产生新版本。
  */
-export async function listClientConfigFileVersions(clientKey: string, filePath: string): Promise<ClientConfigVersionEntry[]> {
+async function listClientConfigFileVersions(clientKey: string, filePath: string, dependencies: ClientConfigServiceDependencies): Promise<ClientConfigVersionEntry[]> {
   const target = resolveClientConfigTarget(clientKey, filePath)
-  const versions = listClientConfigVersionsWithContent(clientKey, filePath)
+  const versions = dependencies.versions.listClientConfigVersionsWithContent(clientKey, filePath)
   const raw = await readRaw(target.resolvedPath)
   return versions.map(version => {
     const { content, ...summary } = version
@@ -363,14 +441,14 @@ export async function listClientConfigFileVersions(clientKey: string, filePath: 
 }
 
 /** 读取某个历史版本的完整内容（界面展开预览用）。 */
-export function readClientConfigVersion(id: string): ClientConfigVersion | null {
-  return getClientConfigVersion(id)
+function readClientConfigVersion(id: string, dependencies: ClientConfigServiceDependencies): ClientConfigVersion | null {
+  return dependencies.versions.getClientConfigVersion(id)
 }
 
 /** 把文件回退到某个历史版本；回退前同样先备份当前内容。 */
-export async function restoreClientConfigVersion(clientKey: string, filePath: string, versionId: string): Promise<ClientConfigWriteResult> {
+async function restoreClientConfigVersion(clientKey: string, filePath: string, versionId: string, dependencies: ClientConfigServiceDependencies): Promise<ClientConfigWriteResult> {
   const target = resolveClientConfigTarget(clientKey, filePath)
-  const version = getClientConfigVersion(versionId)
+  const version = dependencies.versions.getClientConfigVersion(versionId)
   if (!version) {
     throw new AppError('NOT_FOUND', 404, `Config version not found: ${versionId}`, { details: { path: versionId } })
   }
@@ -379,7 +457,7 @@ export async function restoreClientConfigVersion(clientKey: string, filePath: st
       details: { path: filePath },
     })
   }
-  return commitClientConfig(target, version.content, 'restore')
+  return commitClientConfig(target, version.content, 'restore', dependencies)
 }
 
 // ========== 列表页与一键生效 ==========
@@ -398,8 +476,10 @@ interface ClientConfigDefaults {
   model: string
 }
 
-async function resolveClientConfigDefaults(): Promise<ClientConfigDefaults> {
-  const settings = await getSettings()
+async function resolveClientConfigDefaults(
+  dependencies: ClientConfigServiceDependencies,
+): Promise<ClientConfigDefaults> {
+  const settings = await dependencies.settings.getSettings()
   const origin = resolveProxyOrigin(settings.listenHost, settings.listenPort)
   if (!origin) {
     throw new AppError('VALIDATION_ERROR', 400, `Local service address is not available: ${settings.listenHost}:${settings.listenPort}`)
@@ -409,7 +489,12 @@ async function resolveClientConfigDefaults(): Promise<ClientConfigDefaults> {
 
 /** 这个客户端的哪些文件会被自动填充碰到：有角色声明的字段，才说明这里有可写的键。 */
 function writableClientConfigFiles(client: AgentClientDefinition, rule: ClientApplyRule): AgentClientFileDefinition[] {
-  return client.files.filter(file => agentClientFieldsOfFile(client, file.path).some(field => rule.roles[field.key] !== undefined))
+  return client.files.filter(
+    file =>
+      agentClientFieldsOfFile(client, file.path).some(field => rule.roles[field.key] !== undefined) ||
+      rule.modelCatalog?.file === file.path ||
+      rule.modelCatalog?.pathReference?.file === file.path,
+  )
 }
 
 /**
@@ -477,62 +562,22 @@ async function clientConfigFillValues(target: ClientConfigTarget, client: AgentC
   return values
 }
 
-interface ClientConfigCoverageReport {
-  coverage: ClientConfigCoverage
-  pendingChanges: number
-}
-
-/**
- * 这个客户端现在被覆盖到什么程度。
- *
- * 判据是一次 dry run（见 `planClientConfigChanges`），所以「已生效」和「点一下会改几处」
- * 说的是同一件事，界面上的状态不会和按钮的真实行为打架。解析不了的文件算「不可自动生效」
- * （`unavailable`）——那确实是要用户先动手的种类。
- */
-async function readClientConfigCoverage(client: AgentClientDefinition, defaults: ClientConfigDefaults): Promise<ClientConfigCoverageReport> {
-  const rule = getClientApplyRule(client.key)
-  if (!rule) return { coverage: 'unavailable', pendingChanges: 0 }
-  // 开发环境装不下的客户端直接算「不可自动生效」：不能去跑 dry run——那个规划算的是「正式环境
-  // 会写成什么」，把它当成这一行的状态会让列表显示「待写入几项」，点下去却什么也不该发生。
-  if (!clientSupportsCurrentEnvironment(client.key)) return { coverage: 'unavailable', pendingChanges: 0 }
-  const files = writableClientConfigFiles(client, rule)
-  if (files.length === 0) return { coverage: 'unavailable', pendingChanges: 0 }
-
-  let pendingChanges = 0
-  let exists = false
-  for (const file of files) {
-    const target = resolveClientConfigTarget(client.key, file.path)
-    const raw = await readRaw(target.resolvedPath)
-    if (raw.exists) exists = true
-    try {
-      const values = await clientConfigFillValues(target, client, defaults)
-      const plan = planClientConfigChanges(target, raw.content, values, rule, client)
-      pendingChanges += plan.changes.length
-    } catch {
-      return { coverage: 'unavailable', pendingChanges }
-    }
-  }
-
-  if (!exists) return { coverage: 'absent', pendingChanges }
-  return pendingChanges === 0 ? { coverage: 'applied', pendingChanges: 0 } : { coverage: 'pending', pendingChanges }
-}
-
 /**
  * 列表页要的「一个客户端一行」。
  *
- * 组装在服务端而不是让界面循环调 8 次 `/get`：`coverage` 需要跑 dry run，那是只有 core
- * 才知道的事（配方、默认值、磁盘）。界面只负责把 `—` 和徽标摆好。
+ * 一次读完全部客户端的主文件概况，不跑自动填充的 dry run：列表只需要「文件在不在、
+ * 改过几次、能不能自动写入」，不应为了一个展示状态反复解析并规划所有配置文件。
  */
-export async function listClientConfigOverview(): Promise<ClientConfigOverviewItem[]> {
-  const defaults = await resolveClientConfigDefaults()
+async function listClientConfigOverview(
+  dependencies: ClientConfigServiceDependencies,
+): Promise<ClientConfigOverviewItem[]> {
   const items: ClientConfigOverviewItem[] = []
   for (const client of AGENT_CLIENT_DEFINITIONS) {
     const primary = client.files[0]
     if (!primary) continue
     // 主文件的状态就是这一行的状态：声明了多个文件的客户端在详情页里再看逐文件。
-    const state = await readClientConfigFile(client.key, primary.path)
-    const versions = summarizeClientConfigVersions(client.key)
-    const report = await readClientConfigCoverage(client, defaults)
+    const state = await readClientConfigFile(client.key, primary.path, dependencies)
+    const versions = dependencies.versions.summarizeClientConfigVersions(client.key)
     items.push({
       clientKey: client.key,
       filePath: state.filePath,
@@ -542,8 +587,6 @@ export async function listClientConfigOverview(): Promise<ClientConfigOverviewIt
       sizeBytes: state.sizeBytes,
       modifiedTime: state.modifiedTime,
       autoFill: state.autoFill,
-      coverage: report.coverage,
-      pendingChanges: report.pendingChanges,
       versionCount: versions.count,
       lastVersionTime: versions.lastTime,
     })
@@ -558,8 +601,8 @@ export async function listClientConfigOverview(): Promise<ClientConfigOverviewIt
  * 「先备份再写」的路径；单个文件出错不中断其余——用户要的是「能生效的先生效」，
  * 而不是因为某个文件语法坏了就一个都不改。
  */
-export async function applyClientConfigDefaults(clientKey?: string): Promise<ClientConfigFillResultItem[]> {
-  const defaults = await resolveClientConfigDefaults()
+async function applyClientConfigDefaults(clientKey: string | undefined, dependencies: ClientConfigServiceDependencies): Promise<ClientConfigFillResultItem[]> {
+  const defaults = await resolveClientConfigDefaults(dependencies)
   const clients = clientKey ? AGENT_CLIENT_DEFINITIONS.filter(item => item.key === clientKey) : AGENT_CLIENT_DEFINITIONS
   if (clientKey && clients.length === 0) {
     throw new AppError('NOT_FOUND', 404, `Unknown client: ${clientKey}`, { details: { path: clientKey } })
@@ -602,7 +645,7 @@ export async function applyClientConfigDefaults(clientKey?: string): Promise<Cli
       try {
         const target = resolveClientConfigTarget(client.key, file.path)
         const values = await clientConfigFillValues(target, client, defaults)
-        const result = await applyClientConfigOverrides(client.key, file.path, values)
+        const result = await applyClientConfigOverrides(client.key, file.path, values, dependencies)
         changeCount += result.changes.length
         if (result.backedUp) newVersions += 1
         filePaths.push(file.path)
@@ -621,4 +664,25 @@ export async function applyClientConfigDefaults(clientKey?: string): Promise<Cli
     })
   }
   return items
+}
+
+export function createClientConfigService(dependencies: ClientConfigServiceDependencies) {
+  return {
+    readClientConfigFile: (clientKey: string, filePath: string) =>
+      readClientConfigFile(clientKey, filePath, dependencies),
+    listClientConfigOverview: () => listClientConfigOverview(dependencies),
+    previewClientConfigOverrides: (clientKey: string, filePath: string, overrides: ClientApplyOverrides) =>
+      previewClientConfigOverrides(clientKey, filePath, overrides, dependencies),
+    applyClientConfigOverrides: (clientKey: string, filePath: string, overrides: ClientApplyOverrides) =>
+      applyClientConfigOverrides(clientKey, filePath, overrides, dependencies),
+    applyClientConfigDefaults: (clientKey?: string) =>
+      applyClientConfigDefaults(clientKey, dependencies),
+    saveClientConfigContent: (clientKey: string, filePath: string, content: string, note?: string) =>
+      saveClientConfigContent(clientKey, filePath, content, dependencies, note),
+    listClientConfigFileVersions: (clientKey: string, filePath: string) =>
+      listClientConfigFileVersions(clientKey, filePath, dependencies),
+    readClientConfigVersion: (id: string) => readClientConfigVersion(id, dependencies),
+    restoreClientConfigVersion: (clientKey: string, filePath: string, versionId: string) =>
+      restoreClientConfigVersion(clientKey, filePath, versionId, dependencies),
+  }
 }

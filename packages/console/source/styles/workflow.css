@@ -1,0 +1,182 @@
+.workflow-reactflow .react-flow__node {
+  will-change: transform;
+}
+
+.workflow-reactflow .react-flow__node button {
+  user-select: none;
+}
+
+.workflow-reactflow .react-flow__controls {
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--color-components-panel-border);
+  border-radius: 12px;
+  background: var(--color-components-actionbar-bg);
+  box-shadow: none;
+}
+
+.workflow-reactflow .react-flow__controls-button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  box-shadow: none;
+}
+
+.workflow-reactflow .react-flow__controls-button:hover {
+  background: var(--color-state-base-hover-alt);
+  color: var(--color-text-primary);
+}
+
+.workflow-reactflow .react-flow__controls-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.workflow-reactflow .react-flow__edge-path {
+  vector-effect: non-scaling-stroke;
+}
+
+.workflow-reactflow .react-flow__selection {
+  border: 1px solid var(--color-workflow-link-line-active);
+  background: var(--color-state-accent-active);
+}
+
+.workflow-reactflow .react-flow__nodesselection-rect {
+  border: 1px solid var(--color-workflow-link-line-active);
+  background: var(--color-state-accent-active);
+  cursor: move;
+}
+
+.workflow-reactflow .react-flow__node:focus-visible {
+  outline: 2px solid var(--color-state-accent-solid);
+  outline-offset: 4px;
+  border-radius: 16px;
+}
+
+/* 在 workflow 作用域内还原上游的 Tailwind 圆角刻度；这里的例外是上游组件契约。 */
+.workflow-ui-surface.rounded-md,
+.workflow-ui-surface .rounded-md {
+  border-radius: 6px;
+}
+
+.workflow-ui-surface.rounded-lg,
+.workflow-ui-surface .rounded-lg {
+  border-radius: 8px;
+}
+
+.workflow-ui-surface.rounded-xl,
+.workflow-ui-surface .rounded-xl {
+  border-radius: 12px;
+}
+
+.workflow-ui-surface.rounded-2xl,
+.workflow-ui-surface .rounded-2xl {
+  border-radius: 16px;
+}
+
+.workflow-ui-surface .rounded-t-2xl {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='input'],
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='textarea'] {
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background-color: var(--color-components-input-bg-normal);
+  font-size: var(--text-compact);
+  line-height: var(--text-compact--line-height);
+  color: var(--color-components-input-text-filled);
+  box-shadow: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='select-trigger'] {
+  height: 32px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--color-components-input-bg-normal);
+  font-size: var(--text-compact);
+  line-height: var(--text-compact--line-height);
+  color: var(--color-components-input-text-filled);
+  box-shadow: none;
+  transition: background-color 120ms ease;
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='input']:hover:not(:disabled),
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='textarea']:hover:not(:disabled) {
+  border-color: var(--color-components-input-border-hover);
+  background-color: var(--color-components-input-bg-hover);
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='select-trigger']:hover:not(:disabled),
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='select-trigger'][data-state='open'] {
+  background-color: var(--color-state-base-hover-alt);
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='input']:focus,
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='textarea']:focus {
+  border-color: var(--color-components-input-border-active);
+  background-color: var(--color-components-input-bg-active);
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='select-trigger']:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-state-accent-solid);
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='input']::placeholder,
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='textarea']::placeholder {
+  color: var(--color-components-input-text-placeholder);
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='input']:disabled,
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='select-trigger']:disabled {
+  border-color: transparent;
+  background-color: var(--color-components-input-bg-disabled);
+  color: var(--color-components-input-text-filled-disabled);
+  opacity: 1;
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='select-trigger'] svg {
+  color: var(--color-text-quaternary);
+}
+
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='select-trigger']:hover svg,
+:is(.workflow-node-panel, .workflow-test-drawer) [data-slot='select-trigger'][data-state='open'] svg {
+  color: var(--color-text-secondary);
+}
+
+.panel-code-editor {
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background-color: var(--color-components-input-bg-normal);
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.panel-code-editor:hover {
+  border-color: var(--color-components-input-border-hover);
+  background-color: var(--color-components-input-bg-hover);
+}
+
+.panel-code-editor:focus-within {
+  border-color: var(--color-components-input-border-active);
+  background-color: var(--color-components-input-bg-active);
+}
+
+.panel-code-editor > .cm-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.panel-code-variable {
+  border-radius: 4px;
+  background-color: var(--color-state-accent-hover);
+  color: var(--color-util-colors-indigo-indigo-500);
+}

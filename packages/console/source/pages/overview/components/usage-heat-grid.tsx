@@ -111,7 +111,7 @@ export function UsageHeatGrid(props: UsageHeatGridProps) {
             key={bucket.label}
             data-heat-label={bucket.label}
             className={cn(
-              'aspect-square w-full rounded-[2px] hover:outline-1 hover:outline-solid hover:outline-offset-1 hover:outline-text-quaternary',
+              'aspect-square w-full rounded-sm hover:outline-1 hover:outline-solid hover:outline-offset-1 hover:outline-text-quaternary',
               HEAT_CLASSES[levelOf(bucket.requests)],
             )}
           />
@@ -121,7 +121,7 @@ export function UsageHeatGrid(props: UsageHeatGridProps) {
       <div className="mt-3 flex items-center justify-end gap-1.5 system-2xs-regular text-text-tertiary">
         <span>{t('overview.heat.legend.less')}</span>
         {HEAT_CLASSES.map(heatClass => (
-          <span key={heatClass} className={cn('size-2.5 rounded-[2px]', heatClass)} />
+          <span key={heatClass} className={cn('size-2.5 rounded-sm', heatClass)} />
         ))}
         <span>{t('overview.heat.legend.more')}</span>
       </div>
@@ -163,7 +163,7 @@ function HeatTooltip(props: HeatTooltipProps) {
   }
 
   return (
-    <div style={style} className="pointer-events-none fixed z-50 min-w-44 rounded-lg border-[0.5px] border-components-panel-border bg-components-panel-bg-blur px-3 py-2 system-xs-regular backdrop-blur-[5px]">
+    <div style={style} className="pointer-events-none fixed z-portal min-w-44 rounded-lg border-[0.5px] border-components-panel-border bg-components-panel-bg-blur px-3 py-2 system-xs-regular backdrop-blur-panel">
       {/* 标题沿用趋势图那套写法：桶宽是整天时只有日期，日内桶才带时刻（与柱状图同一口径）。 */}
       <div className="system-xs-medium text-text-primary">{formatTrendTooltipLabel(locale, bucket.label, crossesDays)}</div>
       <div className="mt-1.5 grid gap-1">

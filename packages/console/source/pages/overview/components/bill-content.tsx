@@ -25,6 +25,8 @@ export type BillContentProps = {
  * 抽成组件是因为同一份内容要在两个地方出现：对话框里那台会走纸的打印机，
  * 以及导出 PNG 用的离屏场景。两边必须是**同一段 JSX**——否则导出的图和屏幕上看到的
  * 会随着后续改动慢慢分叉。
+ *
+ * 账单是固定尺寸的导出物，字号、字距与印章色属于印刷规格，不跟随应用排版 token。
  */
 export function BillContent(props: BillContentProps) {
   const locale = useLocale()
@@ -88,7 +90,8 @@ export function BillContent(props: BillContentProps) {
         </div>
         <div className="relative flex justify-between gap-4 pt-2 font-semibold text-base">
           <dt>{t('overview.bill.total')}</dt>
-          <dd className="tabular-nums text-2xl font-black leading-none tracking-tight text-zinc-900">{formatBillTokens(totalTokens)}</dd>
+          <dd className="tabular-nums text-2xl font-black leading-none tracking-tight">{formatBillTokens(totalTokens)}</dd>
+          {/* 印章和纸张一样固定为浅底深字，是导出场景的合法例外，不跟随应用主题。 */}
           <span className="pointer-events-none absolute -top-11 right-3 inline-flex -rotate-12 flex-col items-center border-2 border-[#e23f35] px-2 py-1 text-center text-[#e23f35] opacity-90">
             <span className="grid w-32 grid-cols-3 px-0.5 text-[2.3rem] font-black leading-none">
               <span className="flex items-center justify-center scale-x-125">O</span>

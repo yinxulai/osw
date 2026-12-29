@@ -691,8 +691,10 @@ CREATE INDEX idx_request_logs_created_time
 CREATE INDEX idx_request_logs_status_created_time
   ON request_logs(status, createdTime);
 
-CREATE INDEX idx_request_logs_logical_model
-  ON request_logs(logicalModelId);
+-- 逻辑模型详情与请求列表都是「按模型过滤、再按时间倒序」：
+-- 只要 logicalModelId 单列时，SQLite 仍会把该模型的全部历史捞出来再临时排序。
+CREATE INDEX idx_request_logs_logical_model_time
+  ON request_logs(logicalModelId, createdTime);
 
 CREATE INDEX idx_request_logs_client_protocol
   ON request_logs(clientProtocol);
@@ -746,14 +748,14 @@ CREATE TABLE attempt_usages (
       OR (type <> 'raw' AND value IS NOT NULL AND rawValue IS NULL))
 );
 
--- 用量聚合的过滤条件永远只有时间窗（五种类型总是一起取，不会只查其中一种），
--- 再按请求/尝试分组。`(type, createdTime)` 服务不了这种形态：type 是等值条件之外的
--- 第二列，查询里没有 type 条件时索引最左列就用不上。
+-- 用量聚合先按时间窗收窄，再按请求/尝试透视；后三列覆盖分组键、类型与数值，
+-- 聚合可以直接读索引，避免为几十万行逐条回表。type 仍不放在最左列：
+-- 一次透视要取多种类型，按时间范围扫描才是主路径。
 CREATE INDEX idx_request_usages_created_time
-  ON request_usages(createdTime);
+  ON request_usages(createdTime, requestId, type, value);
 
 CREATE INDEX idx_attempt_usages_created_time
-  ON attempt_usages(createdTime);
+  ON attempt_usages(createdTime, attemptId, type, value);
 ```
 
 `type` 表示标准用量名，数值写在 `value` 上。**`totalTokens` 不落库**：它是 `inputTokens` 与 `outputTokens` 的派生量，存下来必然有一天与两个加数不一致，读取侧现算即可。
@@ -1043,8 +1045,10 @@ CREATE TABLE request_attributes (
 CREATE INDEX idx_request_attributes_key_value
   ON request_attributes(key, value);
 
-CREATE INDEX idx_request_attributes_created_time
-  ON request_attributes(createdTime);
+-- 来源统计只读 request.source / client.category 两个 key 的时间窗行：
+-- key 前导直接圈定这两组，时间与 requestId/value 一起让透视无需回表。
+CREATE INDEX idx_request_attributes_key_created_time
+  ON request_attributes(key, createdTime, requestId, value);
 
 CREATE TABLE runtime_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

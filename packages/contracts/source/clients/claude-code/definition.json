@@ -125,6 +125,17 @@
       "haikuName": "model",
       "fableName": "model"
     },
-    "ignored": []
+    "ignored": [],
+    "modelCatalog": {
+      "file": "~/.claude/settings.json",
+      "itemsPath": "modelPicker.options",
+      "displayNamePrefix": "OSW/",
+      "fallbackDescription": "Routed through One Switch",
+      "itemTemplate": {
+        "model": "{{modelId}}",
+        "label": "{{modelDisplayName}}",
+        "description": "{{modelDescription}}"
+      }
+    }
   }
 }

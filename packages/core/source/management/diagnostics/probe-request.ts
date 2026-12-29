@@ -1,11 +1,12 @@
 import type { ModelTestMode, Protocol } from '@common/schemas'
 import { padPrompt } from '../../proxy/protocols/shared/diagnostic-body'
 import { buildDiagnosticBody as buildAnthropicDiagnosticBody } from '../../proxy/protocols/anthropic-messages/diagnostic-body'
+import { buildDiagnosticBody as buildGoogleGeminiDiagnosticBody } from '../../proxy/protocols/google-gemini/diagnostic-body'
 import { buildDiagnosticBody as buildOpenAiCompletionsDiagnosticBody } from '../../proxy/protocols/openai-completions/diagnostic-body'
 import { buildDiagnosticBody as buildOpenAiResponsesDiagnosticBody } from '../../proxy/protocols/openai-responses/diagnostic-body'
 
 /**
- * 诊断请求体怎么拼：**三种协议各一种写法，一处写完**。
+ * 诊断请求体怎么拼：**每种协议各一种写法，一处写完**。
  *
  * 这一层只管「发出去的那句话」，不碰网络、不碰数据库、不碰观测。渠道诊断（服务端
  * `model-test` kind，见 `apps/docs/specs/overview/task-queue.md`）与草稿连接测试
@@ -52,8 +53,8 @@ export { padPrompt }
  * 两件都只存在于 SSE 里——整包响应没有「第一块」这个时刻，而用量挂在流的收尾帧上（见下）。
  * 所以这里不给「非流式」留分支：一个能通但什么都量不到的模式不值得占一个下拉项。
  *
- * 流式写在**请求体**里而不是头上：三种协议都靠 `stream: true` 表达这件事，
- * 上游也只认这个字段（Anthropic 同样是给 `stream` 才回 SSE）。
+ * 流式形态由协议自己表达：OpenAI / Anthropic 写在**请求体**里（`stream: true`），
+ * Gemini 写在 URL 的 action 里（`:streamGenerateContent` + `alt=sse`），正文不带流式字段。
  */
 export function buildDiagnosticBody(protocol: Protocol, modelId: string, converted: boolean, mode: ModelTestMode = 'streaming', options: DiagnosticBodyOptions = {}): string {
   switch (protocol) {
@@ -63,5 +64,7 @@ export function buildDiagnosticBody(protocol: Protocol, modelId: string, convert
       return buildOpenAiResponsesDiagnosticBody(modelId, options)
     case 'anthropic-messages':
       return buildAnthropicDiagnosticBody(modelId, converted, mode, options)
+    case 'google-gemini':
+      return buildGoogleGeminiDiagnosticBody(modelId, converted, mode, options)
   }
 }

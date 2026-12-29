@@ -26,7 +26,7 @@ vi.mock('@/api/tools', () => ({
     test: async (payload: Record<string, unknown>, signal?: AbortSignal) => {
       state.payloads.push(payload)
       const index = Math.min(state.payloads.length - 1, state.responses.length - 1)
-      const response = state.responses[index] ?? { success: false, errorCode: 'UNKNOWN', errorMessage: 'no stub' }
+      const response = state.responses[index] ?? { status: 'UNKNOWN', message: 'no stub', data: null }
       if (signal) state.abortedFlags.push(signal.aborted)
       return response
     },
@@ -46,7 +46,7 @@ const TARGETS = [
 ]
 
 function stubResults(...results: Array<Record<string, unknown>>) {
-  state.responses = [{ success: true, data: { results } }]
+  state.responses = [{ status: 'SUCCESS', message: '', data: { results } }]
 }
 
 beforeEach(() => {
@@ -129,7 +129,7 @@ describe('useModelConnectivityTest', () => {
   })
 
   it('请求整体失败时给一条界面文案', async () => {
-    state.responses = [{ success: false, errorCode: 'NOT_FOUND', errorMessage: 'Provider not found: prov_x' }]
+    state.responses = [{ status: 'NOT_FOUND', message: 'Provider not found: prov_x', data: null }]
     const view = renderHook(() => useModelConnectivityTest())
 
     await act(async () => { await view.result.current.run('prov_x', 'gpt-4o', TARGETS) })

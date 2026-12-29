@@ -1,5 +1,5 @@
 import { PROTOCOL_DISPLAY_NAMES } from '@common/protocols'
-import type { Protocol } from '@common/schemas'
+import { ProtocolSchema, type Protocol } from '@common/schemas'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { FilterBar } from '@/components/filter-bar'
 import { SearchableSelect } from '@/components/searchable-select'
@@ -19,7 +19,7 @@ interface RequestLogsFiltersProps {
   applyFilter: (next: Partial<RequestLogsFilter>) => void
 }
 
-const protocolOptions: readonly Protocol[] = ['openai-responses', 'openai-completions', 'anthropic-messages']
+const protocolOptions: readonly Protocol[] = ProtocolSchema.options
 
 export function RequestLogsFilters(props: RequestLogsFiltersProps) {
   const t = useTranslation()

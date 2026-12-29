@@ -51,6 +51,13 @@ function indexNames(client: DatabaseSync): string[] {
     .map(row => (row as { name: string }).name)
 }
 
+function indexColumns(client: DatabaseSync, index: string): string[] {
+  return client
+    .prepare(`PRAGMA index_info(${index})`)
+    .all()
+    .map(row => (row as { name: string }).name)
+}
+
 function columnNames(client: DatabaseSync, table: string): string[] {
   return client
     .prepare(`PRAGMA table_info(${table})`)
@@ -82,6 +89,13 @@ describe('database lifecycle', () => {
 
     expect(() => getConfigDb()).toThrow('Config database not initialized')
     expect(() => getDataDb()).toThrow('Data database not initialized')
+  })
+
+  it('memory-maps the observability file without enabling mmap on the configuration file', async () => {
+    await initDatabases(createTemporaryDirectory())
+
+    expect(getDataDb().$client.prepare('PRAGMA mmap_size').get()).toEqual({ mmap_size: 268435456 })
+    expect(getConfigDb().$client.prepare('PRAGMA mmap_size').get()).toEqual({ mmap_size: 0 })
   })
 
   it('can be closed repeatedly', async () => {
@@ -272,6 +286,12 @@ describe('schema split', () => {
     expect(indexNames(data)).toEqual(
       expect.arrayContaining(['idx_request_attempts_request_order', 'idx_request_attributes_key_value', 'idx_runtime_logs_timestamp']),
     )
+    expect(indexNames(data)).not.toContain('idx_request_logs_logical_model')
+    expect(indexNames(data)).not.toContain('idx_request_attributes_created_time')
+    expect(indexColumns(data, 'idx_request_logs_logical_model_time')).toEqual(['logicalModelId', 'createdTime'])
+    expect(indexColumns(data, 'idx_request_attributes_key_created_time')).toEqual(['key', 'createdTime', 'requestId', 'value'])
+    expect(indexColumns(data, 'idx_request_usages_created_time')).toEqual(['createdTime', 'requestId', 'type', 'value'])
+    expect(indexColumns(data, 'idx_attempt_usages_created_time')).toEqual(['createdTime', 'attemptId', 'type', 'value'])
     // 业务唯一性一律由应用层把关，库里不留任何「活跃行唯一」的部分唯一索引：
     // 它会把「软删除旧绑定后在同 priority 绑定新规则」这条最常见的换绑路径堵死，
     // 而且只会在运行期以写入失败的形式暴露。这里把配置库的索引逐个列全，

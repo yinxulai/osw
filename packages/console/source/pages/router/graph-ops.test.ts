@@ -171,7 +171,8 @@ describe('removeNode', () => {
 
     expect(next.nodes.some(node => node.id === 'condition')).toBe(false)
     expect(next.edges.some(edge => edge.targetNodeId === 'condition')).toBe(false)
-    expect(next.edges).toHaveLength(graph.edges.length - 5)
+    // 条件节点当前有 4 条协议入边（三个原有协议 + Gemini）与 2 条出边，删除时一并移除。
+    expect(next.edges).toHaveLength(graph.edges.length - 6)
     expectUniqueSourcePorts(next)
   })
 
@@ -256,10 +257,10 @@ describe('图谱校验（回归）', () => {
     // 多出来的 `note` 是画布便签，不参与执行（引擎遇到它直接跳过）。
     expect(new Set(graph.nodes.map(node => node.kind))).toEqual(new Set(['input', 'protocol-discovery', 'condition', 'model-select', 'output', 'note']))
     // 请求模型是协议层的事实：入口节点不解析请求体，所以链路里必须有一道协议发现，
-    // 而且四条协议分支（含 `unknown`）都要进同一个条件 —— 认不出协议也要按同一套策略兜底。
+    // 而且所有协议分支（四个协议 + `unknown`）都要进同一个条件 —— 认不出协议也要按同一套策略兜底。
     const protocol = graph.nodes.find(node => node.kind === 'protocol-discovery')
     expect(graph.edges.filter(edge => edge.sourceNodeId === protocol?.id).map(edge => edge.sourcePort).sort())
-      .toEqual(['anthropic-messages', 'openai-completions', 'openai-responses', 'unknown'])
+      .toEqual(['anthropic-messages', 'google-gemini', 'openai-completions', 'openai-responses', 'unknown'])
     expect(graph.edges.filter(edge => edge.sourceNodeId === protocol?.id).every(edge => edge.targetNodeId === 'condition')).toBe(true)
     expect(graph.edges.some(edge => edge.sourceNodeId === 'input' && edge.targetNodeId === protocol?.id)).toBe(true)
     // 命中判断是一条普通的「字段 in 字段」条件，不是引擎预计算的布尔字段；

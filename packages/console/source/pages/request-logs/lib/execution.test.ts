@@ -79,28 +79,16 @@ function liveOf(overrides: Partial<LiveRequest> = {}): LiveRequest {
 
 describe('是否仍在执行', () => {
   it('台账里没有这条请求就不算执行中（可能是别的页签的历史行）', () => {
-    expect(isRequestExecuting(undefined, 'pending')).toBe(false)
-    expect(isRequestExecuting(undefined, 'success')).toBe(false)
-    expect(isRequestExecuting(undefined, undefined)).toBe(false)
+    expect(isRequestExecuting(undefined)).toBe(false)
   })
 
   it('台账说还在跑就算执行中', () => {
-    expect(isRequestExecuting(liveOf(), undefined)).toBe(true)
+    expect(isRequestExecuting(liveOf())).toBe(true)
   })
 
-  it('台账已经落定，但库里那一行还停在 pending，仍算执行中', () => {
-    // 落库与列表轮询之间有最多 1.5s 的差。挑「还没结束」是因为另一边会把一条刚跑完的
-    // 请求降级成几乎全空的详情卡。
-    expect(isRequestExecuting(liveOf({ status: 'success', endedAt: 9_999 }), 'pending')).toBe(true)
-  })
-
-  it('台账与库里都说完成，就是历史行', () => {
-    expect(isRequestExecuting(liveOf({ status: 'success', endedAt: 9_999 }), 'success')).toBe(false)
-    expect(isRequestExecuting(liveOf({ status: 'failed', endedAt: 9_999 }), 'failed')).toBe(false)
-  })
-
-  it('库里的状态没出现在这一页/这次筛选时，只看台账', () => {
-    expect(isRequestExecuting(liveOf({ status: 'failed', endedAt: 9_999 }), undefined)).toBe(false)
+  it('台账一落定就立刻不算执行中，不再等数据库状态跟上', () => {
+    expect(isRequestExecuting(liveOf({ status: 'success', endedAt: 9_999 }))).toBe(false)
+    expect(isRequestExecuting(liveOf({ status: 'failed', endedAt: 9_999 }))).toBe(false)
   })
 })
 

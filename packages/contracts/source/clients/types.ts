@@ -117,6 +117,41 @@ export interface AgentClientProviderEntryTemplate {
 }
 
 /**
+ * 客户端的「模型目录」配方。
+ *
+ * 一些客户端只改默认模型还不够：选择器本身要从一份模型清单里读，清单不是我们自己的表，
+ * 而是客户端要求的文件（Codex 的 `model-catalog.json`）或设置块（Claude Code 的
+ * `modelPicker.options`）。这份声明把「写到哪个文件的哪个数组、每项长什么样」放回注册表，
+ * core 只负责把已启用的逻辑模型按顺序展开成数组，不按客户端 key 写分支。
+ *
+ * 每项模板可用的占位符只有四个：`{{modelId}}`、`{{modelDisplayName}}`、
+ * `{{modelDescription}}`、`{{modelPriority}}`。其中 `{{modelPriority}}` 可以单独作为一个值，
+ * 展开后保留数字类型；其余占位符替换成字符串。
+ */
+export interface AgentClientModelCatalogConfig {
+  /** 模型目录所在的配置文件（必须是本客户端 `files[].path` 之一）。 */
+  file: string
+  /** 目录数组在文件里的逻辑路径，如 `models` 或 `modelPicker.options`。 */
+  itemsPath: string
+  /** 每一条逻辑模型展开后得到的对象模板。 */
+  itemTemplate: Record<string, AgentClientTemplateValue>
+  /** 展示名前缀，展开为 `${prefix}${modelId}`。 */
+  displayNamePrefix: string
+  /** 逻辑模型没有描述时使用的兜底说明。 */
+  fallbackDescription: string
+  /**
+   * 另一个文件里需要写入目录绝对路径的字段。
+   *
+   * Codex 的 `config.toml` 用 `model_catalog_json` 指向独立 JSON 文件，且它要求展开后的
+   * 绝对路径而不是 `~/...`；声明放在这里，解析仍由 core 通过注册表白名单完成。
+   */
+  pathReference?: {
+    file: string
+    path: string
+  }
+}
+
+/**
  * 「把这个客户端的配置指到本机服务」的配方。
  *
  * 为什么注册表里那点声明不够、还需要这一块：注册表描述「这些键存在、它们是这个意思」，
@@ -139,6 +174,8 @@ export interface AgentClientApplyConfig {
   modelPrefix?: string
   /** provider 表项的路径与模板。 */
   providerEntry?: AgentClientProviderEntryTemplate
+  /** 模型选择器所需的目录；缺省表示这个客户端没有独立的模型目录配置。 */
+  modelCatalog?: AgentClientModelCatalogConfig
 }
 
 /** 一个配置文件里的可寻址设置项，即该工具 schema 的一段。 */

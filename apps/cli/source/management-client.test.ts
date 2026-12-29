@@ -61,7 +61,7 @@ describe('callManagementApi', () => {
   it('posts JSON and unwraps the data of a successful response', async () => {
     const { port, requests } = await startServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ success: true, data: { running: true, port: 9300 } }))
+      res.end(JSON.stringify({ status: 'SUCCESS', message: 'ok', data: { running: true, port: 9300 } }))
     })
 
     const result = await callManagementApi({ host: '127.0.0.1', port, path: '/api/proxy/status', body: { probe: 1 } })
@@ -75,7 +75,7 @@ describe('callManagementApi', () => {
     // 服务端用 `timingSafeEqual` 验的就是这个头；名字大小写在 HTTP 里不敏感，Node 会归一到小写。
     const { port, requests } = await startServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ success: true, data: null }))
+      res.end(JSON.stringify({ status: 'SUCCESS', message: 'ok', data: null }))
     })
 
     await callManagementApi({ host: '127.0.0.1', port, path: '/api/proxy/status', token: 'runtime-management-token' })
@@ -88,7 +88,7 @@ describe('callManagementApi', () => {
     // 「没带凭证」与「带了空凭证」记成同一件事，日志里多一条空值只添噪声。
     const { port, requests } = await startServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ success: true, data: null }))
+      res.end(JSON.stringify({ status: 'SUCCESS', message: 'ok', data: null }))
     })
 
     for (const token of [undefined, null]) {
@@ -102,7 +102,7 @@ describe('callManagementApi', () => {
     // 服务端一律按 JSON 解析 body：漏发 body 会让它拿到空串而不是一个对象。
     const { port, requests } = await startServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ success: true, data: null }))
+      res.end(JSON.stringify({ status: 'SUCCESS', message: 'ok', data: null }))
     })
 
     await callManagementApi({ host: '127.0.0.1', port, path: '/api/proxy/status' })
@@ -114,7 +114,7 @@ describe('callManagementApi', () => {
     // 传进来的是服务端自报的**监听地址**，`0.0.0.0` 不是能连过去的地址。
     const { port } = await startServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ success: true, data: 'ok' }))
+      res.end(JSON.stringify({ status: 'SUCCESS', message: 'ok', data: 'ok' }))
     })
 
     const result = await callManagementApi({ host: '0.0.0.0', port, path: '/api/proxy/status' })
@@ -123,11 +123,11 @@ describe('callManagementApi', () => {
   })
 
   it('reports a non-success payload as rejected rather than success', async () => {
-    // 200 但 `success: false`：管理 API 的响应体固定是 `ApiResponse`，
+    // 200 但 `status` 不是 `SUCCESS`：管理 API 的响应体固定是 `ApiResponse`，
     // 拿到别的形状就说明对面不是我们的服务，不能把 `data` 当结果用。
     const { port } = await startServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ success: false, errorCode: 'VALIDATION_ERROR', errorMessage: 'nope' }))
+      res.end(JSON.stringify({ status: 'VALIDATION_ERROR', message: 'nope', data: null }))
     })
 
     expect(await callManagementApi({ host: '127.0.0.1', port, path: '/api/proxy/start' })).toEqual({
@@ -137,11 +137,10 @@ describe('callManagementApi', () => {
     })
   })
 
-  it('reports a success flag that is missing or not boolean as rejected', async () => {
+  it('reports a success status that is missing or not SUCCESS as rejected', async () => {
     const { port } = await startServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
-      // `success: 'true'` 是字符串：只认布尔真值，别被真值语义放进来。
-      res.end(JSON.stringify({ success: 'true', data: { running: true } }))
+      res.end(JSON.stringify({ status: 'OK', message: 'ok', data: { running: true } }))
     })
 
     expect(await callManagementApi({ host: '127.0.0.1', port, path: '/api/x' })).toMatchObject({ ok: false, reason: 'rejected' })
@@ -150,7 +149,7 @@ describe('callManagementApi', () => {
   it('carries the HTTP status through when the server refuses', async () => {
     const { port } = await startServer((_req, res) => {
       res.writeHead(500, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ success: false, errorCode: 'INTERNAL_ERROR', errorMessage: 'boom' }))
+      res.end(JSON.stringify({ status: 'INTERNAL_ERROR', message: 'boom', data: null }))
     })
 
     expect(await callManagementApi({ host: '127.0.0.1', port, path: '/api/proxy/status' })).toEqual({
@@ -229,7 +228,7 @@ describe('timeouts', () => {
     const { port } = await startServer((_req, res) => {
       setTimeout(() => {
         res.writeHead(200, { 'content-type': 'application/json' })
-        res.end(JSON.stringify({ success: true, data: 1 }))
+        res.end(JSON.stringify({ status: 'SUCCESS', message: 'ok', data: 1 }))
       }, 400)
     })
 
@@ -242,7 +241,7 @@ describe('timeouts', () => {
     const { port } = await startServer((_req, res) => {
       setTimeout(() => {
         res.writeHead(200, { 'content-type': 'application/json' })
-        res.end(JSON.stringify({ success: true, data: 'in time' }))
+        res.end(JSON.stringify({ status: 'SUCCESS', message: 'ok', data: 'in time' }))
       }, 50)
     })
 

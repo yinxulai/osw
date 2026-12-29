@@ -44,6 +44,7 @@ describe('ProtocolUrlHint', () => {
     'openai-completions',
     'openai-responses',
     'anthropic-messages',
+    'google-gemini',
   ] as const)('%s 逐行列出该协议的示例地址', protocol => {
     const { container } = render(<ProtocolUrlHint protocol={protocol} />, { wrapper })
 

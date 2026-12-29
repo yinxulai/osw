@@ -58,7 +58,7 @@ beforeEach(() => {
   state.success.mockReset()
   state.error.mockReset()
   state.update.mockReset()
-  state.update.mockResolvedValue({ success: true })
+  state.update.mockResolvedValue({ status: 'SUCCESS', message: '', data: null })
   writeText.mockReset()
   writeText.mockResolvedValue(undefined)
   Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true })
@@ -226,9 +226,9 @@ describe('拖动排序', () => {
 
   it('任意一条没保存成功就整体回读服务端，并明确说清「已恢复」', async () => {
     state.update
-      .mockResolvedValueOnce({ success: true })
-      .mockResolvedValueOnce({ success: false, errorCode: 'X', errorMessage: 'boom' })
-      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ status: 'SUCCESS', message: '', data: null })
+      .mockResolvedValueOnce({ status: 'X', message: 'boom', data: null })
+      .mockResolvedValueOnce({ status: 'SUCCESS', message: '', data: null })
     const { view, loadModels, updateModels } = setup()
 
     await act(async () => {

@@ -43,7 +43,7 @@ const result = { targetUrl: 'https://example.com', statusCode: 200, durationMill
 beforeEach(() => {
   vi.useFakeTimers()
   state.test.mockReset()
-  state.test.mockResolvedValue({ success: true, data: result })
+  state.test.mockResolvedValue({ status: 'SUCCESS', message: '', data: result })
 })
 
 afterEach(() => {
@@ -60,7 +60,7 @@ function abortable() {
     (_input: unknown, signal?: AbortSignal) =>
       new Promise(resolve => {
         signal?.addEventListener('abort', () =>
-          resolve({ success: false, errorCode: 'NETWORK_ERROR', errorMessage: 'The operation was aborted' }),
+          resolve({ status: 'NETWORK_ERROR', message: 'The operation was aborted', data: null }),
         )
       }),
   )
@@ -102,7 +102,7 @@ describe('成功', () => {
   })
 
   it('成功后不再留着上一次的错误', async () => {
-    state.test.mockResolvedValueOnce({ success: false, errorCode: 'X', errorMessage: 'boom' })
+    state.test.mockResolvedValueOnce({ status: 'X', message: 'boom', data: null })
     const { result: view } = setup()
     await act(async () => {
       await view.current.run(input)
@@ -118,11 +118,11 @@ describe('成功', () => {
 })
 
 describe('服务端返回失败', () => {
-  it('按 errorCode 本地化，而不是把英文诊断直接摆出来', async () => {
+  it('按 status 本地化，而不是把英文诊断直接摆出来', async () => {
     state.test.mockResolvedValue({
-      success: false,
-      errorCode: 'OUTBOUND_PROXY_UNREACHABLE',
-      errorMessage: 'connect ECONNREFUSED 127.0.0.1:7890',
+      status: 'OUTBOUND_PROXY_UNREACHABLE',
+      message: 'connect ECONNREFUSED 127.0.0.1:7890',
+      data: null,
     })
     const { result: view } = setup()
 
@@ -136,9 +136,9 @@ describe('服务端返回失败', () => {
 
   it('没有对应文案的错误码退回服务端的诊断原文', async () => {
     state.test.mockResolvedValue({
-      success: false,
-      errorCode: 'SOME_FUTURE_CODE',
-      errorMessage: 'upstream returned 502',
+      status: 'SOME_FUTURE_CODE',
+      message: 'upstream returned 502',
+      data: null,
     })
     const { result: view } = setup()
 
@@ -149,12 +149,11 @@ describe('服务端返回失败', () => {
     expect(view.current.errorMessage).toBe('upstream returned 502')
   })
 
-  it('模板里带 errorParams 的错误码会把上下文补回去，不会留下裸花括号', async () => {
+  it('模板需要插值参数时退回服务端诊断，不会留下裸花括号', async () => {
     state.test.mockResolvedValue({
-      success: false,
-      errorCode: 'ENDPOINT_URL_MISSING',
-      errorMessage: 'provider has no endpoint for this protocol',
-      errorParams: { providerName: 'Example', protocols: 'OpenAI' },
+      status: 'ENDPOINT_URL_MISSING',
+      message: 'provider has no endpoint for this protocol',
+      data: null,
     })
     const { result: view } = setup()
 
@@ -162,9 +161,7 @@ describe('服务端返回失败', () => {
       await view.current.run(input)
     })
 
-    expect(view.current.errorMessage).toBe(
-      '供应商「Example」还没有配置 OpenAI 协议的上游地址：请先在供应商里填写该协议的地址，或者给模型填写自定义地址',
-    )
+    expect(view.current.errorMessage).toBe('provider has no endpoint for this protocol')
   })
 })
 
@@ -254,7 +251,7 @@ describe('连点两次', () => {
 
     // 第一次的响应迟到了，回来时必须被丢掉。
     await act(async () => {
-      releaseFirst({ success: true, data: result })
+      releaseFirst({ status: 'SUCCESS', message: '', data: result })
       await Promise.resolve()
     })
 
@@ -267,7 +264,7 @@ describe('连点两次', () => {
     state.test.mockImplementationOnce(
       (_input: unknown, signal?: AbortSignal) =>
         new Promise(resolve => {
-          endFirst = () => resolve({ success: false, errorCode: 'NETWORK_ERROR', errorMessage: 'The operation was aborted' })
+          endFirst = () => resolve({ status: 'NETWORK_ERROR', message: 'The operation was aborted', data: null })
           signal?.addEventListener('abort', () => endFirst())
         }),
     )

@@ -248,6 +248,7 @@ describe('内置节点 · 协议发现节点', () => {
         edge('protocol', 'openai-completions', 'output'),
         edge('protocol', 'openai-responses', 'output'),
         edge('protocol', 'anthropic-messages', 'output'),
+        edge('protocol', 'google-gemini', 'output'),
         edge('protocol', 'unknown', 'output'),
       ],
     }
@@ -269,6 +270,7 @@ describe('内置节点 · 协议发现节点', () => {
   const shapeCases: Array<[string, WorkflowRequestPayload, string]> = [
     ['x-provider 头声明 anthropic', { path: '/v1/whatever', headers: { 'x-provider': 'anthropic' }, body: {} }, 'anthropic-messages'],
     ['路径形状是 responses', { path: '/v1/responses', headers: {}, body: {} }, 'openai-responses'],
+    ['路径形状是 Gemini', { path: '/v1beta/models/gemini-2.5-pro:generateContent', headers: {}, body: {} }, 'google-gemini'],
     ['模型名里带 claude', { path: '/v1/whatever', headers: {}, body: { model: 'claude-3-5-sonnet' } }, 'anthropic-messages'],
     ['认不出任何信号', { path: '/v1/embeddings', headers: {}, body: {} }, 'unknown'],
   ]
@@ -286,6 +288,37 @@ describe('内置节点 · 协议发现节点', () => {
 
     expect(traceOf(result, 'protocol')?.success).toBe(false)
     expect(traceOf(result, 'protocol')?.message).toContain('自动识别未命中')
+    expect(result.stopReason).toBe('output')
+  })
+
+  it('旧图缺少新协议端口时落到 unknown 分支，避免新增协议中断已有路由', async () => {
+    const graph: WorkflowGraph = {
+      version: 1,
+      nodes: [
+        inputNode(),
+        protocolNode(),
+        modelSelectNode({ id: 'fallback', modelIds: ['legacy-fallback'] }),
+        outputNode(),
+      ],
+      edges: [
+        edge('input', 'out', 'protocol'),
+        edge('protocol', 'openai-completions', 'fallback'),
+        edge('protocol', 'unknown', 'fallback'),
+        edge('fallback', 'out', 'output'),
+      ],
+    }
+
+    const result = await runWorkflow(graph, {
+      request: {
+        path: '/v1beta/models/gemini-2.5-pro:generateContent',
+        headers: {},
+        body: { model: 'gemini-2.5-pro', contents: [] },
+      },
+    })
+
+    expect(result.protocol).toBe('google-gemini')
+    expect(traceOf(result, 'protocol')?.success).toBe(true)
+    expect(readLandingModelIds(result.outputPayload)).toEqual(['legacy-fallback'])
     expect(result.stopReason).toBe('output')
   })
 
@@ -317,6 +350,28 @@ describe('内置节点 · 协议发现节点', () => {
 
     const miss = await runWorkflow(protocolGraph(), inputRequest({ model: 'gpt-4o-mini' }, { request: { path: '/v1/embeddings' } }))
     expect(outputValue(miss, 'protocol', '请求模型')).toBe('')
+  })
+
+  it('Gemini 归一化视图从 contents[].parts[].text 归并消息文本', async () => {
+    const result = await runWorkflow(protocolGraph(), {
+      request: {
+        path: '/v1beta/models/gemini-2.5-pro:generateContent',
+        headers: {},
+        body: {
+          model: 'gemini-2.5-pro',
+          contents: [{ role: 'user', parts: [{ text: 'hello' }, { text: ' world' }] }],
+        },
+      },
+    })
+
+    expect(result.protocol).toBe('google-gemini')
+    expect(traceOf(result, 'protocol')?.details).toMatchObject({
+      normalized: {
+        protocol: 'google-gemini',
+        model: 'gemini-2.5-pro',
+        messages: [{ role: 'user', content: 'hello world' }],
+      },
+    })
   })
 
   it('禁用协议发现节点时改走 unknown 端口', async () => {

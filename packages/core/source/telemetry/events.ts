@@ -5,7 +5,7 @@ import { reportTelemetryEvent } from './index'
  * 把一次工作流执行的轨迹翻译成事件：**每执行过一个节点发一条**。
  *
  * 放在这里而不是各自的事件点位里，是因为工作流有两条执行路径——代理里的路由求解
- * （`proxy/routing/route-resolver.ts`）与画布上的试跑（`management/routes/router/run.ts`）
+ * （`proxy/routing/route-resolver.ts`）与画布上的试跑（`server/routes/router/run.ts`）
  * ——它们必须同一口径。引擎本身不能发：它在 `contracts` 里，那一层不认识遥测
  * （见 `packages/toolkit/scripts/check-package-boundaries.mjs`），所以只能由拿到 `trace`
  * 的调用方代发。

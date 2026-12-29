@@ -155,7 +155,7 @@ Header 名称按 HTTP 不区分大小写处理。明确允许修改 `User-Agent`
 
 ### 5.4 thinking/reasoning
 
-thinking/reasoning 不是三个协议中完全同构的字段。当前实现尚未提供协议预设，仅保留通用 JSON 动作能力；后续如需支持 reasoning/thinking，建议再补协议预设层：
+thinking/reasoning 在可互转的三种协议之间并不完全同构，Gemini 也使用自己的 `generationConfig.thinkingConfig` 结构（当前不参与转换）。当前实现尚未提供协议预设，仅保留通用 JSON 动作能力；后续如需支持 reasoning/thinking，建议再补协议预设层：
 
 - 每个预设声明目标协议和目标字段路径；
 - 预设底层仍转换为普通结构化 JSON 动作；
@@ -287,9 +287,9 @@ end 帧 → flush 残余 carry（通常为空；非空则原样透传，不臆�
 - 序号：首帧 / 末帧；
 - 载荷字段匹配：如仅当事件内 `model === X`。
 
-#### 三协议的事件 schema 差异（评审核心）
+#### 协议间的事件 schema 差异（评审核心）
 
-三种协议的流式事件结构完全不同，这是本能力最需要拍板的地方：`openai-completions` 是 `choices[].delta.{content, reasoning_content, tool_calls}`；`anthropic-messages` 是 `type: message_start / content_block_delta / message_delta / message_stop`；`openai-responses` 是一串 `type: response.*.delta`。两条路线：
+当前参与转换的三种协议流式事件结构完全不同，这是本能力最需要拍板的地方：`openai-completions` 是 `choices[].delta.{content, reasoning_content, tool_calls}`；`anthropic-messages` 是 `type: message_start / content_block_delta / message_delta / message_stop`；`openai-responses` 是一串 `type: response.*.delta`。Gemini 原生流式则是 `candidates[].content.parts[].text`（当前不参与转换，后续若支持事件级改写需一并纳入）。两条路线：
 
 - **协议相关 path**：动作直接对上游/客户端协议的事件结构寻址，直观但与协议强耦合；
 - **归一化事件视图**：先投影出一个跨协议统一的事件形状再改写，复用转换层已有的归一化经验，但需要在改回时无损还原。
@@ -446,7 +446,7 @@ end 帧 → flush 残余 carry（通常为空；非空则原样透传，不臆�
   模板一多，下拉就变成要先通读一遍才能选的目录，反而拖慢「新建一条规则」这个动作。
 - 「按脚本条件改写」是唯一的脚本模板，它唯一能教的事就是脚本的**必要性**：
   「只有正文里出现过某个标记才动手」用结构化动作拼不出来，而它自己的用例也能直接跑通。
-- 示例字段选三种协议根级都存在的 `temperature`，示例 Header 用通用的 `user-agent` / `cookie`，
+- 示例字段选三种可转换协议根级都存在的 `temperature`，示例 Header 用通用的 `user-agent` / `cookie`，
   因此模板都不写匹配条件：只想覆盖一个 Header 的规则，不必先想清楚协议矩阵。
 - 「修改 User-Agent」的默认值是 `OSW/<应用版本号>`，版本号取构建时的 `package.json`
   （Vite `define` 注入的 `__APP_VERSION__`），所以默认值声称的就是当前这个二进制，
@@ -513,7 +513,7 @@ end 帧 → flush 残余 carry（通常为空；非空则原样透传，不臆�
 | --- | --- | --- |
 | A：请求侧基础规则 | 已实现 | 实体、Schema、Store、管理 API、规则管理页、ProviderModel 绑定与排序、Header 动作、非流式 JSON path 动作、attempt 隔离与失败阻断 |
 | A2：脚本动作 | 已实现 | `script` 动作类型（沙箱执行、超时、受保护 Header / 投递形态字段校验、交回即整体替换）、控制台代码编辑器与类型提示、示例代码下拉与自动填入起始脚本、测试结果脚本日志；见 §5.5 |
-| B：协议字段预设 | 部分实现 | `thinking/reasoning` 预设见 §5.4；三种协议的字段矩阵与 Responses/Anthropic 人工验收仍未完成 |
+| B：协议字段预设 | 部分实现 | `thinking/reasoning` 预设见 §5.4；三种可转换协议的字段矩阵与 Responses/Anthropic 人工验收仍未完成 |
 | C：非流式响应规则 | 已关闭（闸门） | 能力已实现（非流式响应 JSON 修改、响应阶段动作、跳过带具名理由、请求日志规则执行摘要），但因流式缺口当前整段关闭，见 §6.2。**注意：跳过意味着响应改写对占多数的 SSE 请求无效，这是当前最大缺口**，补齐方案见 §6.1 |
 | C2：交付形态边界 | 已实现 | 交付形态抽成独立轴 `BodyDeliveryShape`，传输到形态换算穷尽无兜底；请求/响应两阶段 × 三种形态的可执行性有单一事实来源（`stageShapeSupport`），跳过逐条报理由，`websocket`（`duplex`）在响应阶段显式报错、试跑入口回 `TRANSPORT_NOT_IMPLEMENTED`；见 §6 |
 | D：流式事件级规则 | 设计待评审 | 仅允许有明确协议语义的 SSE 事件级动作，不支持任意文本替换；设计草案见 §6.1，独立设计评审拍板后再实施 |

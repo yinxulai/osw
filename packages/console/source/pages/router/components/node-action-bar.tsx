@@ -31,7 +31,7 @@ export function NodeActionBar(props: NodeActionBarProps) {
     >
       {/* 对齐上游 node-control.tsx 的内层类名：操作条压在节点卡片上，
           亮色下 actionbar 底色与节点底色几乎一致，因此保留上游的 0.5px 描边、省掉 shadow-md。 */}
-      <div className="nodrag nopan nowheel flex h-6 items-center rounded-lg border-[0.5px] border-components-actionbar-border bg-components-actionbar-bg px-0.5 text-text-tertiary backdrop-blur-[5px]">
+      <div className="nodrag nopan nowheel flex h-6 items-center rounded-lg border-[0.5px] border-components-actionbar-border bg-components-actionbar-bg px-0.5 text-text-tertiary backdrop-blur-panel">
         {canDuplicate && (
           <button
             type="button"

@@ -34,16 +34,14 @@ export function useRequestLogsService() {
   const liveRequests = live.data ?? []
   /** 台账用 id 做索引；20 条以内没必要为了查找再建一层缓存。 */
   const liveById = useMemo(() => new Map(liveRequests.map(request => [request.id, request])), [liveRequests])
-  const statusById = useMemo(() => new Map(logs.map(log => [log.id, log.status])), [logs])
   const filterApplied = Object.values(filter).some(value => value !== 'all' && value !== null)
   /**
    * 被展开的那一条用不用实时视图。
    *
-   * 与列表行走同一个 `shouldUseLiveRow`：展开着通常保持实时形态，但已落定且超过保留窗口的
-   * 快照会被淘汰。这一点很重要——它是下面关掉落库详情查询的依据，
-   * 两处口径不一致就会出现「展开区在等一份自己已经有的数据」。
+   * 与列表行走同一个 `shouldUseLiveRow`：台账说还在执行就用实时详情，一落定就立刻启用
+   * 落库详情查询。两处口径一致，才不会出现列表已经切回历史、详情还停在实时视图。
    */
-  const expandedUsesLive = expandedId !== null && shouldUseLiveRow(liveById.get(expandedId), statusById.get(expandedId), expandedId)
+  const expandedUsesLive = expandedId !== null && shouldUseLiveRow(liveById.get(expandedId))
   const detailQuery = useRequestLogDetailQuery(expandedId, !expandedUsesLive)
   /**
    * 合并后的行。
@@ -55,8 +53,7 @@ export function useRequestLogsService() {
     logs,
     liveRequests,
     injectLive: page === 1 && !filterApplied,
-    expandedId,
-  }), [logs, liveRequests, page, filterApplied, expandedId])
+  }), [logs, liveRequests, page, filterApplied])
   const providers = useProviders()
   const logicalModels = useLogicalModels()
   const providerModelsQuery = useQuery({ queryKey: PROVIDER_MODEL_OPTIONS_KEY, queryFn: () => unwrap(providerModelApi.list()), staleTime: 30_000 })

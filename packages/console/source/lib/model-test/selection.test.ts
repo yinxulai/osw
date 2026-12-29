@@ -89,6 +89,20 @@ describe('getTestableProtocols — 可测协议是「原生 + 能转过去的」
     })
     expect(getTestableProtocols(duplicated)).toEqual(['openai-completions'])
   })
+
+  it('Gemini 端点原生可测，开启转换也不会多出协议', () => {
+    const gemini = model({
+      id: 'm4',
+      endpoints: [{
+        protocol: 'google-gemini',
+        endpointUrl: 'https://generativelanguage.googleapis.com/v1beta/models',
+        customAuthHeader: null,
+        protocolConversionEnabled: true,
+      }],
+    })
+    expect(getTestableProtocols(gemini)).toEqual(['google-gemini'])
+    expect(supportsConvertedProtocol(gemini, 'google-gemini')).toBe(false)
+  })
 })
 
 describe('supportsConvertedProtocol — 只有「模型自己没有、但能转过去」才算转换', () => {

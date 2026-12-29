@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   DAY_MILLISECONDS,
   HEAT_TARGET_CELLS,
+  MAX_ANALYTICS_RANGE_DAYS,
+  analyticsWindowDayCount,
   formatDuration,
   formatLatencyBinLabel,
   formatLatencyBinTick,
@@ -9,6 +11,7 @@ import {
   formatTrendTickLabel,
   formatTrendTooltipLabel,
   resolveAnalyticsBuckets,
+  resolveAnalyticsRangeWindow,
   resolveHeatBuckets,
   resolveHeatBucketCount,
   resolveHeatIntervalMs,
@@ -18,6 +21,7 @@ import {
   resolveTrendIntervalMs,
   resolveTrendTicks,
   resolveUsageHeatLevels,
+  isValidAnalyticsWindow,
   startOfLocalDay,
   trendBucketIndexAt,
   trendBucketLabelAt,
@@ -35,14 +39,15 @@ function localTime(hours: number, minutes = 0): number {
 
 describe('resolveTrendIntervalMs', () => {
   const anchor = startOfLocalDay(localTime(0))
-  const intervalAt = (nowHour: number, nowMinute = 0) => resolveTrendIntervalMs(anchor, anchor, localTime(nowHour, nowMinute))
+  const intervalAt = (untilHour: number, untilMinute = 0) => resolveTrendIntervalMs(anchor, anchor, localTime(untilHour, untilMinute))
 
-  it('今天的粒度随时间推移自动变粗', () => {
+  it('窗口越长，桶宽越粗，且桶数不超过上限', () => {
     expect(intervalAt(0, 30)).toBe(5 * MINUTE)
     expect(intervalAt(3)).toBe(5 * MINUTE)
     expect(intervalAt(6, 30)).toBe(10 * MINUTE)
     expect(intervalAt(12)).toBe(15 * MINUTE)
-    expect(intervalAt(15)).toBe(30 * MINUTE)
+    expect(intervalAt(15)).toBe(15 * MINUTE)
+    expect(intervalAt(15, 1)).toBe(30 * MINUTE)
     expect(intervalAt(23, 59)).toBe(30 * MINUTE)
   })
 
@@ -136,39 +141,78 @@ describe('trendIntervalParts', () => {
 describe('resolveAnalyticsBuckets', () => {
   const nowMs = localTime(15)
 
-  it('今天从本地零点起算，粒度随当天时间推移变粗', () => {
+  it('今天覆盖完整本地自然日，桶数与此刻是几点无关', () => {
     const buckets = resolveAnalyticsBuckets('today', nowMs)
     expect(buckets.sinceMs).toBe(localTime(0))
+    expect(buckets.untilMs).toBe(localTime(0) + DAY_MILLISECONDS)
     expect(buckets.trendIntervalMs).toBe(30 * MINUTE)
     expect(buckets.trendAnchorDayMs).toBe(localTime(0))
-    expect(buckets.trendBucketCount).toBe(31)
+    expect(buckets.trendBucketCount).toBe(48)
     expect(buckets.latencyTargetBins).toBe(16)
   })
 
   it('7 天与 30 天各自落在一档更粗的粒度上', () => {
     const week = resolveAnalyticsBuckets('7d', nowMs)
-    expect(week.sinceMs).toBe(nowMs - 7 * DAY_MILLISECONDS)
+    expect(week.sinceMs).toBe(new Date(2026, 8, 3).getTime())
+    expect(week.untilMs).toBe(new Date(2026, 8, 10).getTime())
     expect(week.trendIntervalMs).toBe(3 * HOUR)
-    expect(week.trendBucketCount).toBe(57)
+    expect(week.trendBucketCount).toBe(56)
 
     const month = resolveAnalyticsBuckets('30d', nowMs)
-    expect(month.sinceMs).toBe(nowMs - 30 * DAY_MILLISECONDS)
-    expect(month.trendIntervalMs).toBe(DAY_MILLISECONDS)
-    expect(month.trendBucketCount).toBe(31)
+    expect(month.sinceMs).toBe(new Date(2026, 7, 11).getTime())
+    expect(month.untilMs).toBe(new Date(2026, 8, 10).getTime())
+    expect(month.trendIntervalMs).toBe(12 * HOUR)
+    expect(month.trendBucketCount).toBe(60)
   })
 
-  it('热力图的粒度比趋势图细，且三个范围铺出来的格数都在同一个量级', () => {
+  it('三个完整自然日窗口按各自粒度精确铺满', () => {
     const today = resolveAnalyticsBuckets('today', nowMs)
     expect(today.heatIntervalMs).toBe(10 * MINUTE)
     expect(today.heatBucketCount).toBe(144)
 
     const week = resolveAnalyticsBuckets('7d', nowMs)
     expect(week.heatIntervalMs).toBe(HOUR)
-    expect(week.heatBucketCount).toBe(169)
+    expect(week.heatBucketCount).toBe(168)
 
     const month = resolveAnalyticsBuckets('30d', nowMs)
     expect(month.heatIntervalMs).toBe(4 * HOUR)
-    expect(month.heatBucketCount).toBe(181)
+    expect(month.heatBucketCount).toBe(180)
+  })
+
+  it('supports explicit windows from one day through 366 local calendar days', () => {
+    const singleDay = {
+      sinceMs: new Date(2026, 0, 15).getTime(),
+      untilMs: new Date(2026, 0, 16).getTime(),
+    }
+    expect(analyticsWindowDayCount(singleDay)).toBe(1)
+    expect(isValidAnalyticsWindow(singleDay)).toBe(true)
+    expect(resolveAnalyticsBuckets(singleDay, nowMs).trendBucketCount).toBeGreaterThan(0)
+
+    const maxWindow = {
+      sinceMs: new Date(2024, 0, 1).getTime(),
+      untilMs: new Date(2025, 0, 1).getTime(),
+    }
+    expect(analyticsWindowDayCount(maxWindow)).toBe(MAX_ANALYTICS_RANGE_DAYS)
+    expect(isValidAnalyticsWindow(maxWindow)).toBe(true)
+    const overlong = { ...maxWindow, untilMs: new Date(2025, 0, 2).getTime() }
+    expect(isValidAnalyticsWindow(overlong)).toBe(false)
+    expect(() => resolveAnalyticsBuckets(overlong, nowMs)).toThrow(RangeError)
+  })
+
+  it('resolves preset ranges to complete local calendar days', () => {
+    const historical = new Date(2025, 0, 15, 10, 30, 45).getTime()
+    expect(resolveAnalyticsRangeWindow('today', historical)).toEqual({
+      sinceMs: new Date(2025, 0, 15).getTime(),
+      untilMs: new Date(2025, 0, 16).getTime(),
+    })
+    expect(resolveAnalyticsRangeWindow('7d', historical)).toEqual({
+      sinceMs: new Date(2025, 0, 9).getTime(),
+      untilMs: new Date(2025, 0, 16).getTime(),
+    })
+    expect(resolveAnalyticsRangeWindow('30d', historical)).toEqual({
+      sinceMs: new Date(2024, 11, 17).getTime(),
+      untilMs: new Date(2025, 0, 16).getTime(),
+    })
   })
 
   it('桶清单覆盖整个窗口且标签与桶号一一对应', () => {
@@ -176,7 +220,7 @@ describe('resolveAnalyticsBuckets', () => {
     const slots = resolveTrendBuckets(buckets)
     expect(slots).toHaveLength(buckets.trendBucketCount)
     expect(slots[0]).toEqual({ index: 0, label: '2026-09-09 00:00' })
-    expect(slots[slots.length - 1]).toEqual({ index: 30, label: '2026-09-09 15:00' })
+    expect(slots[slots.length - 1]).toEqual({ index: 47, label: '2026-09-09 23:30' })
   })
 })
 
@@ -225,20 +269,18 @@ describe('resolveHeatBuckets', () => {
     expect(slots[143]).toEqual({ index: 143, label: '2026-09-09 23:50' })
   })
 
-  it('7 天与 30 天的格子从此刻往前铺满完整时长', () => {
+  it('7 天与 30 天按完整本地自然日铺满', () => {
     const week = resolveAnalyticsBuckets('7d', nowMs)
     const weekSlots = resolveHeatBuckets(week)
-    expect(weekSlots[0].label).toBe('2026-09-02 15:00')
-    expect(weekSlots[weekSlots.length - 1].label).toBe('2026-09-09 15:00')
-    // 首尾各占一个不完整的桶，所以格数比「跨度 ÷ 格宽」多一个。
-    expect((weekSlots.length - 1) * week.heatIntervalMs).toBe(resolveRangeSpanMs('7d'))
+    expect(weekSlots[0].label).toBe('2026-09-03 00:00')
+    expect(weekSlots[weekSlots.length - 1].label).toBe('2026-09-09 23:00')
+    expect(weekSlots.length * week.heatIntervalMs).toBe(resolveRangeSpanMs('7d'))
 
     const month = resolveAnalyticsBuckets('30d', nowMs)
     const monthSlots = resolveHeatBuckets(month)
-    // 4 小时一格的网格不会落在 15:00 上：首格对齐到 12:00，末格是含「此刻」的那一格。
-    expect(monthSlots[0].label).toBe('2026-08-10 12:00')
-    expect(monthSlots[monthSlots.length - 1].label).toBe('2026-09-09 12:00')
-    expect((monthSlots.length - 1) * month.heatIntervalMs).toBe(resolveRangeSpanMs('30d'))
+    expect(monthSlots[0].label).toBe('2026-08-11 00:00')
+    expect(monthSlots[monthSlots.length - 1].label).toBe('2026-09-09 20:00')
+    expect(monthSlots.length * month.heatIntervalMs).toBe(resolveRangeSpanMs('30d'))
   })
 
   it('格号与格宽一致，且相邻两格的标签不重不漏', () => {
@@ -248,13 +290,10 @@ describe('resolveHeatBuckets', () => {
     expect(new Set(slots.map(slot => slot.label)).size).toBe(144)
   })
 
-  it('恰好遇到已经走过的格时取两者里更大的格数，不会把已有数据的格漏掉', () => {
+  it('按半开窗口计算格数，且不受当天时刻影响', () => {
     const anchor = startOfLocalDay(nowMs)
-    // 时钟被往前调过（此刻落在规划终点之后）：按已经走过的格算，而不是按名义时长截断。
-    const elapsed = 200
-    expect(resolveHeatBucketCount(anchor, anchor, anchor + elapsed * 10 * MINUTE, 10 * MINUTE, DAY_MILLISECONDS)).toBe(elapsed + 1)
-    // 正常情况：今日永远是整天的格数，与时刻无关。
-    expect(resolveHeatBucketCount(anchor, anchor, localTime(6), 10 * MINUTE, DAY_MILLISECONDS)).toBe(144)
+    expect(resolveHeatBucketCount(anchor, anchor, anchor + 200 * 10 * MINUTE, 10 * MINUTE)).toBe(200)
+    expect(resolveAnalyticsBuckets('today', localTime(6)).heatBucketCount).toBe(144)
   })
 })
 

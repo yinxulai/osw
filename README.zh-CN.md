@@ -76,6 +76,18 @@ OSW 在本机跑一个代理服务。你把能用的渠道都配进来（不同�
 
 装完接着看下面的[三步上手](#三步上手)。想按功能逐项了解，见 [`apps/docs`](./apps/docs) 使用手册（基于 [Clarify](https://github.com/taicode-labs/clarify) 构建）。
 
+### Docker
+
+用仓库自带的 `compose.yaml` 启动无头 CLI：
+
+```bash
+docker compose up --build -d
+```
+
+控制台地址是 `http://127.0.0.1:9301`，代理地址是 `http://127.0.0.1:9300`；`osw-data` 卷会持久化数据库、日志和加密密钥。直接使用 `docker run` 的命令与安全边界见 [CLI Docker 指南](./apps/cli/README.md#docker)。
+
+发布镜像同时提供在 GitHub Container Registry：`ghcr.io/yinxulai/osw`，支持 `linux/amd64` 与 `linux/arm64`（正式版用 `latest`，预发布版用 `next`，并保留精确版本标签）。
+
 ## 界面预览
 
 下面的截图会跟随 GitHub 主题在暗色与亮色之间切换，界面语言是中文。

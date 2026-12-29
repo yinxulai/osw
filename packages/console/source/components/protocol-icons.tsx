@@ -1,4 +1,4 @@
-import { BotMessageSquare, MessageSquareCode, Repeat, Sparkles } from 'lucide-react'
+import { BotMessageSquare, Gem, MessageSquareCode, Repeat, Sparkles } from 'lucide-react'
 import type { Protocol, ProviderModelRouteEndpoint } from '@common/schemas'
 import { CONVERTIBLE_PROTOCOLS, PROTOCOL_DISPLAY_NAMES } from '@common/protocols'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -14,6 +14,7 @@ export const PROTOCOL_ICONS: Record<Protocol, typeof MessageSquareCode> = {
   'openai-completions': MessageSquareCode,
   'openai-responses': Sparkles,
   'anthropic-messages': BotMessageSquare,
+  'google-gemini': Gem,
 }
 
 interface ProtocolIconsProps {
@@ -34,7 +35,7 @@ export function ProtocolIcons(props: ProtocolIconsProps) {
             <Tooltip key={endpoint.protocol}>
               <TooltipTrigger asChild>
                 <span className="inline-flex size-5 items-center justify-center rounded-md bg-inset text-text-tertiary" aria-label={label}>
-                  <ProtocolIcon size={11} aria-hidden />
+                  <ProtocolIcon size={12} aria-hidden />
                 </span>
               </TooltipTrigger>
               <TooltipContent>{label}</TooltipContent>
@@ -52,11 +53,11 @@ export function ProtocolIcons(props: ProtocolIconsProps) {
                 <Tooltip key={`conv-${endpoint.protocol}-${from}`}>
                   <TooltipTrigger asChild>
                     <span
-                      className="inline-flex size-5 items-center justify-center rounded-md bg-warning/10 text-text-warning"
+                      className="inline-flex h-5 items-center gap-1 rounded-md bg-warning/10 px-1.5 text-text-warning"
                       aria-label={t('protocol.conversion.aria', { protocol: label })}
                     >
-                      <ProtocolIcon size={9} aria-hidden className="m-0.5" />
-                      <Repeat size={7} aria-hidden className="-ml-1.5 -mb-1.5" />
+                      <ProtocolIcon size={12} aria-hidden />
+                      <Repeat size={12} aria-hidden />
                     </span>
                   </TooltipTrigger>
                   <TooltipContent>{t('protocol.conversion.tooltip', { protocol: label, target: PROTOCOL_DISPLAY_NAMES[endpoint.protocol] })}</TooltipContent>

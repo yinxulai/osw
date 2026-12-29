@@ -26,7 +26,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // 页面照常从已经跑着的管理服务取数据。因此前提是 `pnpm dev`（或至少控制台 dev server）已经在跑。
 //
 // 本进程不向服务要凭证，也不需要从数据目录读 `management.token`：它连的是开发实例，
-// 而开发形态的管理服务不校验凭证（见 `@server/management/gateway/access.ts`）。
+// 而开发形态的管理服务不校验凭证（见 `@server/server/plugins/management-auth.ts`）。
 //
 // - `VITE_DEV_SERVER_URL`：渲染层地址，默认 `http://localhost:5173`。
 // - `SCREENSHOT_SET`：拍哪一份编排（见 `source/screenshot-sets.ts`，如 `site` / `docs`）；

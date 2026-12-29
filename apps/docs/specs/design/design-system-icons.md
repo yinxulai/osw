@@ -180,7 +180,7 @@ rg -o --no-filename '\bsize=\{[0-9]+\}' --glob '*.tsx' . | sort | uniq -c | sort
 | 1 | **品牌标志的尺寸是"盒子尺寸"**，不是图标尺寸。21 / 27 这类值不需要归到 §2.2 的五档——它们是与头像/卡片对齐算出来的 |
 | 2 | **品牌标志的几何以 `packages/console/public/icon.svg` 为唯一真源**（`provider-icon.tsx:13` 原话），改形状先改那个文件 |
 | 3 | **图标配色只用于"节点图标色块"**：`util-colors-*-500` 的语义见 [`design-system-tokens.md`](./design-system-tokens.md) §2.2，**不要**把 `util-colors-*` 用在普通图标上 |
-| 4 | **协议图标走 `PROTOCOL_ICONS` 单一映射**（`components/protocol-icons.tsx:15-19`）：`openai-completions` → `MessageSquareCode`、`openai-responses` → `Sparkles`、`anthropic-messages` → `BotMessageSquare`。该文件注释写明理由——**"同一个协议在哪儿都得长得一样"**。新增协议 → 改这一处，不要就地 import |
+| 4 | **协议图标走 `PROTOCOL_ICONS` 单一映射**（`components/protocol-icons.tsx`）：`openai-completions` → `MessageSquareCode`、`openai-responses` → `Sparkles`、`anthropic-messages` → `BotMessageSquare`、`google-gemini` → `Gem`。该文件注释写明理由——**"同一个协议在哪儿都得长得一样"**。新增协议 → 改这一处，不要就地 import |
 
 ---
 

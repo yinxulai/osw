@@ -32,7 +32,7 @@ function trendPoint(label: string): UsageTrendPoint {
 interface HarnessProps { initialMode?: UsageDistributionMode }
 
 function Harness(props: HarnessProps) {
-  const [mode, setMode] = useState<UsageDistributionMode>(props.initialMode ?? 'heatmap')
+  const [mode, setMode] = useState<UsageDistributionMode>(props.initialMode ?? 'bars')
 
   return (
     <UsageDistribution
@@ -57,33 +57,32 @@ describe('UsageDistribution', () => {
     useLanguageStore.setState({ preference: 'zh-CN' })
   })
 
-  it('默认画热力图，副标题写热力图的格宽（比趋势桶细）', () => {
+  it('默认画柱状图，副标题写趋势桶宽', () => {
     const { container } = render(<Harness />, { wrapper: Wrapper })
 
-    expect(container.querySelectorAll('[data-heat-label]')).toHaveLength(2)
-    expect(screen.getByText('每 10 分钟用量')).not.toBeNull()
-    expect(container.querySelector('[data-slot="chart"]')).toBeNull()
+    expect(container.querySelector('[data-slot="chart"]')).not.toBeNull()
+    expect(container.querySelectorAll('[data-heat-label]')).toHaveLength(0)
+    expect(screen.getByText('每 30 分钟用量')).not.toBeNull()
   })
 
-  it('切到柱状图后换成柱状图，副标题跟着换成趋势桶宽', () => {
+  it('切到热力图后换成热力图，副标题跟着换成热力桶宽', () => {
     const { container } = render(<Harness />, { wrapper: Wrapper })
+
+    selectMode(/热力图/)
+
+    expect(container.querySelectorAll('[data-heat-label]')).toHaveLength(2)
+    expect(container.querySelector('[data-slot="chart"]')).toBeNull()
+    expect(screen.getByText('每 10 分钟用量')).not.toBeNull()
+  })
+
+  it('能从热力图切回柱状图', () => {
+    const { container } = render(<Harness initialMode="heatmap" />, { wrapper: Wrapper })
 
     selectMode(/柱状图/)
 
     expect(container.querySelector('[data-slot="chart"]')).not.toBeNull()
     expect(container.querySelectorAll('[data-heat-label]')).toHaveLength(0)
     expect(screen.getByText('每 30 分钟用量')).not.toBeNull()
-    // 热力图的图例只属于热力图，切走之后不该还留着。
-    expect(screen.queryByText('少')).toBeNull()
-  })
-
-  it('能从柱状图切回热力图', () => {
-    const { container } = render(<Harness initialMode="bars" />, { wrapper: Wrapper })
-
-    selectMode(/热力图/)
-
-    expect(container.querySelectorAll('[data-heat-label]')).toHaveLength(2)
-    expect(screen.getByText('每 10 分钟用量')).not.toBeNull()
   })
 
   it('模式由调用方持有：外部改了就跟着换，不需要组件自己记', () => {

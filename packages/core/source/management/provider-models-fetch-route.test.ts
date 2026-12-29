@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecretStore } from '@common/secret-store'
 import { configureSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { coreNetworkClient } from '@server/infrastructure/network/core-network'
+import { configureInternetConnectivity, resetInternetConnectivity } from '@server/infrastructure/network/internet-connectivity'
+import { OutboundProxyConnectionError } from '@server/infrastructure/network/outbound-connector'
 import { createProvider, createProviderEndpoint } from '@server/database/provider-store'
 import { closeDatabases, initDatabases } from '../database'
-import { providerModelFetchRoutes } from './routes/diagnostics/provider-models-fetch'
+import { providerModelFetchRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 vi.mock('@server/infrastructure/network/core-network', () => ({
@@ -48,10 +50,12 @@ beforeEach(async () => {
     delete: vi.fn(async () => undefined),
   }
   configureSecretStore(secretStore)
+  resetInternetConnectivity()
   vi.mocked(coreNetworkClient.requestHttpBuffered).mockReset()
 })
 
 afterEach(async () => {
+  resetInternetConnectivity()
   await closeDatabases()
   fs.rmSync(temporaryDirectory, { recursive: true, force: true })
 })
@@ -65,7 +69,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(404)
-    expect(payload(response).errorCode).toBe('NOT_FOUND')
+    expect(payload(response).status).toBe('NOT_FOUND')
   })
 
   it('供应商没有地址时返回 400（而不是拿占位地址去探测）', async () => {
@@ -78,7 +82,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(400)
-    expect(payload(response).errorCode).toBe('ENDPOINT_URL_MISSING')
+    expect(payload(response).status).toBe('ENDPOINT_URL_MISSING')
     expect(coreNetworkClient.requestHttpBuffered).not.toHaveBeenCalled()
   })
 
@@ -97,6 +101,35 @@ describe('fetch provider models route', () => {
     expect(data.matchedUrl).toBe('https://api.example.com/models')
     expect(data.models).toEqual([{ id: 'gpt-4o', ownedBy: 'openai', displayName: null, createdTime: null }])
     expect(data.attempts).toEqual([])
+  })
+
+  it('Gemini 端点填到 /v1beta/models 时按模型集合拉取并使用 x-goog-api-key', async () => {
+    const provider = await createProvider({ name: 'Google', apiKeyReference: 'key_google', enabled: true })
+    await createProviderEndpoint({
+      providerId: provider.id,
+      protocol: 'google-gemini',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models',
+    })
+    vi.mocked(secretStore.get).mockResolvedValue('sk-google')
+    mockUpstream(200, JSON.stringify({
+      models: [{ name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', publisher: 'google' }],
+    }))
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'google-gemini',
+      providerId: provider.id,
+    })
+
+    const data = payloadData(response) as { models: unknown[]; matchedUrl: string }
+    expect(data.matchedUrl).toBe('https://generativelanguage.googleapis.com/v1beta/models')
+    expect(data.models).toEqual([
+      { id: 'gemini-2.5-pro', ownedBy: 'google', displayName: 'Gemini 2.5 Pro', createdTime: null },
+    ])
+    expect(coreNetworkClient.requestHttpBuffered).toHaveBeenCalledTimes(1)
+    const options = vi.mocked(coreNetworkClient.requestHttpBuffered).mock.calls[0][1]
+    expect(options.path).toBe('/v1beta/models')
+    expect(options.headers).toMatchObject({ 'x-goog-api-key': 'sk-google' })
   })
 
   it('用端点地址之外传来的 baseUrl 与 apiKey 也能探测，不查库', async () => {
@@ -125,7 +158,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('UPSTREAM_AUTH_FAILED')
+    expect(payload(response).status).toBe('UPSTREAM_AUTH_FAILED')
     // 两个候选地址都试过（裸 base 与 /v1 变体）
     expect(coreNetworkClient.requestHttpBuffered).toHaveBeenCalledTimes(2)
   })
@@ -140,7 +173,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('UPSTREAM_MODELS_UNAVAILABLE')
+    expect(payload(response).status).toBe('UPSTREAM_MODELS_UNAVAILABLE')
   })
 
   it('上游返回 200 但不是模型列表时也算失败', async () => {
@@ -153,7 +186,81 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('UPSTREAM_MODELS_UNAVAILABLE')
+    expect(payload(response).status).toBe('UPSTREAM_MODELS_UNAVAILABLE')
+  })
+
+  it('本机明确断网时返回 INTERNET_UNAVAILABLE，而不是地址配置错误', async () => {
+    configureInternetConnectivity(async () => false)
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('getaddrinfo ENOTFOUND api.example.com'))
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'openai-completions',
+      baseUrl: 'https://api.example.com/v1/models',
+    })
+
+    expect(response.statusCode).toBe(502)
+    expect(payload(response).status).toBe('INTERNET_UNAVAILABLE')
+  })
+
+  it('出站代理连不上时返回 OUTBOUND_PROXY_UNREACHABLE', async () => {
+    configureInternetConnectivity(async () => false)
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(
+      new OutboundProxyConnectionError(new Error('connect ECONNREFUSED 127.0.0.1:7890')),
+    )
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'openai-completions',
+      baseUrl: 'https://api.example.com/v1/models',
+    })
+
+    expect(response.statusCode).toBe(502)
+    expect(payload(response).status).toBe('OUTBOUND_PROXY_UNREACHABLE')
+  })
+
+  it('宿主在线且探测端点可达时，DNS 失败仍归为上游不可达', async () => {
+    configureInternetConnectivity(async () => true)
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockImplementation(async url => {
+      if (String(url).includes('api.example.com')) throw new Error('getaddrinfo ENOTFOUND api.example.com')
+      return { statusCode: 200, headers: {}, body: 'Microsoft Connect Test' }
+    })
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'openai-completions',
+      baseUrl: 'https://api.example.com',
+    })
+
+    expect(response.statusCode).toBe(502)
+    expect(payload(response).status).toBe('UPSTREAM_UNAVAILABLE')
+  })
+
+  it('超出探测端点范围的本机断网会让超时也优先报 INTERNET_UNAVAILABLE', async () => {
+    configureInternetConnectivity(async () => false)
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('Connection timeout'))
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'openai-completions',
+      baseUrl: 'https://api.example.com/v1/models',
+    })
+
+    expect(response.statusCode).toBe(502)
+    expect(payload(response).status).toBe('INTERNET_UNAVAILABLE')
+  })
+
+  it('连接超时时返回 UPSTREAM_TIMEOUT', async () => {
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('Connection timeout'))
+
+    const response = mockResponse()
+    await providerModelFetchRoutes.invoke('/api/provider/fetch-models', response, {
+      protocol: 'openai-completions',
+      baseUrl: 'https://api.example.com/v1/models',
+    })
+
+    expect(response.statusCode).toBe(504)
+    expect(payload(response).status).toBe('UPSTREAM_TIMEOUT')
   })
 
   it('网络异常不会被吞成成功', async () => {
@@ -166,7 +273,7 @@ describe('fetch provider models route', () => {
     })
 
     expect(response.statusCode).toBe(502)
-    expect(payload(response).errorCode).toBe('UPSTREAM_MODELS_UNAVAILABLE')
+    expect(payload(response).status).toBe('UPSTREAM_UNAVAILABLE')
   })
 
   it('客户端关了页面就停手：不再试下一个候选，也不往已断的响应里写', async () => {

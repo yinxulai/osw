@@ -34,6 +34,8 @@ interface AppUiState {
    */
   testPanelOpen: boolean
   setTestPanelOpen: (open: boolean) => void
+  /** 强制把诊断面板带回前台：既打开，也退出右下角的最小化角标。 */
+  showTestPanel: () => void
   /**
    * 面板是否收成了右下角那枚角标。
    *
@@ -59,6 +61,7 @@ const appUi = createPersistedStore<AppUiState, PersistedAppUiState>({
     setSidebarPinned: sidebarPinned => set({ sidebarPinned }),
     testPanelOpen: false,
     setTestPanelOpen: testPanelOpen => set({ testPanelOpen }),
+    showTestPanel: () => set({ testPanelOpen: true, testPanelMinimized: false }),
     testPanelMinimized: false,
     setTestPanelMinimized: testPanelMinimized => set({ testPanelMinimized }),
   }),

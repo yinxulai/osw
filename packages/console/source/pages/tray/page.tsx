@@ -33,7 +33,6 @@ import { useLiveRequests } from '@/data/live-requests'
 import { useLogicalModels, useLogicalModelsLoading } from '@/data/logical-models'
 import { useLogicalModelControlService } from '@/pages/logical-models/service'
 import { useProxyToggle } from '@/pages/logical-models/hooks/use-proxy-toggle'
-import { useDocumentTheme } from '@/shell/document-theme'
 import { useTrayPanelHeight } from './use-tray-panel-height'
 
 /** 模型列表的高度上限。窗口再高也不铺满屏幕，剩下的交给列表自己滚。 */
@@ -44,7 +43,6 @@ export function TrayPanelPage() {
   const toast = useToast()
   const panelRef = useRef<HTMLDivElement | null>(null)
 
-  useDocumentTheme()
   useTrayPanelHeight(panelRef, TRAY_PANEL_GUTTER * 2)
 
   const logicalModels = useLogicalModels()
@@ -95,7 +93,7 @@ export function TrayPanelPage() {
             身份与实时运行状态（圆点 + `nav.status.running`，带端口）压到同一行右端，再接启停开关。
             不再用两行把头部撑到 56px——面板是浮层，头越矮，下面的模型列表能一次露出的行越多。 */}
         <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border/50 px-3">
-          <img src="icon.svg" alt="" className="size-5 shrink-0 rounded-[5px]" />
+          <img src="icon.svg" alt="" className="size-5 shrink-0 rounded-md" />
           <strong className="font-heading system-xs-semibold text-text-primary">OSW</strong>
           <span className="ml-auto flex min-w-0 items-center gap-1.5" aria-live="polite">
             <span

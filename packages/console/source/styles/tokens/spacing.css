@@ -1,0 +1,25 @@
+/* 页面壳的语义间距。普通组件内部继续使用 Tailwind 4px 动态刻度，不另造 --spacing-*。 */
+:root {
+  --layout-page-gutter: 1rem;
+  --layout-page-padding-block: 1.25rem;
+  --layout-page-stack-gap: 1.25rem;
+  --layout-page-content-gap: 1rem;
+  --layout-shell-inset-block: 0.5rem;
+  --layout-shell-inset-start: 0.25rem;
+  --layout-shell-inset-end: 0.5rem;
+  --layout-header-padding-block: 0.75rem;
+  --layout-header-gap-inline: 1rem;
+  --layout-header-gap-block: 0.375rem;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --layout-page-gutter: 1.5rem;
+  }
+}
+
+@media (min-width: 1536px) {
+  :root {
+    --layout-page-gutter: 2rem;
+  }
+}

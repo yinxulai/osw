@@ -39,7 +39,7 @@ vi.mock('@/api/observability', () => ({
 const REF = { id: 'lm_primary', modelId: 'gpt-5' }
 
 function ok(data: unknown) {
-  return { success: true as const, data }
+  return { status: 'SUCCESS' as const, message: '', data }
 }
 
 function reset() {
@@ -83,7 +83,7 @@ describe('缓存键', () => {
 describe('绑定列表查询', () => {
   it('按数据记录 id 拉绑定，并定期刷新（绑定会在别处被改动）', async () => {
     api.listByLogicalModel.mockResolvedValue(ok([{ id: 'pm_a' }]))
-    const { wrapper } = createQueryFixture()
+    const { client, wrapper } = createQueryFixture()
 
     const { result } = renderHook(() => useLogicalModelProviderModelsQuery(REF), { wrapper })
 
@@ -91,6 +91,10 @@ describe('绑定列表查询', () => {
     expect(api.listByLogicalModel).toHaveBeenCalledWith('lm_primary')
     expect(result.current.data).toEqual([{ id: 'pm_a' }])
     expect(result.current.data).not.toBeNull()
+    const options = client.getQueryCache().find({ queryKey: logicalModelKeys.models(REF.id) })?.options as
+      | { refetchInterval?: unknown }
+      | undefined
+    expect(options?.refetchInterval).toBe(60_000)
   })
 
   it('还没拿到逻辑模型时完全不发请求（空串 id 打上去只会拿到 400）', () => {
@@ -104,7 +108,7 @@ describe('绑定列表查询', () => {
 
   it('接口返回失败时查询进入错误态（`unwrap` 会把 success:false 抛出来）', async () => {
     // 失败响应是平铺的：`success`/`errorCode`/`errorMessage`，没有嵌套的 `error` 对象。
-    api.listByLogicalModel.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: '断了' })
+    api.listByLogicalModel.mockResolvedValue({ status: 'X', message: '断了', data: null })
     const { wrapper } = createQueryFixture()
 
     const { result } = renderHook(() => useLogicalModelProviderModelsQuery(REF), { wrapper })
@@ -116,13 +120,17 @@ describe('绑定列表查询', () => {
 
 describe('手动锁定查询', () => {
   it('按模型 id 问（运行时记的是请求里的模型名，不是数据记录 id）', async () => {
-    const { wrapper } = createQueryFixture()
+    const { client, wrapper } = createQueryFixture()
 
     const { result } = renderHook(() => useLogicalModelModeQuery(REF), { wrapper })
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(api.status).toHaveBeenCalledWith('gpt-5')
     expect(result.current.data).toEqual({ logicalModelId: 'gpt-5', manualModelId: null })
+    const options = client.getQueryCache().find({ queryKey: logicalModelKeys.mode(REF.id) })?.options as
+      | { refetchInterval?: unknown }
+      | undefined
+    expect(options?.refetchInterval).toBe(30_000)
   })
 
   it('还没拿到逻辑模型时不问', () => {
@@ -145,12 +153,17 @@ describe('手动锁定查询', () => {
 
 describe('指标查询', () => {
   it('请求日志按模型 id 过滤，取最近 100 条', async () => {
-    const { wrapper } = createQueryFixture()
+    const { client, wrapper } = createQueryFixture()
 
     const { result } = renderHook(() => useLogicalModelMetricsQuery(REF), { wrapper })
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(api.listLogs).toHaveBeenCalledWith({ limit: 100, logicalModelId: 'gpt-5' })
+    // 指标查询每个逻辑模型卡片都挂一份，不能再以 5 秒频率反复拉 100 条日志。
+    const options = client.getQueryCache().find({ queryKey: logicalModelKeys.metrics(REF.id) })?.options as
+      | { refetchInterval?: unknown }
+      | undefined
+    expect(options?.refetchInterval).toBe(false)
     // 按「真正服务请求的模型」分组的字典，不是数组；汇总单独一份结构。
     expect(result.current.data!.modelMetrics).toEqual({})
     expect(result.current.data!.summaryMetrics).toMatchObject({ completedRequestCount: 0, successCount: 0 })
@@ -238,7 +251,7 @@ describe('切换手动模型', () => {
   })
 
   it('接口失败时不写缓存（保留服务端的真实状态）', async () => {
-    api.switchTo.mockResolvedValue({ success: false, errorCode: 'E', errorMessage: '不行' })
+    api.switchTo.mockResolvedValue({ status: 'E', message: '不行', data: null })
     const { client, wrapper } = createQueryFixture()
     client.setQueryData(logicalModelKeys.mode('lm_primary'), { logicalModelId: 'gpt-5', manualModelId: null })
 
@@ -274,7 +287,7 @@ describe('开关某个绑定', () => {
   })
 
   it('失败时不失效任何缓存（列表保持服务端的真实值）', async () => {
-    api.schedulingUpdate.mockResolvedValue({ success: false, errorCode: 'E', errorMessage: '不行' })
+    api.schedulingUpdate.mockResolvedValue({ status: 'E', message: '不行', data: null })
     const { client, wrapper } = createQueryFixture()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
 

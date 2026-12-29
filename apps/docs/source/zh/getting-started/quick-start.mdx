@@ -37,6 +37,7 @@ keywords:
 | --- | --- |
 | OpenAI 兼容（Chat Completions / Responses） | `http://127.0.0.1:9300/v1` |
 | Anthropic | `http://127.0.0.1:9300` |
+| Google Gemini | `http://127.0.0.1:9300/v1beta` |
 
 <Callout title="人人都踩的坑" type="warning">
 Anthropic 客户端会**自己**在地址后面追加 `/v1/messages`，所以 Base URL 到端口为止。多加一个 `/v1` 会变成 `/v1/v1/messages`，代理不认识，得到一个 404。

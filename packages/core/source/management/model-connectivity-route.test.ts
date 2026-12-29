@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecretStore } from '@common/secret-store'
 import { configureSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { coreNetworkClient } from '@server/infrastructure/network/core-network'
+import { configureInternetConnectivity, resetInternetConnectivity } from '@server/infrastructure/network/internet-connectivity'
+import { OutboundProxyConnectionError } from '@server/infrastructure/network/outbound-connector'
 import { createProvider, createProviderEndpoint } from '@server/database/provider-store'
 import { closeDatabases, initDatabases } from '../database'
-import { modelConnectivityRoutes, resolveProbeUrl } from './routes/diagnostics/model-connectivity'
+import { modelConnectivityRoutes, resolveProbeUrl } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 vi.mock('@server/infrastructure/network/core-network', () => ({
@@ -70,10 +72,12 @@ beforeEach(async () => {
     delete: vi.fn(async () => undefined),
   }
   configureSecretStore(secretStore)
+  resetInternetConnectivity()
   vi.mocked(coreNetworkClient.requestHttpBuffered).mockReset()
 })
 
 afterEach(async () => {
+  resetInternetConnectivity()
   await closeDatabases()
   fs.rmSync(temporaryDirectory, { recursive: true, force: true })
 })
@@ -88,7 +92,7 @@ describe('model connectivity test route', () => {
     })
 
     expect(response.statusCode).toBe(404)
-    expect(payload(response).errorCode).toBe('NOT_FOUND')
+    expect(payload(response).status).toBe('NOT_FOUND')
   })
 
   it('这一行没有任何可用地址时给该行 ENDPOINT_URL_MISSING，不发请求', async () => {
@@ -220,6 +224,39 @@ describe('model connectivity test route', () => {
     expect(headers).toMatchObject({ 'x-api-key': 'sk-secret', 'anthropic-version': '2023-06-01' })
   })
 
+  it('Google Gemini 把草稿模型拼进真实 generateContent 地址并使用 x-goog-api-key', async () => {
+    const provider = await createProvider({ name: 'Google', apiKeyReference: 'key_google', enabled: true })
+    await createProviderEndpoint({
+      providerId: provider.id,
+      protocol: 'google-gemini',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models',
+    })
+    mockUpstream(200)
+
+    const response = mockResponse()
+    await modelConnectivityRoutes.invoke('/api/model/connectivity-test', response, {
+      providerId: provider.id,
+      modelName: 'gemini-2.5-pro',
+      endpoints: [{ protocol: 'google-gemini', endpointUrl: '' }],
+    })
+
+    expect(requestedUrl()).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent')
+    expect(requestedOptions()).toMatchObject({
+      hostname: 'generativelanguage.googleapis.com',
+      path: '/v1beta/models/gemini-2.5-pro:generateContent',
+    })
+    expect((vi.mocked(coreNetworkClient.requestHttpBuffered).mock.calls[0][1].headers as Record<string, string>))
+      .toMatchObject({ 'x-goog-api-key': 'sk-secret' })
+    expect(JSON.parse(String(vi.mocked(coreNetworkClient.requestHttpBuffered).mock.calls[0][2]))).toEqual({
+      contents: [{ role: 'user', parts: [{ text: 'Hi' }] }],
+    })
+    expect(resultsOf(response)[0]).toMatchObject({
+      protocol: 'google-gemini',
+      endpointUrl: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent',
+      success: true,
+    })
+  })
+
   it('上游 401 单列为凭证被拒，并带上供应商自己的超时', async () => {
     const provider = await createProvider({ name: 'Rejected', apiKeyReference: 'key_rejected', enabled: true })
     await createProviderEndpoint({ providerId: provider.id, protocol: 'openai-completions', url: 'https://api.example.com/v1/chat/completions' })
@@ -250,10 +287,11 @@ describe('model connectivity test route', () => {
     expect(resultsOf(response)[0]).toMatchObject({ success: false, statusCode: 400, errorCode: 'UPSTREAM_ERROR', errorMessage: 'model does not exist' })
   })
 
-  it('网络异常落成 UPSTREAM_ERROR，不会被吞成成功', async () => {
+  it('本机明确断网时落成 INTERNET_UNAVAILABLE，不会被吞成成功', async () => {
+    configureInternetConnectivity(async () => false)
     const provider = await createProvider({ name: 'Broken', apiKeyReference: 'key_broken', enabled: true })
     await createProviderEndpoint({ providerId: provider.id, protocol: 'openai-completions', url: 'https://api.example.com/v1/chat/completions' })
-    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('connect ECONNREFUSED'))
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(new Error('getaddrinfo ENOTFOUND api.example.com'))
 
     const response = mockResponse()
     await modelConnectivityRoutes.invoke('/api/model/connectivity-test', response, {
@@ -262,7 +300,25 @@ describe('model connectivity test route', () => {
       endpoints: [{ protocol: 'openai-completions', endpointUrl: '' }],
     })
 
-    expect(resultsOf(response)[0]).toMatchObject({ success: false, errorCode: 'UPSTREAM_ERROR' })
+    expect(resultsOf(response)[0]).toMatchObject({ success: false, errorCode: 'INTERNET_UNAVAILABLE' })
+  })
+
+  it('出站代理错误优先于本机断网判断', async () => {
+    configureInternetConnectivity(async () => false)
+    const provider = await createProvider({ name: 'Proxy Broken', apiKeyReference: 'key_proxy_broken', enabled: true })
+    await createProviderEndpoint({ providerId: provider.id, protocol: 'openai-completions', url: 'https://api.example.com/v1/chat/completions' })
+    vi.mocked(coreNetworkClient.requestHttpBuffered).mockRejectedValue(
+      new OutboundProxyConnectionError(new Error('connect ECONNREFUSED 127.0.0.1:7890')),
+    )
+
+    const response = mockResponse()
+    await modelConnectivityRoutes.invoke('/api/model/connectivity-test', response, {
+      providerId: provider.id,
+      modelName: 'gpt-4o',
+      endpoints: [{ protocol: 'openai-completions', endpointUrl: '' }],
+    })
+
+    expect(resultsOf(response)[0]).toMatchObject({ success: false, errorCode: 'OUTBOUND_PROXY_UNREACHABLE' })
   })
 
   it('超时按文本判据单列成 UPSTREAM_TIMEOUT', async () => {

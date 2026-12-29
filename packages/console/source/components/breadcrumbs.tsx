@@ -9,11 +9,12 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useCore } from '@taicode/common-web/core'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/i18n/provider'
 import { useRouteBreadcrumbs } from '@/routing/route-breadcrumbs'
+import { useAppearanceSearch } from '@/web/search'
 
 export interface PageBreadcrumb {
   label: string
@@ -33,7 +34,8 @@ const BreadcrumbsContext = createContext<BreadcrumbsContextValue | null>(null)
 
 export function PageBreadcrumbsProvider(props: PageBreadcrumbsProviderProps) {
   const routeBreadcrumbs = useRouteBreadcrumbs()
-  const navigate = useNavigate()
+  const { router } = useCore()
+  const appearance = useAppearanceSearch()
   const [pageBreadcrumb, setPageBreadcrumb] = useState<string>()
 
   const breadcrumbs = useMemo(() => {
@@ -46,11 +48,11 @@ export function PageBreadcrumbsProvider(props: PageBreadcrumbsProviderProps) {
       return {
         label: item.label,
         onClick: index < items.length - 1 && to
-          ? () => void navigate({ to, search: true })
+          ? () => router.navigate(to, { search: appearance })
           : undefined,
       }
     })
-  }, [navigate, pageBreadcrumb, routeBreadcrumbs])
+  }, [router, appearance, pageBreadcrumb, routeBreadcrumbs])
 
   const value = useMemo(() => ({ breadcrumbs, setPageBreadcrumb }), [breadcrumbs, setPageBreadcrumb])
 

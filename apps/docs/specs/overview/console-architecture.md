@@ -1,5 +1,11 @@
 # 控制台架构：业务逻辑与 React 的分工
 
+> **迁移已完成**：控制台由 `@taicode/common-web` 的 `defineWeb` / `defineClient` /
+> `defineService` / `defineStore` / `defineRoute` / `defineWebShell` /
+> `mountWebApp` 装配，TanStack Router 与自研 `mountShell` 已删除。页面路径、
+> 语言与主题查询串、实时流与任务行为保持不变。迁移盘点与页面映射见
+> [define-server-web-refactor.md](./define-server-web-refactor.md)。
+
 控制台（`packages/console/source`）只有一条硬约束，其余都从它推出来：
 
 > **业务逻辑不认识 React；React 只是渲染层。**
@@ -14,7 +20,7 @@
 
 | 层 | 位置 | 认识什么 | 不认识什么 |
 | --- | --- | --- | --- |
-| 组装层 | `App.tsx`、`main.tsx`、`routing/`、`pages/*/page.tsx` | 路由、查询客户端、页面拼装、把层与层接起来 | —— |
+| 组装层 | `web/app.ts`、`web/routes.tsx`、`web/shell.tsx`、`web/search.ts`、`main.tsx`、`tray.tsx`、`pages/*/page.tsx` | 路由、查询客户端、页面拼装、把层与层接起来 | —— |
 | 视图层 | `components/`、`pages/*/components/` | React、UI kit、`useTranslation` | `@/api/*`（除类型）、`@tanstack/react-query`（除 `useQueryClient`） |
 | 绑定层 | `data/`、`hooks/`、`store/` | React 的取数与状态原语、`@/api/*` | 布局、组件、样式 |
 | 领域层 | `lib/`、`catalog/`、`platform/`、`pages/*/lib/` | 纯 TS、业务规则、必要时调 `@/api/*` | **React**、`zustand`、`@tanstack/react-query`、`@/components`、`@/hooks`、`@/shell`、`@/routing` |
@@ -139,12 +145,15 @@ export const useLogsUiStore = scratch.store   // scratch = createPageScratchStor
 
 | 主题 | 位置 |
 | --- | --- |
-| 有状态领域模块的标准写法 | `routing/url-overrides.ts`（订阅 + 稳定快照）、`data/tasks.tsx`（订阅一条流，不持有状态） |
+| 组合根与路由树 | `web/app.ts`、`web/routes.tsx`、`web/shell.tsx`、`web/search.ts`、`main.tsx`、`tray.tsx` |
+| 有状态领域模块的标准写法 | `routing/url-overrides.ts`（订阅 common-web router + 稳定快照）、`data/tasks.tsx`（订阅一条流，不持有状态） |
 | 一个域一个取数入口 | `data/logical-models.ts`、`data/rule-bindings.ts` |
 | 纯规则由页面自理 | `pages/logical-models/lib/logical-model-form.ts`、`provider-model-candidates.ts`、`logical-model-writes.ts` |
 | 乐观草稿与真实取数并存 | `pages/model-management/components/provider-rule-bindings.tsx` |
 | 共享队列 | 服务端 `packages/core/source/management/tasks/queue.ts`；控制台侧 `data/tasks.tsx` |
 | 本机偏好的持久化 | `store/persisted-store.ts`（唯一实现）+ `store/app-ui-store.ts`、`i18n/store.ts`、`store/model-test-config.ts` |
+| 偏好 store 与只读 service | `web/stores/preferences.ts`、`web/services/app-state.ts`、`web/services/ui.ts` |
+| 管理 API 客户端 | `web/clients/management.ts` + `api/client.ts` |
 | 页面临时数据 | `store/page-scratch.ts`（`persisted-store` 之上的薄封装）+ `pages/logs/store.ts`、`pages/request-logs/store.ts`、`pages/model-management/store.ts` |
 | 纯逻辑与组件分家 | `lib/model-test/selection.ts`、`results.ts`、`config.ts` + 同名测试（从 `components/model-test-panel.tsx` 搬出） |
 | 护栏本体 | `packages/console/scripts/check-console-layers.mjs`、`check-console-view-purity.mjs` + `view-logic-budget.json` |

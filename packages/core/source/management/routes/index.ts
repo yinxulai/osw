@@ -1,7 +1,0 @@
-export { modelRoutes, providerRoutes, providerModelRoutes } from './catalog'
-export { settingsRoutes, runtimeControlRoutes, telemetryRoutes, developmentRoutes, storageRoutes, clientConfigRoutes, cloudSyncRoutes } from './operations'
-export { logRoutes, requestLogRoutes, analyticsRoutes } from './observability'
-export { modelConnectivityRoutes, outboundProxyTestRoutes, providerModelFetchRoutes } from './diagnostics'
-export { routerGraphRoutes, routerRuleRoutes, routerRunRoutes } from './router'
-export { relationRoutes, requestRewriteRuleRoutes } from './relations'
-export { taskRoutes } from './tasks'

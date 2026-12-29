@@ -63,7 +63,7 @@ function targetFieldLabels(t: AppTranslator, target: RuleActionTarget, operation
  * 脚本编辑器里的路径候选。
  *
  * 修改器脚本能读的是「当前阶段报文的任意字段」，不对应任何上游 schema，因此这里给的是一份
- * 面向三个协议共同根字段的静态清单，而不是拼上给智能路由用的动态 `SchemaFieldDescriptor`。
+ * 面向各协议常见字段的静态清单（含 Gemini 的顶层字段），而不是拼上给智能路由用的动态 `SchemaFieldDescriptor`。
  * 目的是让 `get('` 与 `body.` 后弹出的候选能覆盖到最常见的几个字段，而不是提供穷举。
  */
 const SCRIPT_FIELDS: SchemaFieldDescriptor[] = [
@@ -75,6 +75,9 @@ const SCRIPT_FIELDS: SchemaFieldDescriptor[] = [
   { path: 'input', valueType: 'unknown', sourceNodeId: '', sourcePort: '', note: 'Responses API input' },
   { path: 'instructions', valueType: 'string', sourceNodeId: '', sourcePort: '', note: 'Responses API system instructions' },
   { path: 'system', valueType: 'unknown', sourceNodeId: '', sourcePort: '', note: 'Anthropic system prompt' },
+  { path: 'contents', valueType: 'array', sourceNodeId: '', sourcePort: '', note: 'Gemini conversation contents' },
+  { path: 'systemInstruction', valueType: 'object', sourceNodeId: '', sourcePort: '', note: 'Gemini system instruction' },
+  { path: 'generationConfig', valueType: 'object', sourceNodeId: '', sourcePort: '', note: 'Gemini generation config' },
   { path: 'max_tokens', valueType: 'number', sourceNodeId: '', sourcePort: '' },
   { path: 'max_output_tokens', valueType: 'number', sourceNodeId: '', sourcePort: '' },
   { path: 'temperature', valueType: 'number', sourceNodeId: '', sourcePort: '' },

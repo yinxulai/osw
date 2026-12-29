@@ -1,4 +1,4 @@
-import type { HealthSnapshot, OutboundProxyMode, ProxyServerStatus, Settings } from '@common/schemas'
+import type { HealthSnapshot, NetworkStatus, OutboundProxyMode, ProxyServerStatus, Settings } from '@common/schemas'
 import type { TelemetryEventInput } from '@common/telemetry'
 import { request } from './client'
 
@@ -48,4 +48,8 @@ export const proxyApi = {
   start: () => request<ProxyServerStatus>('/proxy/start'),
   stop: () => request<ProxyServerStatus>('/proxy/stop'),
   restart: () => request<ProxyServerStatus>('/proxy/restart'),
+}
+
+export const networkApi = {
+  status: () => request<NetworkStatus>('/network/status'),
 }

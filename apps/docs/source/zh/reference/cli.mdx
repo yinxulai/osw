@@ -35,6 +35,7 @@ osw [命令] [选项]
 | --- | --- |
 | `--data-dir` | 数据目录。 |
 | `--host` | 代理监听地址。 |
+| `--management-host` | 管理服务监听地址（默认 `127.0.0.1`）。容器端口映射时设为 `0.0.0.0`。 |
 | `--proxy-port` | 代理端口。 |
 | `--management-port` | 管理端口。 |
 | `--web` | 由管理服务托管控制台（默认开启）。 |
@@ -43,8 +44,8 @@ osw [命令] [选项]
 | `--help` | 显示帮助。 |
 | `--version` | 输出版本号。 |
 
-<Callout title="管理服务只监听本机" type="note">
-管理服务固定只监听 `127.0.0.1`：它本身**没有鉴权**。需要在别的机器上访问时，请走 SSH 隧道。
+<Callout title="管理服务默认只监听本机" type="note">
+管理服务默认监听 `127.0.0.1`，管理 API 的每条请求都必须携带本次启动生成的凭证。Docker 映射端口时用 `--management-host 0.0.0.0`，但宿主机端口只应发布到 `127.0.0.1`；控制台只会向 `Host` 为回环地址的请求注入凭证。
 </Callout>
 
 ## 启动
@@ -54,6 +55,47 @@ osw [命令] [选项]
 <Callout title="--host 会暴露无鉴权代理" type="warning">
 代理监听在非回环地址上时，同网络的其它设备可以直接访问它，而它**不带鉴权**。只想本机使用，就别传 `--host`（默认只监听 `127.0.0.1`）。
 </Callout>
+
+## Docker
+
+仓库自带多阶段 `Dockerfile` 和 `compose.yaml`，容器里运行的就是同一套 CLI、数据库与配置：
+
+```bash
+docker compose up --build -d
+```
+
+控制台地址是 `http://127.0.0.1:9301`，代理地址是 `http://127.0.0.1:9300`。数据保存在挂载到 `/data` 的 `osw-data` 命名卷里。
+
+发布版本同时推送到 GitHub Container Registry，镜像名为 `ghcr.io/yinxulai/osw`，支持 `linux/amd64` 与 `linux/arm64`。`latest` 跟随正式版，`next` 跟随预发布版，每个版本还会保留精确版本号标签：
+
+```bash
+docker pull ghcr.io/yinxulai/osw:latest
+```
+
+不使用 Compose 直接运行发布镜像：
+
+```bash
+docker run --rm \
+  -p 127.0.0.1:9300:9300 \
+  -p 127.0.0.1:9301:9301 \
+  -v osw-data:/data \
+  ghcr.io/yinxulai/osw:latest
+```
+
+改为构建当前工作树时：
+
+```bash
+docker build -t osw:local .
+```
+
+镜像入口就是 `osw`，其他命令可以直接接在镜像名后面：
+
+```bash
+docker run --rm -v osw-data:/data osw:local status --data-dir /data --json
+docker run --rm osw:local --help
+```
+
+镜像默认执行 `start --data-dir /data --host 0.0.0.0 --management-host 0.0.0.0`。这里的 `0.0.0.0` 是**容器内监听地址**；Compose 只把端口发布到宿主机的 `127.0.0.1`。不要把这个管理端口直接发布到公网：代理没有调用方鉴权，而控制台凭证注入仍以 `Host` 是否为回环地址为边界。
 
 ## 状态
 

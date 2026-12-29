@@ -43,7 +43,7 @@ flowchart LR
 | ProviderEndpoint | Provider 在某协议下的默认端点 URL（`provider_endpoints`） | [provider-model.md](../data/provider-model.md) |
 | ProviderModel | Provider 上一个真实模型，是路由的最小单元 | [provider-model.md](../data/provider-model.md) |
 | 端点绑定 | ProviderModel → ProviderEndpoint 的绑定，可覆盖 URL、可启用协议转换器（`provider_model_endpoints`） | [provider-model.md](../data/provider-model.md)、[protocol-conversion.md](../proxy/protocol-conversion.md) |
-| Protocol | 由请求 path 识别的 API 协议，当前只有 `openai-completions`、`openai-responses`、`anthropic-messages` | [proxy.md](../proxy/proxy.md) |
+| Protocol | 由请求 path 识别的 API 协议，当前包含 `openai-completions`、`openai-responses`、`anthropic-messages`、`google-gemini` | [proxy.md](../proxy/proxy.md) |
 | Logical Model | 对外暴露的路由模型；v0.3 只有兜底用的 `default` | [data-model.md](../data/data-model.md) |
 | 调度绑定 | LogicalModel × ProviderModel 的候选池绑定，含优先级、权重、启用状态（`scheduling_policies`） | [data-model.md](../data/data-model.md) |
 | Route | 一次请求的路由决策结果与决策依据，由当前生效的路由定义（工作流图或规则表）算出后写进 `route` 命名空间 | [route-design.md](../routing/route-design.md) |
@@ -56,8 +56,8 @@ flowchart LR
 
 ## 协议路由与转换原则
 
-1. 当前支持的客户端/上游协议只有 `openai-completions`、`openai-responses`、`anthropic-messages`，各协议的识别路径见 [proxy.md](../proxy/proxy.md) 的协议识别表；Gemini 等其它协议尚未实现，不属于当前能力。
-2. 同协议请求只做最小请求处理：根据 path 识别协议、将请求体中的 `model` 替换为 ProviderModel 的 `modelName`、注入认证头并安全透传端到端 header。
+1. 当前支持的客户端/上游协议包含 `openai-completions`、`openai-responses`、`anthropic-messages`、`google-gemini`，各协议的识别路径见 [proxy.md](../proxy/proxy.md) 的协议识别表；Gemini 当前只支持原生生成接口（`generateContent` / `streamGenerateContent`），不参与协议转换；Custom 等其它协议尚未实现。
+2. 同协议请求只做最小请求处理：根据 path 识别协议、将模型名替换为 ProviderModel 的 `modelName`、注入认证头并安全透传端到端 header。OpenAI / Anthropic 改写请求体中的 `model`；Gemini 的模型名与流式 action 在 URL 里，渠道端点填完整 URL 到 `/v1beta/models`，代理用 `{model}` 对应的模型名拼出上游 action URL，正文保持原样。
 3. 协议转换不是全协议自动互转，而是由 ProviderModel 端点绑定上显式启用的转换器控制。当前注册的方向以 `packages/core/source/proxy/protocols/shared/conversion-registry.ts` 与各协议的 `conversion-adapters.ts` 为准，包括 OpenAI Completions ↔ Anthropic Messages、OpenAI Responses → OpenAI Completions，以及各协议直连；未注册方向必须拒绝。转换开关、矩阵与候选过滤见 [protocol-conversion.md](../proxy/protocol-conversion.md)。
 4. 已启用转换时，请求由 `packages/core/source/proxy/protocols/shared/request-conversion*.ts` 改写，响应及 SSE 由 `packages/core/source/proxy/protocols/shared/response-conversion*.ts` 处理；转换可能改变响应格式，不能概括为“始终逐块透传”。
 5. 每个 `provider_endpoints` 配置 Provider 的原生协议 URL；`provider_model_endpoints.url` 非空时覆盖默认 URL。路由只考虑当前 LogicalModel 的 `scheduling_policies` 绑定、健康状态和协议原生匹配/显式转换匹配的候选。

@@ -41,7 +41,7 @@ beforeEach(() => {
   state.success.mockReset()
   state.error.mockReset()
   state.prune.mockReset()
-  state.prune.mockResolvedValue({ success: true, data: { deletedLogs: 120, deletedContents: 45 } })
+  state.prune.mockResolvedValue({ status: 'SUCCESS', message: '', data: { deletedLogs: 120, deletedContents: 45 } })
 })
 
 function setup() {
@@ -100,7 +100,7 @@ describe('清理成功', () => {
 
 describe('清理失败', () => {
   it('失败时把服务端的原因带进提示', async () => {
-    state.prune.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'database is locked' })
+    state.prune.mockResolvedValue({ status: 'X', message: 'database is locked', data: null })
     const { view } = setup()
 
     await act(async () => {
@@ -113,7 +113,7 @@ describe('清理失败', () => {
   })
 
   it('失败时返回 null，调用方据此决定要不要关弹窗', async () => {
-    state.prune.mockResolvedValue({ success: false, errorCode: 'X', errorMessage: 'boom' })
+    state.prune.mockResolvedValue({ status: 'X', message: 'boom', data: null })
     const { view } = setup()
 
     let result: unknown = 'not-null'

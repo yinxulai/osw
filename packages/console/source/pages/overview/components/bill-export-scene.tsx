@@ -45,6 +45,7 @@ export type BillExportSceneProps = {
 export function BillExportScene(props: BillExportSceneProps) {
   return (
     <div
+      // 导出画布宽度与 24px 圆角是固定产物规格，属于合法例外。
       className={cn('relative isolate overflow-hidden rounded-[24px]', props.className)}
       style={{ width: SCENE_WIDTH }}
     >

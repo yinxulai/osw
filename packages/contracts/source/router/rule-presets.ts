@@ -115,7 +115,8 @@ export function createModelPrefixRuleSet(models: RuntimeLogicalModel[]): RouteRu
  *
  * `route.protocol` 是入口就认出来的**一手事实**（引擎写进 payload，规则表只能读），
  * 所以这条预设不需要任何解析动作：同一个模型在不同协议下表现不一致时，它能直接把协议与上游对齐。
- * 三条协议分支只列两条，`unknown`（认不出协议）落进兜底 —— 认不出协议时按最保守的那条走。
+ * 四条协议里只列 Anthropic 与 Responses 两条，其余协议（OpenAI Completions、Google Gemini）与
+ * `unknown` 一起落进兜底 —— 没单列协议与认不出协议都按最保守的那条走。
  */
 export function createProtocolRoutingRuleSet(models: RuntimeLogicalModel[]): RouteRuleSet {
   const pool = createPresetModelPool(models)

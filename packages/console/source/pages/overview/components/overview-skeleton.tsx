@@ -40,7 +40,7 @@ export function OverviewSkeleton(props: OverviewSkeletonProps) {
             {props.mode === 'heatmap' ? (
               <div className="mx-auto grid w-full gap-0.75" style={{ gridTemplateColumns: 'repeat(25, minmax(0, 1fr))' }}>
                 {Array.from({ length: 175 }).map((_, index) => (
-                  <Skeleton key={index} className="aspect-square w-full rounded-[2px]" />
+                  <Skeleton key={index} className="aspect-square w-full rounded-sm" />
                 ))}
               </div>
             ) : (

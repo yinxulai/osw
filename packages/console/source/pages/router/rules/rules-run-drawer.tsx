@@ -93,7 +93,7 @@ export function RulesRunDrawer(props: RulesRunDrawerProps) {
               value={payloadText}
               onChange={event => onPayloadTextChange(event.target.value)}
               rows={payloadRows}
-              className="min-h-24 resize-none font-mono text-[12px] leading-5"
+              className="min-h-24 resize-none font-mono text-xs leading-5"
             />
             {payloadError && <div className="system-xs-regular text-text-destructive">{payloadError}</div>}
           </div>

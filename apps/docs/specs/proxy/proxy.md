@@ -6,7 +6,7 @@
 ## 服务基本信息
 
 - 默认监听 `127.0.0.1` 的可配置端口，不暴露到局域网
-- 客户端只需配置一个统一的服务根地址（如 `http://127.0.0.1:port`），无需按协议区分；填进客户端的 Base URL 按客户端习惯补路径——OpenAI 兼容客户端填 `<origin>/v1`（它自己拼 `/chat/completions` 等），Anthropic 客户端填 `<origin>`（它自己拼 `/v1/messages`），见 [desktop.md](../platform/desktop.md) §引导第二步
+- 客户端只需配置一个统一的服务根地址（如 `http://127.0.0.1:port`），无需按协议区分；填进客户端的 Base URL 按客户端习惯补路径——OpenAI 兼容客户端填 `<origin>/v1`（它自己拼 `/chat/completions` 等），Anthropic 客户端填 `<origin>`（它自己拼 `/v1/messages`），Gemini 原生客户端填 `<origin>/v1beta`（它自己拼 `/models/{model}:generateContent` 或 `:streamGenerateContent`），见 [desktop.md](../platform/desktop.md) §引导第二步
 - 支持普通 HTTP 请求和 SSE 流式响应透传
 - 不强制接管系统代理；推荐用户在 AI 工具中配置本地 Base URL
 - 可选的应用级上游出站代理用于 OSW 访问模型供应商，覆盖真实模型请求、连接测试和模型列表获取；协议、绕过规则和安全边界详见 [outbound-proxy.md](./outbound-proxy.md)
@@ -20,8 +20,10 @@
 | `openai-completions` | POST `/v1/chat/completions`、`/chat/completions`、`/v1/completions`、`/completions`、`/v1/embeddings`、`/embeddings` |
 | `openai-responses` | POST `/v1/responses`、`/responses`（传输为 HTTP） |
 | `anthropic-messages` | POST `/v1/messages`、`/messages` |
+| `google-gemini` | POST `/v1beta/models/{model}:generateContent`、`:streamGenerateContent`，以及等价的 `/v1/models/{model}:...` |
 
-- 当前实现只有以上三种协议，路径表以 `packages/core/source/proxy/protocols/*/descriptor.ts` 为准；Gemini、Custom 等其它协议不在能力范围内
+- 当前实现包含以上四种协议，路径表以 `packages/core/source/proxy/protocols/*/descriptor.ts` 为准；Gemini 当前只支持原生透传（不参与协议转换），Custom 等其它协议不在能力范围内
+- Gemini 的模型名与流式动作都在 URL 里：入口从路径读取逻辑模型，路由投影统一暴露 `request.body.model`；渠道端点填完整 URL 到 `/v1beta/models`（也兼容带 `{model}` 的完整 action URL）。发往上游时由原生适配器拼接或替换 `/{model}:generateContent` / `/{model}:streamGenerateContent?alt=sse`，**不改写请求正文**
 - 若 path 无法匹配任何已知协议，返回 404 并提示未识别的 API 路径
 - `/v1/models` 是代理自身提供的本地服务接口，不透传到上游
 
@@ -70,7 +72,7 @@ v0.3 MVP 只有兜底逻辑模型 `default`。ProviderModel 通过 `scheduling_p
 2. **路由求解与候选过滤**：把请求交给当前生效的路由定义（`resolveRoute()`，工作流图或规则表）算出落点逻辑模型列表（内建默认策略下就是「命中已启用逻辑模型的 modelId 即直连，否则回落到内建默认逻辑模型 `default`」），再从落点逻辑模型的自动切换候选列表中筛选出**协议匹配**且**可用**的 ProviderModel（未禁用、ProviderModel 未冷却、Provider 未冷却）；前一个落点没有可用候选时依次尝试下一个落点
 3. **确定起始位置**：如果用户手动指定了当前 ProviderModel，则从该模型开始；目标已禁用、冷却或协议不匹配时返回明确错误，不静默选择其他起始项；否则从候选列表头部开始
 4. **顺序尝试**：按当前逻辑模型绑定行的 `priority ASC, weight DESC, createdTime ASC, providerModelId ASC` 稳定排序依次尝试；v0.3 `priority` 策略不使用权重做随机调度。不同逻辑模型分别读取自己的绑定行，因此可以拥有不同顺序
-5. **模型名替换**：每个 ProviderModel 转发前，将请求体中的 model 替换为该模型的 `modelName`
+5. **模型名替换**：每个 ProviderModel 转发前，将模型名替换为该模型的 `modelName`。OpenAI / Anthropic 改写请求体中的 `model`；Gemini 改写上游 URL 里的模型段，正文保持客户端原样
 6. **失败切换**：遇到可切换错误时，自动尝试候选列表中的下一个 ProviderModel
 
 ### 过滤规则

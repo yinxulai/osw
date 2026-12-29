@@ -94,6 +94,7 @@ async function run(options: RunOptions = {}) {
     version: false,
     dataDir: options.dataDir ?? null,
     host: null,
+    managementHost: null,
     proxyPort: null,
     managementPort: null,
     serveWeb: true,

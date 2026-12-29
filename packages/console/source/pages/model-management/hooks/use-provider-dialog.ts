@@ -33,8 +33,8 @@ export function useProviderDialog(options: UseProviderDialogOptions) {
     let endpoints: ProviderEndpoints = {}
     if (provider) {
       const result = await providerApi.endpoints(provider.id)
-      if (!result.success) {
-        toast.error(result.errorMessage)
+      if (result.status !== 'SUCCESS') {
+        toast.error(result.message)
         return
       }
       endpoints = Object.fromEntries(

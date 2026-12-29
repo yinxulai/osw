@@ -28,7 +28,7 @@ export function InfoHint(props: InfoHintProps) {
           它不是内容，用最浅的一档，浮入才变深。 */}
       <TooltipTrigger
         className={cn(
-          'inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] text-text-quaternary outline-none transition-colors hover:text-text-secondary focus-visible:text-text-secondary focus-visible:ring-2 focus-visible:ring-state-accent-solid',
+          'inline-flex size-4 shrink-0 items-center justify-center rounded-md text-text-quaternary outline-none transition-colors hover:text-text-secondary focus-visible:text-text-secondary focus-visible:ring-2 focus-visible:ring-state-accent-solid',
           props.className,
         )}
         aria-label={props.text}

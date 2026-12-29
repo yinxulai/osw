@@ -60,9 +60,9 @@ export interface JsonEnvelopeOptions {
 /**
  * JSON 封装的协议。
  *
- * 今天三种协议的请求封装形状相同（模型名与传输形态都在 JSON 字段里），所以共用这一个工厂；
- * 将来接入路径携带模型的协议（例如 `/v1beta/models/{model}:generateContent`）时，
- * 新协议写自己的 `ProtocolEnvelope` 即可，内核与执行器不需要任何改动。
+ * OpenAI / Anthropic 三种协议的请求封装形状相同（模型名与传输形态都在 JSON 字段里），所以共用这一个工厂；
+ * 路径携带模型与流式动作的协议（如 `google-gemini`）写自己的 `ProtocolEnvelope` 即可，
+ * 内核与执行器不需要任何改动。
  */
 export function createJsonEnvelope(options: JsonEnvelopeOptions): ProtocolEnvelope {
   const deliveryModeFields = options.streamingField === null ? [] : [options.streamingField]

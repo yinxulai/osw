@@ -131,6 +131,7 @@ export async function runStart(values: CliArguments): Promise<number> {
     managementToken: generateManagementToken(),
     proxyHost: values.host ?? undefined,
     proxyPort: values.proxyPort ?? undefined,
+    managementHost: values.managementHost ?? undefined,
     managementPort: values.managementPort ?? undefined,
     serveWeb: webRoot !== null,
     webRoot,
@@ -243,6 +244,10 @@ export async function runStart(values: CliArguments): Promise<number> {
     // 写 stderr：stdout 上那几行是「服务起来了吗」的答案，不该被告警插进去。
     console.warn(t('native.cli.start.exposedWarning', { host: endpoints.proxyHost }))
     console.warn(t('native.cli.start.exposedHint'))
+  }
+  if (!isLoopbackHost(endpoints.managementHost)) {
+    console.warn(t('native.cli.start.managementExposedWarning', { host: endpoints.managementHost }))
+    console.warn(t('native.cli.start.managementExposedHint'))
   }
 
   // 只接收一次信号：第二次 `Ctrl+C` 落到默认处理，直接退出——那是「我不想等了」

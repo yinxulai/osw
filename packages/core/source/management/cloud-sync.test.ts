@@ -5,18 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecretStore } from '@common/secret-store'
 import { CONFIG_SNAPSHOT_FILE_NAME, CONFIG_SNAPSHOT_FORMAT, CONFIG_SNAPSHOT_VERSION } from '@common/cloud-sync'
 import type { ConfigSnapshot } from '@common/cloud-sync'
-import { closeDatabases, initDatabases } from '../database'
+import { closeDatabases, getConfigDb, initDatabases } from '../database'
 import { normalizeError } from '../errors'
-import { createLogicalModel, getLogicalModelByModelId, listLogicalModels, listSchedulingPolicies, reorderLogicalModels, upsertSchedulingPolicy } from '@server/database/logical-model-store'
-import { createProviderModelRoute, listProviderModels } from '@server/database/model-store'
-import { createProvider, listProviders } from '@server/database/provider-store'
-import { getSettings } from '@server/database/settings-store'
+import { createLogicalModel, createLogicalModelStore, getLogicalModelByModelId, listLogicalModels, listSchedulingPolicies, reorderLogicalModels, upsertSchedulingPolicy } from '@server/database/logical-model-store'
+import { createModelStore, createProviderModelRoute, listProviderModels } from '@server/database/model-store'
+import { createProviderStore, createProvider, listProviders } from '@server/database/provider-store'
+import { createSettingsStore, getSettings } from '@server/database/settings-store'
 import { configureSecretStore } from '@server/infrastructure/secrets/secret-store'
 import { cloudBackupCredentialReference } from './cloud-sync/backends'
 import { normalizeGistTarget } from './cloud-sync/backends/github-gist'
-import { exportConfigSnapshot } from './cloud-sync/export-config-snapshot'
-import { importConfigSnapshot } from './cloud-sync/import-config-snapshot'
-import { configureCloudSync, pullConfigSnapshot, pushConfigSnapshot, testCloudSync } from './cloud-sync/service'
+import { createConfigSnapshotExporter } from './cloud-sync/export-config-snapshot'
+import { createConfigSnapshotImporter } from './cloud-sync/import-config-snapshot'
+import { createCloudSyncService } from './cloud-sync/service'
+import { createProviderBundleExporter } from './provider-transfer/export-provider-bundle'
+import { createProviderBundleImporter } from './provider-transfer/import-provider-bundle'
 
 /**
  * HTTP 出口整体替换成假实现：这里要验的是「拿到某个状态码之后我们怎么做」，
@@ -34,17 +36,61 @@ const GIST_ID = 'a'.repeat(32)
 let temporaryDirectory: string
 let directories: string[]
 let secrets: Map<string, string>
+let secretStore: SecretStore
+let exportConfigSnapshot: ReturnType<typeof createConfigSnapshotExporter>
+let importConfigSnapshot: ReturnType<typeof createConfigSnapshotImporter>
+let cloudSyncService: ReturnType<typeof createCloudSyncService>
+
+const configureCloudSync = (body: unknown) => cloudSyncService.configureCloudSync(body)
+const testCloudSync = () => cloudSyncService.testCloudSync()
+const pushConfigSnapshot = () => cloudSyncService.pushConfigSnapshot()
+const pullConfigSnapshot = () => cloudSyncService.pullConfigSnapshot()
+
+function initializeServices(): void {
+  const database = getConfigDb()
+  const providers = createProviderStore(database)
+  const models = createModelStore(database)
+  const logicalModels = createLogicalModelStore(database)
+  const settings = createSettingsStore(database)
+  const exportProviderBundle = createProviderBundleExporter({ providers, models, secrets: secretStore })
+  const importProviderBundle = createProviderBundleImporter({
+    providers,
+    models,
+    logicalModels,
+    secrets: secretStore,
+    telemetry: { report: () => {} },
+  })
+  exportConfigSnapshot = createConfigSnapshotExporter({
+    exportProviderBundle,
+    listLogicalModels: logicalModels.listLogicalModels,
+    listSchedulingPolicies: logicalModels.listSchedulingPolicies,
+    listProviderModels: models.listProviderModels,
+    listProviders: providers.listProviders,
+  })
+  importConfigSnapshot = createConfigSnapshotImporter({
+    importProviderBundle,
+    logicalModels,
+    models,
+    providers,
+  })
+  cloudSyncService = createCloudSyncService({
+    settings,
+    secrets: secretStore,
+    exportConfigSnapshot,
+    importConfigSnapshot,
+  })
+}
 
 beforeEach(async () => {
   directories = []
-  await restartWithEmptyDatabase()
   secrets = new Map()
-  const store: SecretStore = {
+  secretStore = {
     set: async (reference, value) => { secrets.set(reference, value) },
     get: async reference => secrets.get(reference) ?? null,
     delete: async reference => { secrets.delete(reference) },
   }
-  configureSecretStore(store)
+  configureSecretStore(secretStore)
+  await restartWithEmptyDatabase()
   requestHttpBuffered.mockReset()
 })
 
@@ -64,6 +110,7 @@ async function restartWithEmptyDatabase(): Promise<void> {
   temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'osw-cloud-sync-'))
   directories.push(temporaryDirectory)
   await initDatabases(temporaryDirectory)
+  initializeServices()
 }
 
 function githubReply(statusCode: number, payload: unknown): { statusCode: number; headers: Record<string, string>; body: string } {

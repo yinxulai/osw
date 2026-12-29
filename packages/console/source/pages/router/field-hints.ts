@@ -172,7 +172,7 @@ export function resolveInputHints(t: AppTranslator, graph: WorkflowGraph, target
       })
 
       // 请求体字段由**这个节点**给出，而不是输入节点：体里有哪些字段、是什么格式，
-      // 只有协议层知道（`/v1/responses` 的消息在 `input` 里，其余协议在 `messages` 里）。
+      // 只有协议层知道（`/v1/responses` 在 `input`，Gemini 在 `contents`，其余在 `messages`）。
       // 按**连接的端口**取对应协议的声明：连在哪个协议端口上，就是那一条协议解析出的字段。
       // 认不出协议（`unknown`）时一个字段都保证不了，那一条端口就一条字段都不产出。
       for (const protocol of protocolEnumOptions) {

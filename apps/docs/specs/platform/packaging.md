@@ -97,9 +97,10 @@ osw/
 │   │   ├── package.json
 │   │   ├── index.html
 │   │   └── source/
-│   │       ├── main.tsx / App.tsx / routes.tsx
-│   │       ├── platform/              # 宿主能力抽象（新增）
-│   │       ├── api/ features/ pages/ components/ hooks/ store/ services/ i18n/
+│   │       ├── main.tsx / tray.tsx
+│   │       ├── web/                   # defineWeb 组合根、defineRoute、defineWebShell、search、client、service、store
+│   │       ├── platform/              # 宿主能力抽象
+│   │       ├── api/ data/ pages/ components/ hooks/ store/ routing/ shell/ i18n/
 │   │       └── lib/ infrastructure/
 │   │
 │   └── toolkit/                       # 跨包开发脚本：lint / test / typecheck / 包边界守卫 / 脚本运行库
@@ -246,7 +247,7 @@ CLI 侧的取舍要写清楚：这是**文件级加密**，防止的是备份、
 - App：保持 `loadFile`，不启用静态托管（避免多开一个可被局域网访问的入口）。
 - 静态根目录由宿主传入（App 用 asar 内路径，CLI 用包内 `output/web`），core 不硬编码路径。
 
-守卫必须保持：静态托管只挂在管理服务上，默认只监听 `127.0.0.1`。**凭证只注入给 `Host` 指向回环的请求**——页面本身照发不误（前端产物本来就是公开的），但被 rebinding 的域名读不到入口 HTML 里那行 `window.__OSW__`，它的 API 调用就全是 `401`。管理 API 自己不看 `Host`，也不看来源名单。这条判断只对管理服务生效，代理入口不受影响（它的边界是 `listenHost` 与操作系统防火墙）。理由与攻击链路见 [security-privacy.md](../operations/security-privacy.md)。
+守卫必须保持：静态托管只挂在管理服务上，管理服务默认只监听 `127.0.0.1`。**凭证只注入给 `Host` 指向回环的请求**——页面本身照发不误（前端产物本来就是公开的），但被 rebinding 的域名读不到入口 HTML 里那行 `window.__OSW__`，它的 API 调用就全是 `401`。管理 API 自己不看 `Host`，也不看来源名单。这条判断只对管理服务生效，代理入口不受影响（它的边界是 `listenHost` 与操作系统防火墙）。Docker 需要管理服务在容器内监听 `0.0.0.0` 才能收到端口转发，因此宿主机只能把该端口发布到 `127.0.0.1`；`Host` 可伪造，这不是适合直接暴露到不可信网络的远程访问方案。理由与攻击链路见 [security-privacy.md](../operations/security-privacy.md)。
 
 ### 5.3 前端运行时注入
 
@@ -258,7 +259,7 @@ CLI 侧的取舍要写清楚：这是**文件级加密**，防止的是备份、
 
 凭证的**唯一来源是宿主**：桌面主进程 / 命令行进程在应用启动时生成一次（`RuntimeConfig.managementToken`），core 只拿去强制校验。它不能跟着 core 的 `startServer()` 走——桌面服务进程崩溃后会被宿主重启，重算一次就等于把主进程手里那份作废（重启预算见 `server-host.ts`），也与代理是否启动完全无关。
 
-跨进程那一步靠一个 `0600` 的文件：管理服务在 listen 成功后把凭证写到 `<dataDir>/management.token`，退出时删掉（`management/token-file.ts`、`management/server.ts`）。写失败就让启动失败——一个「起得来但停不掉」的进程比一次启动失败更难收拾。`stop` / `status` 也读这份文件。这两条边界（文件为什么不能是 `runtime.json`、挡得住谁、什么时候消失）都在 [`../operations/security-privacy.md`](../operations/security-privacy.md) 的「访问控制」里。
+跨进程那一步靠一个 `0600` 的文件：管理服务在 listen 成功后把凭证写到 `<dataDir>/management.token`，退出时删掉（`management/token-file.ts`、`server/entries.ts`）。写失败就让启动失败——一个「起得来但停不掉」的进程比一次启动失败更难收拾。`stop` / `status` 也读这份文件。这两条边界（文件为什么不能是 `runtime.json`、挡得住谁、什么时候消失）都在 [`../operations/security-privacy.md`](../operations/security-privacy.md) 的「访问控制」里。
 
 这一项是 CLI 能跑起来的前提：`file://` 下 `location.origin` 为 `null`，必须靠注入；而 CLI 同源场景则天然可用。凭证**不写 `localStorage`**：它每次启动都会变，缓存一份只会让下一次启动读到废值。`pnpm dev:preview` 直接在浏览器打开产物、拿不到任何注入，但因为开发形态的管理服务不校验凭证（见 [security-privacy.md](../operations/security-privacy.md)），它照样能调通接口。
 
@@ -296,11 +297,11 @@ interface RuntimeConfig {
 }
 ```
 
-- 宿主只往 `core` 交一个完整的 `RuntimeConfig`：`startServer({ runtimeConfig, secretStore, systemProxyResolver?, shutdown? })`。`core` 不读环境变量、不猜默认值、不算地址，返回的是 `ServerEndpoints`（实际生效的地址与端口）。
+- 宿主只往 `core` 交一个完整的 `RuntimeConfig`：`startServer({ runtimeConfig, secretStore, systemProxyResolver?, networkOnlineResolver?, shutdown? })`。`core` 不读环境变量、不猜默认值、不算地址，返回的是 `ServerEndpoints`（实际生效的地址与端口）。
 - 宿主负责构造：App 用 `app.setPath('userData', path.join(os.homedir(), runtimeProfile.dataDirectoryName))`（必须在 `app.whenReady()` 之前设，之后 `app.getPath('userData')` 与 `os.homedir()` 才是同一个答案），`shutdown` 传 `null`（它有自己的退出路径）；CLI 用参数 + `defaultDataDirectory()`，并传入一个退出握手对象（见 §6 的 `stop`）。
 - **两边都不算数据库文件名**：两个库各自带 schema 版本常量，文件名由 `@common/database-file` 从版本号推导。宿主少算一次文件名，就少一个两种形态可能算出不同结果的地方。
-- CLI 参数覆盖：`--data-dir`、`--proxy-port`、`--management-port`、`--host`、`--web` / `--no-web`。端口与数据目录名的缺省值来自 `getRuntimeProfile(CLI_RUNTIME_ENVIRONMENT)`，不另存一份写死的副本。
-- `--host` **只作用于代理**，没有对应的 `--management-host`：管理服务固定监听回环，要远程访问就走 SSH 隧道（`--help` 末尾会直接写明这一点，免得有人翻遍选项去找那个旗标）。所以两个 `*Host` 字段不能合并成一个。
+- CLI 参数覆盖：`--data-dir`、`--proxy-port`、`--management-port`、`--host`、`--management-host`、`--web` / `--no-web`。端口与数据目录名的缺省值来自 `getRuntimeProfile(CLI_RUNTIME_ENVIRONMENT)`，不另存一份写死的副本。
+- `--host` 只作用于代理，`--management-host` 只作用于管理服务，两个 `*Host` 字段不能合并。管理服务默认仍监听 `127.0.0.1`；Docker 镜像在容器内显式传 `--management-host 0.0.0.0` 来接收端口映射，Compose 再把宿主机端口限制发布到 `127.0.0.1`。命令行同时会在管理面监听非回环地址时向 stderr 打出边界告警。
 - `--host` 与 `proxyHost` 的关系要注意：`RuntimeConfig.proxyHost` 只是**默认值**，真正生效的监听地址是设置里的 `listenHost`（用户在界面上改过就以设置为准）。因此「命令行传了 `--host` 却没生效」在已有数据目录上是正常行为，而不是配置没被读到。
 
 数据目录的规则只有一条：**`<用户主目录>/<预设数据目录名>`**，两种形态共用这一条，三个平台也是同一条——不再有「先按平台算 appData 目录、再拼目录名」这一步。App 侧是 `app.setPath('userData', path.join(os.homedir(), profile.dataDirectoryName))`；CLI 侧是 `apps/cli/source/host.ts` 里的 `defaultDataDirectory()`（纯函数，`path.dirname()` 的结果就是 `os.homedir()`，能单测）：
@@ -414,6 +415,8 @@ CI（`.github/workflows/ci.yml`）与发布（`release.yml`）共用 `.github/ac
 
 缓存一个命令根本不会创建的目录比不缓存更糟：`actions/cache` 在保存阶段报 `Path Validation Error`，job 白跑一趟，还占着日志让人以为缓存生效了——`typecheck` / `lint` / `test` 三个 job 的 `.turbo` 就属于这种情况，因此显式关掉。另一点是收益只出现在第二次运行（首次要写盘，约 15 s），所以 key 不能高频变化，否则等于每次都在付写入成本。本地冷热对照（同机、同一份工作树）：`tsc -p packages/toolkit/tsconfig.check.json` 16.7 s → 6.9 s；`eslint .` 6.1 s → 2.5 s（`pnpm lint` 整体只快一点，守卫脚本与 turbo/pnpm 启动占了大头）。electron-builder 的 Electron 二进制缓存（Windows 的 `%LOCALAPPDATA%\electron\Cache`、macOS 的 `~/Library/Caches/electron*`，每系统约 1.3 GB）**没有**纳入本次改动：Electron 压缩包从 CDN 下载是秒级的，而 Windows 87 s / macOS 91 s 的打包耗时主要在解压与封装本身，为它占掉一个可观份额的 10 GB 缓存配额不划算（未实测，只按量级判断）。
 
+`release.yml` 有两条触发路径：在 GitHub 上发布 Release（`release: types: [published]`，包括把草稿改为已发布）时自动运行，以及保留 `workflow_dispatch` 供重跑或补发。从 Release 事件触发或在 tag 上手动 dispatch 时，`github.ref` 指向的是 tag，不能把版本提交推到同名 ref（Git 会因 tag 已存在而拒绝），所以 `prepare` 在这两种情况下统一检出并推回默认分支。`publish` job 用 `GITHUB_TOKEN` 创建或更新 Release，GitHub 不会用该 token 产生的事件再次触发 workflow，因此不会自循环。
+
 **CLI 的 npm 发布**是 `release.yml` 里的 `publish-cli` job（`needs: [prepare, publish]`），与桌面安装包同一个版本号、同一次发布。
 
 > 它曾经是独立的 `.github/workflows/publish-cli.yml`，靠 `push: tags: v*` 触发——那是错的。标签是本文件用 `GITHUB_TOKEN` 推的，而 GitHub 规定**由 `GITHUB_TOKEN` 造成的 push 不会触发其他 workflow**。结果那条通道一次都没跑过：`v1.3.1` 靠本地 `pnpm publish:cli` 手动发，`v1.3.2` 发完 npm 上仍停在 `1.3.1`，`gh run list --workflow=publish-cli.yml` 是空的。写进同一个 workflow 才没有这个断层。
@@ -426,6 +429,14 @@ CI（`.github/workflows/ci.yml`）与发布（`release.yml`）共用 `.github/ac
 - 发布命令在 `apps/cli` 内直接跑 `npm publish --access public`。仓库根的 `.npmrc` 指向 npmmirror 镜像（只读，不能发），靠 `NPM_CONFIG_REGISTRY` 环境变量覆盖——环境变量优先级高于任何 `.npmrc`。带 `-` 的版本走 `--tag next`，不占 `latest`（`npx @one-switch/cli` 装到 beta 是事故）。
 
 人工做第一次发布（v1）时，本地 `.npmrc` 的镜像源会让 `npm publish` 打到只读镜像上，所以根 `package.json` 提供了 `pnpm publish:cli`，它显式带上 `--registry=https://registry.npmjs.org/`。顺序是：`pnpm publish:cli` 发 v1 → 到 npmjs.com 的包设置里加 Trusted Publisher（GitHub Actions，user `yinxulai`、repo `osw`、workflow 文件名 `release.yml`）→ 之后都由 CI 发。两点容易踩：**package.json 的 `repository.url` 必须是 `git+https://github.com/yinxulai/osw.git`**（`one-switch` 是重定向后的旧名，与之不匹配会直接判定失败）；**首次配置后必须在两天内成功发布一次**，否则配置失效。
+
+**Docker 镜像发布**是 `release.yml` 里的 `publish-docker` job（同样 `needs: [prepare, publish]`），推送到 GitHub Container Registry 的 `ghcr.io/<owner>/<repo>`，当前仓库即 `ghcr.io/yinxulai/osw`。
+
+- 每次发布都推精确版本标签（如 `1.3.5` 或 `1.4.0-beta.1`）；正式版额外推 `latest`，预发布版额外推 `next`，与 npm 的 dist-tag 同语义，避免 beta 覆盖默认拉取的镜像。
+- 通过 QEMU + Buildx 交叉构建 `linux/amd64` 与 `linux/arm64`，每个标签都指向包含两个平台的多架构 manifest list。
+- job 独立声明 `contents: read` + `packages: write`，使用内置 `GITHUB_TOKEN` 登录 GHCR，不需要仓库级 PAT。
+- 构建时通过 build arg 把 `NPM_REGISTRY` 固定为 `https://registry.npmjs.org/`；Dockerfile 的 `pnpm install --ignore-scripts` 跳过 Electron 下载，镜像层缓存使用 GitHub Actions cache。
+- 新 package 的可见性由 GitHub package 设置控制；若要支持匿名 `docker pull`，首次发布后需要在 package 设置里把可见性设为 public。
 
 发布说明由 `apps/app/scripts/release-notes.mjs` 从提交记录生成，不手工维护（本地用 `pnpm release:notes` 预览；`release.yml` 的 publish job 不装依赖直接 `node` 跑它，因为它只 import `node:` 内建模块与 `electron-builder.config.cjs`）：
 
@@ -467,7 +478,7 @@ CI（`.github/workflows/ci.yml`）与发布（`release.yml`）共用 `.github/ac
 - **`status --json` 与文本输出同源**。两者都由同一份 `InstanceReport` 渲染（`status-report.ts`），字段顺序固定为 `state` / `cliVersion` / `instanceVersion` / `dataDir` / `pid` / `startedAt` / `management` / `proxy` / `consoleUrl` / `staleRuntimeFile` / `portListening`，未知值一律 `null`，不出现给人看的占位符 `—`（脚本拿到 `"—"` 会当成字符串值用下去）。端点写成 `{host, port, url}`：`url` 是**连得过去**的地址，与 `host` 可能不同——`0.0.0.0` 是监听地址，不是可连接地址。
 - **非回环监听时说清楚代价**。启动时若监听地址不是本机回环，往 stderr 打两行告警（代理端口不带鉴权，局域网内任何人可读写）；走 stderr 是为了不让它混进 `--json` 的 stdout，而且告警只提**代理**端口——管理接口有自己的凭证（见 [security-privacy.md](../operations/security-privacy.md) 的「访问控制」），拿一句模糊的「无鉴权」把它一起吓进来并不解决问题。
 - 诊断信息（失效的运行时文件、端口未被监听、CLI 与实例版本不一致）一律走 stderr 且保持英文：它们面向的是日志与排查，不是终端里的用户，`--json` 的 stdout 必须可以原样喂给解析器。
-- 冒烟验证由 `pnpm smoke:cli` 承担（`apps/cli/scripts/smoke.mjs`，9 步、对**构建产物**起真实子进程）：启动并校验横幅不泄露通配地址、管理 API 与 `GET /`、`status --json` 的运行中形态与文本 9 行布局、第二个实例被拒且第一个存活、`stop` 后端口释放与文件清理、伪造的死 pid 运行时文件被识别为「未运行」、`--no-web` 下 `GET /` 为 `404` 而 API 照常、以及各用法错误的退出码。静态检查全绿不等于 CLI 可用——它写文件、占端口、起子进程，这些只有真跑才会暴露。
+- 冒烟验证由 `pnpm smoke:cli` 承担（`apps/cli/scripts/smoke.mjs`，9 步、对**构建产物**起真实子进程）：启动并校验横幅不泄露通配地址、管理 API 与 `GET /`、`status --json` 的运行中形态与文本 9 行布局、第二个实例被拒且第一个存活、`stop` 后端口释放与文件清理、伪造的死 pid 运行时文件被识别为「未运行」、`--no-web` 下 `GET /` 不再返回控制台入口且不注入凭证而 API 照常、以及各用法错误的退出码。静态检查全绿不等于 CLI 可用——它写文件、占端口、起子进程，这些只有真跑才会暴露。
 
 ### 与桌面形态的一致性
 
@@ -483,6 +494,7 @@ CI（`.github/workflows/ci.yml`）与发布（`release.yml`）共用 `.github/ac
 | 单实例 | 一致（同一个 core 能力） | 两边都由 core 的 `runtime/instance-lock.ts` 在绑定端口前取锁；区别只在于桌面形态还多一层操作系统级的 `app.requestSingleInstanceLock()`，第二次启动会唤醒已有窗口而不是报错 |
 | 密钥存储 | 能力差异 | 桌面形态有系统钥匙串（`safeStorage`），命令行只能文件加密，文件名因此分开（§5.1） |
 | 系统代理解析 | 能力差异 | 桌面形态用 `session.resolveProxy`（OS/Chromium）；命令行暂时不注入解析器，`system` 模式等价直连（见下） |
+| 在线状态 | 能力差异 | 桌面形态用 Electron `net.isOnline()` 做服务级第一层判断；命令行没有原生 API 时不注入，保持原上游错误分类 |
 | 控制台托管 | 形态差异 | 桌面形态用窗口 `loadFile`；命令行没有窗口，只能由管理服务托管（`--web`，默认开） |
 | 托盘 / 自动启动 / 更新器 / 原生对话框 | 形态差异 | 桌面上才有这些入口，命令行没有等价物 |
 
@@ -509,7 +521,7 @@ CI（`.github/workflows/ci.yml`）与发布（`release.yml`）共用 `.github/ac
 
 - 不引入 HTTP 框架（沿用原生 `http`，见 [tech-architecture.md](../overview/tech-architecture.md)）。
 - 不引入原生依赖（密钥走文件加密，不走系统钥匙串；`node:sqlite` 已满足持久化）。
-- 不做远程多用户、鉴权体系与 Docker 化镜像；CLI 仍是本机单用户形态。
+- 不做远程多用户或账号登录；Docker 只是 CLI 的本地容器运行形态，宿主机端口默认只发布到回环，不引入另一套服务端部署架构。
 - 不做 Electron 之外的第二种桌面壳，也不为 CLI 单独维护一套 UI。
 
 ## 9. 决策记录

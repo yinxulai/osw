@@ -37,6 +37,7 @@ Reference table:
 | --- | --- |
 | OpenAI-compatible (Chat Completions / Responses) | `http://127.0.0.1:9300/v1` |
 | Anthropic | `http://127.0.0.1:9300` |
+| Google Gemini | `http://127.0.0.1:9300/v1beta` |
 
 <Callout title="The pitfall everyone hits" type="warning">
 Anthropic clients append `/v1/messages` **themselves**, so the Base URL stops at the port. Adding an extra `/v1` makes it `/v1/v1/messages`, which the proxy does not recognize, and you get a 404.

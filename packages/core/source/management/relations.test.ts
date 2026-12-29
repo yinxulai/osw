@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeDatabases, initDatabases } from '../database'
 import { createProvider } from '@server/database/provider-store'
 import { createProviderModelRoute } from '@server/database/model-store'
-import { relationRoutes } from './routes/relations/relations'
+import { relationRoutes } from '@server/server/test-routes'
 import { mockResponse } from './test-support'
 
 function responseData(response: ServerResponse): unknown {

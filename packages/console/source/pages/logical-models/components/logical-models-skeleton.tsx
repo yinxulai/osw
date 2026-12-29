@@ -7,11 +7,15 @@ export function LogicalModelsSkeleton() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
-          <Card key={index} className="p-3">
-            <Skeleton className="mb-2 h-3 w-20" />
-            <Skeleton className="mb-2 h-6 w-10" />
-            <Skeleton className="h-2.5 w-28" />
-          </Card>
+          <div key={index} className="min-w-0 rounded-lg border border-module-border bg-card p-3 shadow-card">
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-8 shrink-0 rounded-md" />
+              <div className="min-w-0 flex-1">
+                <Skeleton className="mb-2 h-3 w-20" />
+                <Skeleton className="h-6 w-14" />
+              </div>
+            </div>
+          </div>
         ))}
       </div>
       <Card className="p-4">

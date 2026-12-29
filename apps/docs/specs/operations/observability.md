@@ -444,53 +444,55 @@ $$\text{TPS} = \frac{\text{输出 Token}}{\text{尝试耗时}}$$
 
 ### 分析页聚合查询设计
 
-分析页在渲染层每 15 秒轮询一次，因此这些查询的耗时直接决定页面是「一直在加载」还是「随时可用」。在 15 万请求 / 30 万尝试的真实规模下实测（`request_logs` 15 万行、`request_attempts` 30 万行、两张用量表各 45 万行），得到三条必须遵守的结论。
+分析页在渲染层每 15 秒轮询一次，因此这些查询的耗时直接决定页面是「一直在加载」还是「随时可用」。在实际观测库里，`request_logs` 约 11.6 万行、`request_attempts` 约 11.8 万行，两张用量表各约 59 万行、`request_attributes` 约 72 万行；文件却接近 19 GB，体积主要来自压缩后的请求/响应正文，不是索引。SQLite 又是在 Node 主线程里同步执行的，`Promise.all` 不会让多个分析查询并行，所以每条查询都必须先靠索引把范围收住，不能拿全表扫描换简单。
 
-**一、一请求多行的表必须先按请求聚合，再连接回去，不能逐请求回查。**
+**一、一请求多行的表必须先按请求透视，再连接回去，不能逐请求回查或反复点查。**
 
-`request_attributes`（一请求两行）、`request_usages` / `attempt_usages`（一请求或一尝试五行）都是「实体 × 类型」的窄表。**在主表上写相关子查询是反面写法**：
+`request_attributes`（一请求多行）、`request_usages` / `attempt_usages`（一请求或一尝试多行）都是「实体 × 类型」的窄表。**在主表上写相关子查询，或对每种类型分别左连接，都会把一次聚合放大成逐行回表**：
 
 ```sql
 SELECT coalesce((SELECT value FROM request_attributes a WHERE a.requestId = r.id AND a.key = 'request.source'), 'unknown')
 FROM request_logs r WHERE r.createdTime >= ?
 ```
 
-主表有多少行就回查多少次：30 天窗口下 `getRequestSourceStats` 要 1016 ms，而「先在窄表里按 `requestId` / `attemptId` 分组聚成一行，再 `LEFT JOIN` 回主表」只要 432 ms；同一改动用在用量透视上，`getUsageTrend` 从 547 ms 降到 294 ms。
+正确形态是先在窄表里按 `requestId` / `attemptId` 分组，把一种类型一行拧成静态列，再 `LEFT JOIN` 回主表。属性统计只读 `request.source` / `client.category` 两个 key，请求总 token 只读输入与输出两列，透视时顺便排除 `raw` 行；`getUsageTrend`、`getUsageHeat`、`getRequestSourceStats` 与供应商/模型统计都走这一形态。实际操作库副本上，带日志连接的供应商统计从数秒降到约 1 秒量级，模型统计也从反复回表降到一次透视连接。
 
 透视列要显式列出（`sum(case when type = 'inputTokens' ...).as('inputTokens')` 写五遍），不要在运行时循环拼接：列集合必须是静态已知的字段。
 
 **二、先按自己表的时间列收窄，再去连别的表。**
 
-`request_attempts` 与它所属的 `request_logs` 之间没有时间差——尝试的 `createdTime` 必然不早于请求的 `createdTime`，因此「请求落在窗口内」与「尝试落在窗口内」是同一批尝试。但规划器只能用后者：
+时间窗统一是半开区间 `[sinceMs, untilMs)`。用量与尝试都在写入时带有自己的时间列，因此用量汇总、用量透视、提供方统计和模型统计都先按各自表的 `createdTime` 收窄，再去连接或聚合：
 
 ```sql
 -- 慢：按请求表过滤，尝试表只能靠 providerId 索引把该供应商的全部历史捞出来
 SELECT ... FROM request_attempts a JOIN request_logs r ON a.requestId = r.id
 WHERE r.createdTime >= ? GROUP BY a.providerId
--- 等价但快：直接命中 (providerId, createdTime)
+-- 快：直接命中 (providerId, createdTime)，再用尝试级透视取用量
 SELECT ... FROM request_attempts a
 WHERE a.createdTime >= ? GROUP BY a.providerId
 ```
 
-`getProviderStats` 因此是 117 ms 而不是 366 ms（30 天）。`getModelStats` 除了用量之外没有任何指标来自请求表，那个 `JOIN request_logs` 本就不必要。供应商下钻的命中率卡片落地后，`getProviderStats` / `getProviderStat` 也要连一次尝试用量透视，但同样先把透视按 `attemptId` 聚成一行再连回来，代价是一次分组连接，而不是逐尝试回查。
+`getProviderStats` / `getProviderStat` 不再连接 `request_logs`，`getModelStats` 也直接只读尝试表；供应商下钻的趋势仍按请求创建时间分桶，但时间过滤落在尝试表上，以便命中 `(providerId, createdTime)`。`getProviderAnalyticsTrend` 因而保留到请求表的连接，只用于取分桶标签。
+
+**但这条经验不能无条件套到带请求状态的分析上。** 延迟分布与失败原因统计必须把时间窗留在 `request_logs.createdTime`：它们的过滤条件里还有请求级状态 `request_logs.status = 'success'` / `'failed'`，下推到尝试表会令规划器丢掉时间范围，只能先扫出全部同状态请求。成立条件是「这张表的时间列索引能被独立使用」——用量与纯尝试统计适用，延迟与失败原因不适用。
 
 **三、能在 SQL 里分桶就不要把样本搬进内存。**
 
-`getLatencyDistribution` 若取回窗口内每一个 TTFT 到 JS 里排序分桶，就是「为一张直方图搬运并排序十几万个整数」；在 SQL 里 `CASE ... END AS bucket` + `GROUP BY bucket` 后，返回行数从样本数（30 天 12.7 万行）降到档数（上限 16 档，当前数据 11 行）。实测耗时只是小幅领先（同一进程内交替测量两轮、每轮取三次最小值：7 天 25.1 ms vs 30.2 ms，30 天 117.9 ms vs 125.1 ms），真正的收益是把「搬运并排序全部样本」从查询里去掉：返回量不再随时间窗增长。
+`getLatencyDistribution` 若取回窗口内每一个 TTFT 到 JS 里排序分桶，就是「为一张直方图搬运并排序十几万个整数」；在 SQL 里 `CASE ... END AS bucket` + `GROUP BY bucket` 后，返回行数从样本数降到档数（上限 16 档）。p95 也在 SQL 内排序计算，真正把「搬运并排序全部样本」从查询里去掉：接口返回量不再随时间窗增长。
 
-**但「时间窗下推到自己的时间列」这条经验不能无条件套用。** 延迟分布的时间窗必须留在 `request_logs.createdTime` 上：它的过滤条件里还有请求级状态 `request_logs.status = 'success'`，把时间窗下推到 `request_attempts.createdTime` 后，规划器只能用 `idx_request_logs_status_created_time` 的状态列、丢掉时间范围，7 天窗口实测从 25 ms 恶化到 106 ms。成立条件是「这张表的时间列索引能被独立使用」——用量与尝试统计的过滤条件全在尝试表上，所以它们适用；延迟分布不适用。
-
-**索引要逐条论证，不能一次加满。** 一次性加上四个「看起来该有」的索引后，多数查询耗时持平，`getModelStats` 反而从 136 ms 涨到 306 ms（7 天）、`getLatencyDistribution` 从 23 ms 涨到 333 ms（30 天）——规划器被多出来的选项带到了更差的路径上。下表是实测确认保留的三个：
+**索引要逐条论证，不能一次加满。** 观测库的写入频繁，多一个索引就多一份写放大；保留的必须是能直接对应到已知查询形态的索引：
 
 | 索引 | 服务什么 | 为什么必须这样 |
 | --- | --- | --- |
-| `idx_request_logs_status_created_time(status, createdTime)` | 失败原因分布、成功率 | 只有 `status` 时，SQLite 会先把该状态的全部历史行找出来再逐行比对时间，代价与时间窗无关 |
-| `idx_request_attempts_created_time(createdTime)` | 不带供应商/模型条件的全量统计 | `(providerId, createdTime)` 与 `(providerModelId, createdTime)` 的最左列都不是时间，服务不了全量排行 |
-| `idx_request_usages_created_time` / `idx_attempt_usages_created_time` | 用量聚合 | 过滤条件永远只有时间窗（五种类型总是一起取），`(type, createdTime)` 的最左列用不上 |
+| `idx_request_logs_logical_model_time(logicalModelId, createdTime)` | 逻辑模型日志列表、按模型过滤 | 单列 `logicalModelId` 仍要先取全部历史再排序；复合索引直接覆盖过滤与倒序 |
+| `idx_request_logs_status_created_time(status, createdTime)` | 失败原因分布、成功率 | 只有 `status` 时，SQLite 会先把该状态的全部历史行找出来再逐行比对时间 |
+| `idx_request_attributes_key_created_time(key, createdTime, requestId, value)` | 来源统计 | 只查两个固定 key 的时间窗行，key 前导且 `requestId/value` 被覆盖，无需回表 |
+| `idx_request_usages_created_time(createdTime, requestId, type, value)` / `idx_attempt_usages_created_time(createdTime, attemptId, type, value)` | 用量汇总与透视 | 先用时间收窄，再覆盖分组键、类型和数值，避免数十万行回表 |
+| `idx_request_attempts_created_time(createdTime)`，以及 `(providerId, createdTime)` / `(providerModelId, createdTime)` | 提供方与模型统计 | 全量排行要先按时间收窄；带供应商/模型筛选时走前导列，避免扫全部历史 |
 
-**连接与 PRAGMA 层面的调优同样重要。** 这些调优全部落在**数据文件**上（观测数据都存在 `data-<n>.db`）——`initDatabases` 设定 `temp_store = MEMORY`（聚合的 `GROUP BY` / `ORDER BY` 临时 B 树不再落盘）、`cache_size = -64000`（默认页缓存仅 2 MB，扫一遍日志表就被冲干净）、`synchronous = NORMAL`（WAL 下不会因进程崩溃丢已提交数据）、`auto_vacuum = INCREMENTAL`（保留策略删掉的页能被 `reclaimUnusedSpace()` 逐步回收），并在迁移后执行一次 `PRAGMA optimize` 让规划器拿到统计信息——没有统计信息时它按「所有索引一样好」估计，实测正是这一点让它给带时间窗的聚合选了更差的路径。配置库刻意用 `synchronous = FULL`：那里每次写入都是用户资产，不值得为一点写入速度换掉「断电也不丢」。`auto_vacuum` 只在空库上生效，所以顺序修正之前建出的观测库不会自愈，仍需手工执行一次 `PRAGMA auto_vacuum = INCREMENTAL; VACUUM;` 才能转成 INCREMENTAL（启动时不自动执行，见 [data-model.md](../data/data-model.md) §6）。
+**连接、PRAGMA 与前端轮询要一起收口。** 这些调优全部落在**数据文件**上（观测数据都存在 `data-<n>.db`）——`initDatabases` 设定 `temp_store = MEMORY`、`cache_size = -64000`、`mmap_size = 268435456`（256 MB 文件映射，减少数十 GB 库的随机页读取）、`synchronous = NORMAL`、`auto_vacuum = INCREMENTAL`，并在迁移后执行一次 `PRAGMA optimize` 让规划器拿到统计信息。配置库刻意用 `synchronous = FULL` 且不开启 mmap。另一方面，逻辑模型页的指标查询会拉最近 100 条请求日志，不能再每张卡片每 5 秒轮询一次：指标改为只在首次进入和显式操作后刷新，绑定列表与运行时状态分别降到 60 秒 / 30 秒。
 
-结果：分析页一次完整加载从 1403 ms 降到 550 ms（7 天）、从 3088 ms 降到 1479 ms（30 天）；供应商详情页 30 天从 744 ms 降到 206 ms。
+在真实库的临时副本上，给 `request_logs` 加 `(logicalModelId, createdTime)` 后逻辑模型日志查询从约 185 ms 降到 1 ms 内；给两张用量表改成覆盖索引后，30 天用量汇总从约 390 ms 降到约 200 ms。观测库只读基准也验证了 256 MB mmap 能明显减少扫描与回表的磁盘页开销。
 
 ### 额度处理（未实现，规划项）
 

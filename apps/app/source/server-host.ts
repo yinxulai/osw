@@ -91,9 +91,9 @@ export function onServerStateChanged(listener: (state: ServiceHostState) => void
 /**
  * 起核心服务。
  *
- * 参数形状与从前的 `startServer()` 完全一致——**不要**以为可以少传：`secretStore`
- * 与 `systemProxyResolver` 是服务进程拿不到的东西（Electron 的 `safeStorage` 与
- * `session` 只存在于主进程），它们现在是一次反向调用，而不是一个共享模块。
+ * 参数形状与从前的 `startServer()` 完全一致——**不要**以为可以少传：`secretStore`、
+ * `systemProxyResolver` 与 `networkOnlineResolver` 是服务进程拿不到的东西（Electron 的
+ * `safeStorage`、`session` 与 `net` 只存在于主进程），它们现在是一次反向调用，而不是一个共享模块。
  *
  * 返回值就是服务报上来的启动结果（监听地址 + 本次启动的管理 API 凭证）。调用方
  * 需要它才能把凭证交给 preload：凭证由服务进程生成，主进程自己算不出来。

@@ -35,17 +35,17 @@ export function ProviderDistribution(props: ProviderDistributionProps) {
             {t('overview.providers.empty')}
           </div>
         ) : (
-          <div className="grid h-44 content-start gap-2.5 overflow-y-auto pr-1">
+          <div className="grid h-44 content-start gap-1 overflow-y-auto pr-1">
             {stats.map((p, idx) => (
               <button
                 key={p.providerId}
                 type="button"
-                className="group w-full rounded-md py-1.5 text-left transition-colors hover:bg-state-base-hover disabled:hover:bg-transparent"
+                className="group w-full rounded-md py-1 text-left transition-colors hover:bg-state-base-hover disabled:hover:bg-transparent"
                 onClick={() => props.onSelectProvider?.(p)}
                 disabled={!props.onSelectProvider}
                 aria-label={props.onSelectProvider ? t('logicalModels.row.viewAnalytics', { provider: p.providerName }) : undefined}
               >
-                <div className="mb-1 flex items-center justify-between gap-2 system-xs-regular">
+                <div className="mb-0.5 flex items-center justify-between gap-2 system-xs-regular">
                   <span className="flex min-w-0 items-center gap-2 system-xs-medium text-text-primary">
                     <span className={cn('size-2 shrink-0 rounded-full', getProviderColor(idx))} />
                     <span className="truncate">{p.providerName}</span>

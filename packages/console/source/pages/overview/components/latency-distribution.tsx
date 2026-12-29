@@ -37,7 +37,7 @@ function LatencyTooltip(props: LatencyTooltipProps) {
   if (!bucket) return null
 
   return (
-    <div className="rounded-lg border-[0.5px] border-components-panel-border bg-components-panel-bg-blur px-3 py-2 system-xs-regular backdrop-blur-[5px]">
+    <div className="rounded-lg border-[0.5px] border-components-panel-border bg-components-panel-bg-blur px-3 py-2 system-xs-regular backdrop-blur-panel">
       <div className="system-xs-medium text-text-primary">TTFT {bucket.range}</div>
       <div className="mt-1.5 flex items-center justify-between gap-6">
         <span className="text-text-tertiary">{t('overview.latency.count')}</span>

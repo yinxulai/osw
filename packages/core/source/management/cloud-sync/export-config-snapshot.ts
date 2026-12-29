@@ -1,9 +1,9 @@
 import type { ConfigSnapshot } from '@common/cloud-sync'
 import { CONFIG_SNAPSHOT_FORMAT, CONFIG_SNAPSHOT_VERSION } from '@common/cloud-sync'
-import { listLogicalModels, listSchedulingPolicies } from '@server/database/logical-model-store'
-import { listProviderModels } from '@server/database/model-store'
-import { listProviders } from '@server/database/provider-store'
-import { exportProviderBundle } from '../provider-transfer/export-provider-bundle'
+import type { ProviderBundle } from '@common/provider-bundle'
+import type { CreateLogicalModelStore } from '@server/database/logical-model-store'
+import type { CreateModelStore } from '@server/database/model-store'
+import type { CreateProviderStore } from '@server/database/provider-store'
 import { encodeSnapshotDocument } from './snapshot-codec'
 
 export interface ConfigSnapshotExportResult {
@@ -26,55 +26,58 @@ export interface ConfigSnapshotExportResult {
  * 供应商部分直接复用供应商导出（同一份 schema、同一套规则，只是这里带上密钥），这里只额外补上
  * 供应商导出没有的维度：逻辑模型本身，以及「哪个供应商的哪个模型挂在哪个逻辑模型上」。
  */
-export async function exportConfigSnapshot(): Promise<ConfigSnapshotExportResult> {
-  const { bundle } = await exportProviderBundle({ includeApiKeys: true })
-  const [logicalModels, providers, providerModels, policies] = await Promise.all([
-    listLogicalModels(),
-    listProviders(),
-    listProviderModels(),
-    listSchedulingPolicies(),
-  ])
+export interface ConfigSnapshotExportDependencies {
+  readonly exportProviderBundle: (body: unknown) => Promise<{ bundle: ProviderBundle; content: string }>
+  readonly listLogicalModels: CreateLogicalModelStore['listLogicalModels']
+  readonly listSchedulingPolicies: CreateLogicalModelStore['listSchedulingPolicies']
+  readonly listProviderModels: CreateModelStore['listProviderModels']
+  readonly listProviders: CreateProviderStore['listProviders']
+}
 
-  // 绑定在快照里用「供应商名 + 模型名」指代：本机主键（`prov_*` / 模型 id）换台机器必然不同，
-  // 只有这个组合是跨机稳定的。
-  const providerNameById = new Map(providers.map(provider => [provider.id, provider.name]))
-  const modelIdentityById = new Map(providerModels.map(model => [
-    model.id,
-    { providerName: providerNameById.get(model.providerId) ?? '', modelName: model.modelName },
-  ]))
-  // 逻辑模型同理：快照里写 **模型 id**（`modelId`），不写那条数据记录的主键 ——
-  // 后者换台机器就是另一个值，写进去只会得到一堆指不到任何东西的悬空引用。
-  const modelIdByRecordId = new Map(logicalModels.map(model => [model.id, model.modelId]))
+export function createConfigSnapshotExporter(dependencies: ConfigSnapshotExportDependencies) {
+  return async function exportConfigSnapshot(): Promise<ConfigSnapshotExportResult> {
+    const { bundle } = await dependencies.exportProviderBundle({ includeApiKeys: true })
+    const [logicalModels, providers, providerModels, policies] = await Promise.all([
+      dependencies.listLogicalModels(),
+      dependencies.listProviders(),
+      dependencies.listProviderModels(),
+      dependencies.listSchedulingPolicies(),
+    ])
 
-  const bindings = policies.flatMap(policy => {
-    const identity = modelIdentityById.get(policy.providerModelId)
-    // 供应商或模型已被删除时绑定会指向不存在的行：这种绑定没有可传输的语义，跳过而不是写一个空名字。
-    if (!identity || identity.providerName.length === 0) return []
-    const modelId = modelIdByRecordId.get(policy.logicalModelId)
-    // 逻辑模型已被删除时同理：绑定指向一条不存在的记录，导出它没有意义。
-    if (modelId === undefined) return []
-    return [{
-      modelId,
-      providerName: identity.providerName,
-      modelName: identity.modelName,
-      priority: policy.priority,
-      enabled: policy.enabled,
-    }]
-  })
+    const providerNameById = new Map(providers.map(provider => [provider.id, provider.name]))
+    const modelIdentityById = new Map(providerModels.map(model => [
+      model.id,
+      { providerName: providerNameById.get(model.providerId) ?? '', modelName: model.modelName },
+    ]))
+    const modelIdByRecordId = new Map(logicalModels.map(model => [model.id, model.modelId]))
 
-  const snapshot: ConfigSnapshot = {
-    format: CONFIG_SNAPSHOT_FORMAT,
-    version: CONFIG_SNAPSHOT_VERSION,
-    exportedAt: Date.now(),
-    providers: bundle.providers,
-    logicalModels: logicalModels.map(model => ({
-      modelId: model.modelId,
-      description: model.description,
-      enabled: model.enabled,
-    })),
-    bindings,
+    const bindings = policies.flatMap(policy => {
+      const identity = modelIdentityById.get(policy.providerModelId)
+      if (!identity || identity.providerName.length === 0) return []
+      const modelId = modelIdByRecordId.get(policy.logicalModelId)
+      if (modelId === undefined) return []
+      return [{
+        modelId,
+        providerName: identity.providerName,
+        modelName: identity.modelName,
+        priority: policy.priority,
+        enabled: policy.enabled,
+      }]
+    })
+
+    const snapshot: ConfigSnapshot = {
+      format: CONFIG_SNAPSHOT_FORMAT,
+      version: CONFIG_SNAPSHOT_VERSION,
+      exportedAt: Date.now(),
+      providers: bundle.providers,
+      logicalModels: logicalModels.map(model => ({
+        modelId: model.modelId,
+        description: model.description,
+        enabled: model.enabled,
+      })),
+      bindings,
+    }
+
+    return { snapshot, content: encodeSnapshotDocument(JSON.stringify(snapshot)) }
   }
-
-  // 不缩进：整份正文马上就要 base64，缩进只会把远端文件白撑大一圈而没人会直接读它。
-  return { snapshot, content: encodeSnapshotDocument(JSON.stringify(snapshot)) }
 }

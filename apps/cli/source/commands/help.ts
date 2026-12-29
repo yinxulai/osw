@@ -41,6 +41,11 @@ export function renderHelp(): string {
     { flag: '-v, --version', key: 'native.cli.option.version' },
     { flag: '--data-dir <path>', key: 'native.cli.option.dataDir', params: { default: defaultDataDirectory() } },
     { flag: '--host <host>', key: 'native.cli.option.host', params: { default: defaultHost } },
+    {
+      flag: '--management-host <host>',
+      key: 'native.cli.option.managementHost',
+      params: { default: defaultHost },
+    },
     { flag: '--proxy-port <port>', key: 'native.cli.option.proxyPort', params: { default: profile.proxyPort } },
     {
       flag: '--management-port <port>',
@@ -63,9 +68,9 @@ export function renderHelp(): string {
     t('native.cli.options'),
     ...optionRows.map(row => `  ${row.flag.padEnd(OPTION_COLUMN_WIDTH)}${t(row.key, row.params)}`),
     '',
-    // 没有 `--management-host`：管理服务不带鉴权，只监听回环。写在这里，
-    // 免得有人翻遍选项去找那个不存在的旗标。
-    `  ${t('native.cli.managementLoopback')}`,
+    // 容器里必须显式把管理面绑到 0.0.0.0 才收得到 Docker 的端口转发；
+    // 但凭证注入仍只看 Host，所以把宿主侧仅发布回环地址的约束写清楚。
+    `  ${t('native.cli.managementDefault')}`,
   ]
 
   return lines.join('\n')
